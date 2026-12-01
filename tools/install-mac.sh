@@ -22,12 +22,13 @@ lib() { # url zip target-folder: unzip into lib/<target> unless it is there
   local url="$1" zip="$2" dir="$3"
   if [ -d "$LIB/lib/$dir" ]; then echo "   $dir: already there"; return; fi
   get "$url" "$zip" || return
-  if [ "$dir" = "Weresax" ]; then ditto -x -k "$DL/$zip" "$LIB/lib"; else mkdir -p "$LIB/lib/$dir" && ditto -x -k "$DL/$zip" "$LIB/lib/$dir"; fi
+  if [ "$dir" = "Weresax" ] || [ "$dir" = "Cowsynth" ]; then ditto -x -k "$DL/$zip" "$LIB/lib"; else mkdir -p "$LIB/lib/$dir" && ditto -x -k "$DL/$zip" "$LIB/lib/$dir"; fi
   echo "   $dir: installed"
 }
 G=https://github.com/sfzinstruments
 lib $G/dsmolken.double-bass/releases/download/v1.001/DSmolken.double_bass.v1.001.zip DSmolken.double_bass.v1.001.zip DSmolken.double_bass.v1.001
 lib $G/karoryfer.weresax/releases/download/v1.003/Karoryfer.Weresax.v.1.003.zip Karoryfer.Weresax.v.1.003.zip Weresax
+lib $G/karoryfer.cowsynth/releases/download/v1.001/Karoryfer.Cowsynth.v1.001.zip Karoryfer.Cowsynth.v1.001.zip Cowsynth   # the organ (Glitch Noir, Hollow Wake)
 lib $G/karoryfer.growlybass/releases/download/v1.002/Karoryfer.Growlybass.v1.002.zip Karoryfer.Growlybass.v1.002.zip Karoryfer.Growlybass.v1.002
 lib $G/karoryfer.scarypiano/releases/download/v1.002/Karoryfer.Scarypiano.v1.002.zip Karoryfer.Scarypiano.v1.002.zip Karoryfer.Scarypiano.v1.002
 lib $G/karoryfer-bigcat.cello/releases/download/v1.001/Karoryfer_Bigcat_cello.v1.001.zip Karoryfer_Bigcat_cello.v1.001.zip Karoryfer_Bigcat_cello.v1.001
