@@ -29,3 +29,65 @@ https://archive.org/download/virtual-playing-orchestra-3-2-wave-files/Virtual-Pl
 https://virtualplaying.com/vp-downloads/Virtual-Playing-Orchestra3-3-standard-scripts.zip
 # VSCO-2 Community Edition (CC0), full
 https://github.com/sgossner/VSCO-2-CE/archive/refs/tags/1.1.0.zip
+# 2026-12-02 (Kerem: "50 different free instruments for future songs, make variety"). Not used by any song yet.
+# Line = URL [file name]; zip, 7z, tar.xz and tar.gz are unpacked by bsdtar (macOS tar; on Windows System32	ar.exe).
+# sfzinstruments (CC0 / CC-BY / free, see each README): keys, plucked, winds, voice, glitch machines, world
+https://github.com/sfzinstruments/zamenhof_stickmusterstuch_error/releases/download/v1.000/Zamenhof_Stickmusterstuch_Error.Eins_and_Zwei.v1.000.zip
+https://github.com/sfzinstruments/ganjo/releases/download/v1.000/ganjo-v1.000.zip
+https://github.com/sfzinstruments/hungarian_zither/releases/download/v1.001/hungarian_prime_zither_1001.zip
+https://github.com/sfzinstruments/cithara-barbarica/releases/download/v1.000/cithara-barbarica_v1000.zip
+https://github.com/sfzinstruments/legato_vocal_tutorial/releases/download/v0.100/sfz_legato_vocal_tutorial_0100.zip
+https://github.com/sfzinstruments/Osiris_Piano/releases/download/v0.925/Osiris_Piano_0925.zip
+https://github.com/sfzinstruments/jlearman.jRhodes3c/archive/refs/heads/master.zip sfz-jlearman.jRhodes3c.zip
+https://github.com/sfzinstruments/GregSullivan.E-Pianos/archive/refs/heads/master.zip sfz-GregSullivan.E-Pianos.zip
+https://github.com/sfzinstruments/Ixox.Flute/archive/refs/heads/master.zip sfz-Ixox.Flute.zip
+https://github.com/sfzinstruments/MTG.SoloSax/archive/refs/heads/master.zip sfz-MTG.SoloSax.zip
+https://github.com/sfzinstruments/GTownChurchSamplingProject/archive/refs/heads/master.zip sfz-GTownChurchSamplingProject.zip
+https://github.com/sfzinstruments/Krumhorn/archive/refs/heads/master.zip sfz-Krumhorn.zip
+https://github.com/sfzinstruments/PickedLapharp/archive/refs/heads/master.zip sfz-PickedLapharp.zip
+https://github.com/sfzinstruments/Starbirth.KuduShofar/archive/refs/heads/master.zip sfz-Starbirth.KuduShofar.zip
+https://github.com/sfzinstruments/DamiensFunkyGuitar/archive/refs/heads/master.zip sfz-DamiensFunkyGuitar.zip
+https://github.com/sfzinstruments/FlameStudios.Kay5StringBanjo/archive/refs/heads/master.zip sfz-FlameStudios.Kay5StringBanjo.zip
+https://github.com/sfzinstruments/OvationGuitar/archive/refs/heads/master.zip sfz-OvationGuitar.zip
+https://github.com/sfzinstruments/Terkelsen.Mandolin/archive/refs/heads/master.zip sfz-Terkelsen.Mandolin.zip
+https://github.com/sfzinstruments/Terkelsen.Marimba/archive/refs/heads/master.zip sfz-Terkelsen.Marimba.zip
+https://github.com/sfzinstruments/Clavecin/archive/refs/heads/master.zip sfz-Clavecin.zip
+https://github.com/sfzinstruments/OrgueEglise/archive/refs/heads/master.zip sfz-OrgueEglise.zip
+https://github.com/sfzinstruments/kinwie.dim-cabasa/archive/refs/heads/master.zip sfz-kinwie.dim-cabasa.zip
+https://github.com/sfzinstruments/Project16Rickenbacker4001/archive/refs/heads/master.zip sfz-Project16Rickenbacker4001.zip
+https://github.com/sfzinstruments/EthanWiner.Soundfonts/archive/refs/heads/master.zip sfz-EthanWiner.Soundfonts.zip
+https://github.com/sfzinstruments/TicTokMen.Moogdrums1/archive/refs/heads/master.zip sfz-TicTokMen.Moogdrums1.zip
+https://github.com/sfzinstruments/TicTokMen.RetroDrums1/archive/refs/heads/master.zip sfz-TicTokMen.RetroDrums1.zip
+# Freepats (GPL with sampler exception / CC0; Concert Harp is CC BY-NC): mallets, world, guitars, organs, synth textures
+https://freepats.zenvoid.org/ChromaticPercussion/Glass/Glass-SFZ+FLAC-20191227.7z
+https://github.com/freepats/hang-D-minor/releases/download/2022-03-30/Hang-D-minor-SFZ+FLAC-20220330.7z
+https://github.com/freepats/tubular-bells1/releases/download/2024-11-30/TubularBells-small-SFZ+FLAC-20241130.7z
+https://freepats.zenvoid.org/ChromaticPercussion/Xylophone1/Xylophone-MediumMallets-SFZ+FLAC-20200706.tar.gz
+https://github.com/freepats/electric-bass-YR/releases/download/2019-09-30/FingerBassYR-SFZ+FLAC-20190930.7z
+https://github.com/freepats/electric-guitar-FSBS-jazz/releases/download/2026-08-07/EGuitarFSBS-jazz-bridge-small-SFZ+FLAC-20260807.7z
+https://github.com/freepats/electric-guitar-FSBS-dist1/releases/download/2022-09-11/EGuitarFSBS-dist1-SFZ+FLAC-20220911.7z
+https://github.com/freepats/electric-guitar-FSBS-dist2/releases/download/2022-09-11/EGuitarFSBS-dist2-SFZ+FLAC-20220911.7z
+https://github.com/freepats/fm-piano1/releases/download/2019-09-16/FM-Piano1-SFZ+FLAC-20190916.7z
+https://github.com/freepats/bagpipe/releases/download/2026-08-06/Bagpipe-small-SFZ+FLAC-20260806.7z
+https://freepats.zenvoid.org/Ethnic/Kalimba/Kalimba-SFZ-20190723.tar.xz
+https://freepats.zenvoid.org/Guitar/SpanishClassicalGuitar/SpanishClassicalGuitar-SFZ+FLAC-20190618.7z
+https://github.com/freepats/ukulele1/releases/download/2026-08-11/Ukulele-SFZ+WAV-20260811.7z
+https://freepats.zenvoid.org/OrchestralStrings/ConcertHarp/ConcertHarp-small-SFZ+FLAC-20200702.tar.gz
+https://github.com/freepats/button-accordion-HN/releases/download/2024-03-29/ButtonAccordionHN-SFZ+FLAC-20240329.7z
+https://freepats.zenvoid.org/Organ/DrawbarOrganEmulation/DrawbarOrganEmulation-SFZ-20190712.tar.xz
+https://freepats.zenvoid.org/Organ/ChurchOrganEmulation/ChurchOrganEmulation-SFZ-20190924.tar.xz
+https://freepats.zenvoid.org/Percussion/SynthesizerPercussion/SynthesizerPercussion-SFZ-20220718.7z
+https://github.com/freepats/timpani/releases/download/2024-08-10/Timpani-SFZ+FLAC-20240810.7z
+https://github.com/freepats/world-percussion/releases/download/2020-09-05/WorldPercussion-SFZ+WAV-20200905.7z
+https://github.com/freepats/old-piano-FB/releases/download/2020-04-01/PianoFB-small-SFZ+FLAC-20200401.7z
+https://github.com/freepats/lately-bass/releases/download/2024-04-09/LatelyBass-SFZ+FLAC-20240409.7z
+https://github.com/freepats/synth-brass-2/releases/download/2024-06-10/SynthBrass2-SFZ+FLAC-20240610.7z
+https://github.com/freepats/synth-goblins/releases/download/2020-06-12/SynthGoblins-SFZ+FLAC-20200612.7z
+https://github.com/freepats/synth-scifi/releases/download/2020-05-17/SynthSciFi-SFZ+FLAC-20200517.7z
+https://github.com/freepats/synth-crystal/releases/download/2019-08-12/SynthCrystal-SFZ+FLAC-20190812.7z
+https://github.com/freepats/synth-fifths/releases/download/2020-05-19/SynthFifths-SFZ+FLAC-20200519.7z
+https://github.com/freepats/synth-pad-choir/releases/download/2020-05-16/SynthPadChoir-SFZ+FLAC-20200516.7z
+https://github.com/freepats/synth-pad-bowed/releases/download/2019-07-19/SynthPadBowed-SFZ+FLAC-20190719.7z
+https://github.com/freepats/synth-strings-1/releases/download/2020-05-28/SynthStrings1-SFZ+FLAC-20200528.7z
+https://github.com/freepats/ocarina1/releases/download/2024-10-02/Ocarina-SFZ+FLAC-20241002.7z
+https://freepats.zenvoid.org/Wind/Recorder1/Recorder-SFZ+FLAC-20201205.7z

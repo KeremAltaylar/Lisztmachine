@@ -61,14 +61,20 @@ fi
 cp "$I/bleach.breaks" "$K/Drum Loops/" 2>/dev/null
 # Improvisation's wider pool (2026-11-18, ~11 GB): tools/extra-instruments.txt, laid out as on the PC: a zip with one top
 # folder unpacked into lib/ (that folder), any other into lib/<zip name>
-grep -v '^#' "$REPO/tools/extra-instruments.txt" | tr -d '\r' | while read -r url; do
+# (2026-12-02) a line may name the file ("url name"); 7z and tar.* unpack with macOS tar (bsdtar), same layout
+grep -v '^#' "$REPO/tools/extra-instruments.txt" | tr -d '\r' | while read -r url zip; do
   [ -n "$url" ] || continue
-  zip="$(basename "$url")"; [ "$zip" = 1.1.0.zip ] && zip=VSCO-2-CE-1.1.0.zip
+  [ -n "$zip" ] || zip="$(basename "$url")"; [ "$zip" = 1.1.0.zip ] && zip=VSCO-2-CE-1.1.0.zip
   done_mark="$LIB/lib/.done-$zip"
   [ -f "$done_mark" ] && continue
   get "$url" "$zip" || continue
-  if [ "$(unzip -Z1 "$DL/$zip" | cut -d/ -f1 | sort -u | wc -l)" -eq 1 ]; then unzip -q -n "$DL/$zip" -d "$LIB/lib"
-  else mkdir -p "$LIB/lib/${zip%.zip}" && unzip -q -n "$DL/$zip" -d "$LIB/lib/${zip%.zip}"; fi && touch "$done_mark" && rm -f "$DL/$zip" && echo "   ${zip%.zip}: installed"
+  base="${zip%.zip}"; base="${base%.7z}"; base="${base%.tar.*}"
+  case "$zip" in
+    *.zip) list() { unzip -Z1 "$DL/$zip"; }; unpack() { unzip -q -n "$DL/$zip" -d "$1"; } ;;
+    *)     list() { tar -tf "$DL/$zip"; };   unpack() { tar -xkf "$DL/$zip" -C "$1"; } ;;
+  esac
+  if [ "$(list | cut -d/ -f1 | sort -u | wc -l)" -eq 1 ]; then unpack "$LIB/lib"
+  else mkdir -p "$LIB/lib/$base" && unpack "$LIB/lib/$base"; fi && touch "$done_mark" && rm -f "$DL/$zip" && echo "   $base: installed"
 done
 
 say "Plugin synths (Mac versions)"
