@@ -54,6 +54,18 @@ struct Palette
     float fbBeats = 0.75f, fbAmount = 0; // "feedback beats amount": its echo time and how much comes round (over 1: it swells and holds)
     InsertDelay delays[kMaxTracks];     // "delay <track> beats feedback mix"
     DriveSpec drives[kMaxTracks];       // "drive <track> amount toneHz"
+    // "bus amount toneHz gainDb <track>..." (2026-12-01, the glitch grooves saturated together): those tracks summed, driven
+    // as one, then that many dB, into the mix; their sends stay their own
+    DriveSpec busDrive;
+    uint32_t busMask = 0;
+    float busGainDb = 0;
+    // "busduck depth", "buslowcut hz": after the bus's drive (Kerem, 2026-12-01: the saturated mids shadowed the bass hits),
+    // the bus dips with the kick's duck and loses its lows, so the drive cannot fill them back
+    float busDuck = 0, busLowCutHz = 0;
+    // "sidechain thresholdDb ratio attackMs releaseMs <track>..." (Kerem, 2026-12-01: "the rhythm and bass in front, other
+    // things compressed by these two"): those tracks compressed by the sum of all the others (the key)
+    uint32_t scMask = 0;
+    float scThresholdDb = -30, scRatio = 4, scAttackMs = 2, scReleaseMs = 150;
     AmpSpec amps[kMaxTracks];           // "amp <track> gain presenceHz mix [tightHz pushDb cabHz thumpDb scoopHz]"
     CrushSpec crushes[kMaxTracks];      // "crush <track> bits hold mix"
     CompSpec comps[kMaxTracks];         // "comp <track> thresholdDb ratio attackMs releaseMs mix"
@@ -108,7 +120,16 @@ std::vector<SoundChange> planSounds(const Composer& composer, const Palette& pal
 class InternalSynth
 {
 public:
-    enum Kind { Click, Blip, Sub, Kick, Hat, Clap, Snare, Metal, Zap, None, Deep, Bass808, Modal, Guitar, Boom };
+    // 2026-12-01 the glitch palette (after Boom, so the struck path below takes them):
+    //   sine:  a pure sine pulse on the note, 1-30 ms (velocity), from the very low to the very high
+    //   noise: a noise burst through a band-pass on the note, 2-60 ms
+    //   zip:   a sine sweeping onto the note in a few ms, from three octaves above (odd notes: from below)
+    //   error: digital garbage, random levels held for a few samples (higher note: faster), 1-8 ms
+    //   fold:  a sub strike, wave-folded: its bite fades into the round sine
+    //   subhit: a pure sine struck at once, its pitch settling from a fifth above in 15 ms, held while the note is (fading slowly), then released
+    //          (0.15-0.45 s); the composer sets the length;
+    //          a new hit ends the one before in 5 ms, so the hits never smear (Kerem: "feel the sub more with the sub hits")
+    enum Kind { Click, Blip, Sub, Kick, Hat, Clap, Snare, Metal, Zap, None, Deep, Bass808, Modal, Guitar, Boom, Sine, Noise, Zip, Error, Fold, SubHit };
     enum Excite { Strike, Scrape, Rattle, Crackle };
     struct Material { const char* name; std::array<float, 8> ratios; int modes; float tau, damp, exciteMs, slap; Excite excite; };
     void prepare(double sampleRate, Kind kind, const juce::String& material = {});
@@ -138,6 +159,32 @@ private:
     Kind kind_ = Click;
     uint32_t seed_ = 12345;
     int flip_ = 0;
+};
+
+// The cut (2026-12-01, the glitch songs; Kerem: Qebrus's "volume/cut knob freakery"): a track's sound itself cut, to the
+// sample, by the composer's Cut events, before its echo (so a cut's echoes ring on). It keeps the last two seconds:
+//   Open     as played            Mute     silence
+//   Repeat   the last `amount` beats looped (a buffer repeat: a 1/16 as 1/64s)
+//   Reverse  backwards from the cut          Stop     a tape stop, slowing to nothing over `amount` beats
+//   Crush    each sample held `amount` samples (the rate down)
+// Every change crossfades over half a millisecond: a cut, never a click.
+class Cutter
+{
+public:
+    enum Mode : uint8_t { Open, Mute, Repeat, Reverse, Stop, Crush };
+    void prepare(double sampleRate) { sr_ = sampleRate; l_.assign(size_t(2 * sampleRate), 0); r_ = l_; w_ = 0; mode_ = Open; fade_ = 1; cmds_.clear(); }
+    void cut(int at, uint8_t mode, float amount) { cmds_.push_back({ at, mode, amount }); }
+    void process(float* l, float* r, int numSamples, double samplesPerBeat);
+    bool idle() const { return mode_ == Open && cmds_.empty() && fade_ >= 1; }
+
+private:
+    struct Cmd { int at; uint8_t mode; float amount; };
+    std::vector<Cmd> cmds_;
+    std::vector<float> l_, r_;
+    double sr_ = 48000, read_ = 0, rate_ = 1, rateStep_ = 0;
+    int w_ = 0, from_ = 0, len_ = 1, k_ = 0, hold_ = 1;
+    uint8_t mode_ = Open;
+    float fade_ = 1, lastL_ = 0, lastR_ = 0, xL_ = 0, xR_ = 0, holdL_ = 0, holdR_ = 0;
 };
 
 // The ping-pong echo of one track: the dry signal and its echoes, darkened and thinned a
@@ -493,6 +540,12 @@ public:
     GlueBus glue;
     EarGuard guard;
     MasterFx masterFx;             // the app's master FX panel: the whole PA mix, before the glue
+    Drive busDrive_;               // the palette's bus (Palette::busDrive)
+    Biquad busHp_[2];
+    juce::AudioBuffer<float> scBuf_, keyBuf_; // the sidechain's compressed tracks and its key, summed
+    float scEnv_ = 0;
+    std::vector<float> scGain_; // this block's sidechain gain, for the reverb's return too
+    juce::AudioBuffer<float> busBuf_;
     bool mixStage = true;          // false: no ducking, low cuts, width or glue (the renderer's --raw)
     uint32_t enabledTracks = 0xFFFFFFFF; // bit per track; the renderer's --solo
     float* const* stemOut = nullptr;     // the renderer's --stems: 2 channels per track, then the delay and the reverb returns, before the glue
@@ -529,6 +582,7 @@ private:
         InternalSynth synth;
         FeedbackDelay echo;
         bool hasEcho = false;
+        Cutter cutter;
         float trim = 1;             // the track's balance gain
         // The mix stage: how deep the kick ducks it, its stereo width (0 mono, 1 as played),
         // its pan gains and its low cut.

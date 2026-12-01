@@ -1,0 +1,113 @@
+# Glitch Noir (working title; GlitchComposer with noir on, scene glitch2): glitch.txt's grooves, spine, saturation and
+# sidechain; the saxophone (Weresax, the one Noir plays) for the cello, the asthmatic organ for the piano, no choir, no guitar
+# Lisztmachine sound palette: Glitch (working title, 2026-12-01; Kerem: "barcode, Qebrus or Ryoji style rhythms and grooves,
+# complex, good timbre and variety", "increase the palette of sounds"). Composed by GlitchComposer (Composer.cpp). Not in
+# the concert. No kick, snare or hi-hat: sines, noise, digital errors, struck objects, and instruments the cut
+# (Event::Cut, Cutter in Engine.h) turns into percussion.
+# part   gain   bright  patch
+
+# Ikeda's materials: pure sines (high ticks, mid data, the sub floor), noise, zips, digital errors
+tick      8.6   1000  internal/sine
+body      11.0   1000  internal/sine
+ground    8.0   1000  internal/subhit
+texture   6.6   1000  internal/noise
+fx        7.6   1000  internal/zip
+impact   10.0   1000  internal/error
+# Qebrus's bass strikes: the folded sub, and Growlybass cut short
+sub        1.0     60  internal/fold
+bass     7.0    60  internal/808   # was Growlybass (Kerem: not the bass guitar)
+# the spine's body: the frame drum and sub on the accents; low struck metal answering the bass
+boom    -4.0     60  internal/boom
+lead      0.0   1000  internal/deep
+# struck objects, tuned to the chord, and clicks
+metal    -2.0   1000  internal/modal-chain
+mallet    -8.5   1000  internal/modal-glass
+perc     17.0   1000  internal/click
+# instruments cut into percussion: the cello gated, the piano stuttered, the guitar crushed
+arp      20.2   2170  sfz/Weresax/Programs/noir-sax.sfz
+chord    -1.0   2575  sfz/Cowsynth/cowsynth_asthmatic_organ.sfz
+riff     0.0   60  internal/none
+# the sustained bed (sounds Doom and Low Hertz already use)
+pad       1.0    277  3rd/Nick Moritz/Pads/Nightmare
+harm      0.0    60  internal/none
+drone     4.0    654  3rd/Databroth/Pads/Feed
+
+# not used
+pulse    0.0      60  internal/none
+
+# 2026-12-01 (Kerem: "a very hot saturation on all these grooves, saturate it very hot"): every groove track driven near
+# the top (amount 0.9-1.0: 12-15 times into the curve), the high hits bright, the low ones darker
+drive tick    0.95 12000
+drive body    0.95 10000
+drive texture 1.00 12000
+drive fx      0.95 10000
+drive impact  1.00 12000
+drive metal   0.95 9000
+drive perc    1.00 12000
+drive lead    0.90 6000
+# after the drive (the drive's output is fixed, so the level comes back here)
+gain perc   8
+gain impact 5
+gain fx     4
+gain body   2
+gain tick   1
+gain metal  -4
+gain lead   -4
+# the sub (ground, sub, the 808, the boom) and the bell (mallet, the glass) clean, under it all (Kerem, 2026-12-01: "only the sub doesn't go into the saturation")
+# the sub felt, not saturated (Kerem, 2026-12-01): every spine hit ducks the rest (the silent pulse), the sub itself never;
+# the low end cleared under the sub: everything else cut below 60-150 Hz, the sub sine down to 20
+duck ground 0
+duck sub    0
+duck bass   0
+duck boom   0
+duck tick    0.3
+duck body    0.3
+duck perc    0.3
+duck texture 0.3
+duck impact  0.2
+duck metal   0.3
+duck mallet  0.3
+duck lead    0.3
+lowcut ground  20
+lowcut boom    60
+lowcut impact 150
+lowcut body   150
+# the groove bus: the grooves summed and driven as one (on top of each track's own drive), then 7 dB back
+bus 1.0 14000 4 tick body texture fx impact metal perc lead
+# the rhythm and the bass in front (Kerem, 2026-12-01: "other things compressed by these two"): the tonal parts compressed by
+# everything else (and the reverb's return with them), gently (Kerem: 10:1 "too much"): -6 dB, 1.4:1, in 20 ms, back over 300 ms
+sidechain -6 1.4 20 300 pad harm drone arp chord riff
+# after its drive: the bus out of the bass's way (Kerem: the saturated mids shadowed the bass hits): below 300 Hz cut, and
+# down with every bass hit, 90 % at the hit, back over a quarter beat
+buslowcut 300
+busduck 0.9
+# grit: each groove track's samples crushed (bits, held samples, how much)
+crush tick    7 2 0.35
+crush body    7 2 0.35
+crush texture 6 3 0.45
+crush fx      7 2 0.35
+crush metal   7 2 0.30
+crush perc    6 3 0.45
+crush lead    8 2 0.25
+# the hits dry and close, a few thrown into echoes; the bed wet
+drive riff  0.85 2500
+lowcut riff 250   # the chugs out of the bass hits' body, and down as they land (they play on them)
+crush impact  6 3 0.50
+delay mallet 0.75 0.45 0.25 throws
+delay fx     0.375 0.4 0.2
+release pad   5.0
+release harm  5.0
+release drone 5.0
+send all reverb 0.10
+send pad reverb 0.45
+send harm reverb 0.50
+send drone reverb 0.40
+send mallet reverb 0.25
+send metal reverb 0.20
+send arp reverb 0.35
+send lead reverb 0.25
+shimmer 0.30
+return reverb 14
+
+# the drum pad (input 2)
+drumpad 0.0

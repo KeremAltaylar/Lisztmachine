@@ -894,6 +894,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     for (auto& d : drives) d = {};
     for (auto& a : amps) a = {};
     for (auto& c : crushes) c = {};
+    busDrive = {}; busMask = 0; busGainDb = 0; busDuck = 0; busLowCutHz = 0; scMask = 0;
     for (auto& c : comps) c = {};
     for (auto& d : duckDepth) d = -1;
     for (auto& d : lowCutHz) d = -1;
@@ -929,6 +930,32 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             tokens.remove(0);
         }
         if (tokens[0] == "master" && tokens.size() >= 2) { masterDb = tokens[1].getFloatValue(); continue; }
+        if (tokens[0] == "sidechain" && tokens.size() >= 6)
+        {
+            scThresholdDb = tokens[1].getFloatValue(); scRatio = juce::jmax(1.0f, tokens[2].getFloatValue());
+            scAttackMs = juce::jmax(0.1f, tokens[3].getFloatValue()); scReleaseMs = juce::jmax(1.0f, tokens[4].getFloatValue());
+            for (int k = 5; k < tokens.size(); ++k)
+            {
+                const int t = info->trackOf(tokens[k].toStdString());
+                if (t < 0) return where + "no track '" + tokens[k] + "' in the " + juce::String(scene) + " scene";
+                scMask |= 1u << t;
+            }
+            continue;
+        }
+        if (tokens[0] == "busduck" && tokens.size() >= 2) { busDuck = juce::jlimit(0.0f, 1.0f, tokens[1].getFloatValue()); continue; }
+        if (tokens[0] == "buslowcut" && tokens.size() >= 2) { busLowCutHz = juce::jmax(0.0f, tokens[1].getFloatValue()); continue; }
+        if (tokens[0] == "bus" && tokens.size() >= 5)
+        {
+            busDrive = { juce::jlimit(0.0f, 1.0f, tokens[1].getFloatValue()), tokens[2].getFloatValue() };
+            busGainDb = tokens[3].getFloatValue();
+            for (int k = 4; k < tokens.size(); ++k)
+            {
+                const int t = info->trackOf(tokens[k].toStdString());
+                if (t < 0) return where + "no track '" + tokens[k] + "' in the " + juce::String(scene) + " scene";
+                busMask |= 1u << t;
+            }
+            continue;
+        }
         if (tokens[0] == "drumpad" && tokens.size() >= 2) // "drumpad <dB>": the pad's own voice at this song's level
         {
             // "drumpad off" (Kerem, 2026-11-26, Doom: "shut the drum pad in the last song, but the visuals still affected"):
@@ -1174,6 +1201,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
         t.wobLo = palette.wobbleHz[i][0], t.wobHi = palette.wobbleHz[i][1], t.wobCut = t.wobHi;
         t.wobS1[0] = t.wobS1[1] = t.wobS2[0] = t.wobS2[1] = 0;
         t.echo.prepare(sampleRate);
+        t.cutter.prepare(sampleRate);
         auto m = mixFor(palette.info->trackNames[i]);
         if (palette.pan[i] >= -1) m.pan = palette.pan[i];
         t.duck = m.duck;
@@ -1202,7 +1230,9 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
                             : first.endsWith("clap") ? InternalSynth::Clap : first.endsWith("snare") ? InternalSynth::Snare
                             : first.endsWith("metal") ? InternalSynth::Metal
                             : first.endsWith("zap") ? InternalSynth::Zap : first.endsWith("none") ? InternalSynth::None
-                            : first.endsWith("guitar") ? InternalSynth::Guitar : first.endsWith("deep") ? InternalSynth::Deep : first.endsWith("808") ? InternalSynth::Bass808 : first.endsWith("boom") ? InternalSynth::Boom : InternalSynth::Click;
+                            : first.endsWith("guitar") ? InternalSynth::Guitar : first.endsWith("deep") ? InternalSynth::Deep : first.endsWith("808") ? InternalSynth::Bass808 : first.endsWith("boom") ? InternalSynth::Boom
+                            : first.endsWith("sine") ? InternalSynth::Sine : first.endsWith("noise") ? InternalSynth::Noise : first.endsWith("zip") ? InternalSynth::Zip
+                            : first.endsWith("error") ? InternalSynth::Error : first.endsWith("fold") ? InternalSynth::Fold : first.endsWith("subhit") ? InternalSynth::SubHit : InternalSynth::Click;
             t.synth.prepare(sampleRate, kind, first.fromFirstOccurrenceOf("/modal-", false, false));
             for (auto& s : t.slots) { s.plugin.reset(); s.midi.ensureSize(8192); s.state = Idle; s.entry = 0; s.gain = juce::Decibels::decibelsToGain(palette.parts[i].front().gainDb); }
             t.buffer.setSize(2, maxBlock);
@@ -1221,6 +1251,13 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
         t.buffer.setSize(channels, maxBlock);
     }
 
+    busDrive_.prepare(sampleRate, palette.busDrive);
+    for (auto& f : busHp_) f.highpass(sampleRate, juce::jmax(10.0f, palette.busLowCutHz));
+    busBuf_.setSize(2, maxBlock);
+    scBuf_.setSize(2, maxBlock);
+    keyBuf_.setSize(2, maxBlock);
+    scEnv_ = 0;
+    scGain_.assign(size_t(maxBlock), 1.0f);
     juce::String err;
     guarded([&] { delay_ = createSurgeEffect(kDelayBus, sampleRate, maxBlock, err); });
     if (!delay_) return "delay bus: " + err;
@@ -1705,6 +1742,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
                 case Event::Level:   t.gain.setTargetValue(e.value); break;
                 case Event::Filter:  t.filterTarget = e.value; break;
                 case Event::Throw:   if (t.hasEcho) t.echo.throwFor(at, int(e.value * kPPQ * samplesPerTick_)); break;
+                case Event::Cut:     t.cutter.cut(at, e.pitch, e.value); break;
                 case Event::Hush:
                     hushAt_.push_back({ at, e.value });
                     if (e.value < 0.5f) { if (e.pitch & 1) hushKeepNext_ |= 1u << e.track; if (e.pitch & 2) hushTailsNext_ = true; if (e.pitch & 4) hushSoftNext_ = true; }
@@ -1884,6 +1922,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             t.buffer.clear();
             t.synth.render(slot.midi, t.buffer.getWritePointer(0), t.buffer.getWritePointer(1), len);
             slot.midi.clear();
+            t.cutter.process(t.buffer.getWritePointer(0), t.buffer.getWritePointer(1), len, samplesPerTick_ * kPPQ);
             if (t.hasEcho) echo(t.buffer.getWritePointer(0), t.buffer.getWritePointer(1));
             for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::multiply(t.buffer.getWritePointer(c), slot.gain, len);
             mixTrack(i, t.buffer.getReadPointer(0), t.buffer.getReadPointer(1));
@@ -1935,6 +1974,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         }
         // The echo runs once on the track's sum: run per slot, a crossfade ran it twice a block (the old
         // sound's slot then carried the echo, never fell quiet, and the track sat 11 dB hot for 20 s).
+        t.cutter.process(t.mix.getWritePointer(0), t.mix.getWritePointer(1), len, samplesPerTick_ * kPPQ);
         if (t.hasEcho) echo(t.mix.getWritePointer(0), t.mix.getWritePointer(1));
         mixTrack(i, t.mix.getReadPointer(0), t.mix.getReadPointer(1));
     };
@@ -1945,6 +1985,11 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         TrackPool::get().run(numTracks_, order, [](void* f, int i) { (*static_cast<decltype(renderTrack)*>(f))(i); }, &renderTrack);
     else
         for (int i = 0; i < numTracks_; ++i) renderTrack(i);
+    busBuf_.clear(0, 0, len);
+    busBuf_.clear(1, 0, len);
+    float* bus[2] = { busBuf_.getWritePointer(0), busBuf_.getWritePointer(1) };
+    float* sc[2] = { scBuf_.getWritePointer(0), scBuf_.getWritePointer(1) }, *key[2] = { keyBuf_.getWritePointer(0), keyBuf_.getWritePointer(1) };
+    for (int c = 0; c < 2; ++c) { juce::FloatVectorOperations::clear(sc[c], len); juce::FloatVectorOperations::clear(key[c], len); }
     for (int i = 0; i < numTracks_; ++i) // into the mix and the sends, in track order (the same sums one thread made)
     {
         const auto& t = tracks_[i];
@@ -1954,12 +1999,43 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         for (int c = 0; c < 2; ++c)
         {
             const float* x = t.mix.getReadPointer(c);
-            juce::FloatVectorOperations::add(pa[c], x, len);
+            juce::FloatVectorOperations::add((palette_.scMask >> i) & 1 ? sc[c] : (palette_.busMask >> i) & 1 ? bus[c] : pa[c], x, len);
+            if (palette_.scMask && !((palette_.scMask >> i) & 1)) juce::FloatVectorOperations::add(key[c], x, len);
             juce::FloatVectorOperations::addWithMultiply(delayIn.getWritePointer(c), x, sends[0], len);
             juce::FloatVectorOperations::addWithMultiply(reverbIn.getWritePointer(c), x, sends[1], len);
             juce::FloatVectorOperations::addWithMultiply(fbIn[c], x, palette_.feeds[i], len);
         }
     }
+
+    if (palette_.scMask) // the sidechain: a peak follower on the key, the compressed tracks brought down by its excess over
+    {                    // the threshold (1 - 1/ratio of it in dB); off in the raw mix
+        const float att = 1 - std::exp(-1.0f / float(palette_.scAttackMs * 0.001 * sampleRate_));
+        const float rel = 1 - std::exp(-1.0f / float(palette_.scReleaseMs * 0.001 * sampleRate_));
+        const float slope = 1 - 1 / palette_.scRatio;
+        for (int n = 0; n < len; ++n)
+        {
+            const float k = juce::jmax(std::abs(key[0][n]), std::abs(key[1][n]));
+            scEnv_ += (k - scEnv_) * (k > scEnv_ ? att : rel);
+            const float over = juce::Decibels::gainToDecibels(scEnv_, -120.0f) - palette_.scThresholdDb;
+            const float g = mixStage && over > 0 ? juce::Decibels::decibelsToGain(-over * slope) : 1.0f;
+            scGain_[size_t(n)] = g;
+            pa[0][n] += sc[0][n] * g;
+            pa[1][n] += sc[1][n] * g;
+        }
+    }
+    if (palette_.busMask && mixStage) // the bus, driven as one
+    {
+        const float g = juce::Decibels::decibelsToGain(palette_.busGainDb);
+        for (int c = 0; c < 2; ++c)
+            for (int n = 0; n < len; ++n)
+            {
+                float y = busDrive_.on() ? busDrive_.process(bus[c][n], c) : bus[c][n];
+                if (palette_.busLowCutHz > 0) y = busHp_[c].process(y);
+                pa[c][n] += y * g * (1 - palette_.busDuck * duckCurve_[size_t(n)]);
+            }
+    }
+    else if (palette_.busMask)
+        for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::add(pa[c], bus[c], len);
 
     // The drum pad (input 2): a note of the chord sounding now, played live, so the song's silences do not touch it
     if (pad_.plugin)
@@ -2055,6 +2131,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
                 for (int n = 0; n < len; ++n) reverbIn.getWritePointer(c)[n] += palette_.shimmer * octaveUp_[c].process(reverbIn.getReadPointer(c)[n]);
         runFx(*reverb_, reverbIn);
         duckReturn(reverbIn, 0.5f);
+        if (palette_.scMask) for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::multiply(reverbIn.getWritePointer(c), scGain_.data(), len); // the rooms of the compressed parts with them
         for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::multiply(reverbIn.getWritePointer(c), (hushTails_ ? ringCurve_ : hushCurve_).data(), len);
         if (mixStage)
             for (int c = 0; c < 2; ++c)
@@ -2472,16 +2549,37 @@ void InternalSynth::start(int note, float velocity)
     if (kind_ == Deep) tau = 0.45 + 0.9 * velocity;     // a struck plate the size of a door
     if (kind_ == Boom) tau = 0.7 + 0.8 * velocity;      // the drum rings long; harder, longer
     if (kind_ == Bass808) tau = 2.5;                    // while held the 808 fades slowly, as the real one does
+    // the glitch palette: each hit a little different (its length within +-20 %), so no two are the same
+    seed_ = seed_ * 1664525u + 1013904223u;
+    const double vary = 0.8 + 0.4 * double(seed_ >> 8) / 16777216.0;
+    if (kind_ == Sine) tau = (0.001 + 0.03 * velocity * velocity) * vary;
+    if (kind_ == Noise) tau = (0.002 + 0.06 * velocity * velocity) * vary;
+    if (kind_ == Zip) tau = (0.015 + 0.05 * velocity) * vary;
+    if (kind_ == Error) tau = (0.001 + 0.007 * velocity) * vary;
+    if (kind_ == Fold) tau = (0.12 + 0.3 * velocity) * vary;
+    if (kind_ == SubHit)
+    {
+        // held: a slow fade (.55: 0.54 s, .95: 1.0 s); let go: a release (.55: 0.32 s, .95: 0.44 s); no variation
+        tau = 0.3 + 0.8 * velocity * velocity;
+        v->held = true;
+        for (auto& x : voices_) if (&x != v && x.note >= 0) x.decay = x.release = std::exp(-1.0 / (0.005 * sr_));
+    }
+    if (kind_ == Noise) // the band-pass (a state-variable filter, Q about 3) on the note
+    {
+        v->c1[0] = float(2 * std::sin(juce::MathConstants<double>::pi * std::min(hz, 0.2 * sr_) / sr_));
+        v->y1[0] = v->y2[0] = 0;
+    }
+    if (kind_ == Error) { v->impGap = float(std::max(1.0, sr_ / std::min(hz * 8, sr_))); v->nextImp = 0; } // hold length in samples
     v->decay = std::exp(-1.0 / (tau * sr_));
     v->phase2 = v->phase3 = 0;
     v->target = v->inc;
     v->glideLeft = 0;
     const bool struck = kind_ != Sub && kind_ != Blip && kind_ != Bass808;
     v->attack = struck ? 1.0 : 1.0 / ((kind_ == Sub ? 0.04 : kind_ == Bass808 ? 0.002 : 0.001) * sr_);
-    v->release = std::exp(-1.0 / ((kind_ == Bass808 ? 0.09 : 0.4) * sr_));
+    v->release = std::exp(-1.0 / ((kind_ == Bass808 ? 0.09 : kind_ == SubHit ? 0.15 + 0.3 * velocity : 0.4) * sr_));
     v->env = struck ? v->gain : 0.0;
     // stereo: clicks and hats alternate a little left and right, blips spread by pitch, the rest sits centre
-    float pan = kind_ == Click || kind_ == Hat ? ((flip_++ & 1) ? 0.3f : -0.3f) : kind_ == Blip ? juce::jlimit(-0.5f, 0.5f, float(note - 88) / 24.0f) : 0.0f;
+    float pan = kind_ == Click || kind_ == Hat || kind_ == Noise || kind_ == Error ? ((flip_++ & 1) ? 0.3f : -0.3f) : kind_ == Blip || kind_ == Sine || kind_ == Zip ? juce::jlimit(-0.5f, 0.5f, float(note - 88) / 24.0f) : 0.0f;
     v->panL = std::sqrt(0.5f * (1 - pan));
     v->panR = std::sqrt(0.5f * (1 + pan));
 }
@@ -2516,7 +2614,8 @@ void InternalSynth::run(float* l, float* r, int from, int to)
                 r[n] += y * v.panR;
                 continue;
             }
-            if (kind_ == Click || kind_ == Kick || kind_ == Hat || kind_ == Snare || kind_ >= Metal) v.env *= v.decay;
+            if (kind_ == SubHit) v.env *= v.held ? v.decay : v.release; // sustains while held, then its release
+            else if (kind_ == Click || kind_ == Kick || kind_ == Hat || kind_ == Snare || kind_ >= Metal) v.env *= v.decay;
             else if (kind_ == Clap)
             {
                 // three hand claps 11 ms apart, then the room
@@ -2582,6 +2681,43 @@ void InternalSynth::run(float* l, float* r, int from, int to)
                     const double x = std::sin(v.phase) + 0.35 * std::sin(v.phase2) * std::exp(-age / 0.18) + 0.18 * std::sin(v.phase3) * std::exp(-age / 0.09)
                                    + 6.0 * v.lastNoise * std::exp(-age / 0.006);
                     y = std::tanh(1.4 * x * env) / std::tanh(1.4) * v.gain * 0.9;
+                }
+                else if (kind_ == Sine) { v.phase += v.inc; y = std::sin(v.phase) * v.env; }
+                else if (kind_ == Noise)
+                {
+                    seed_ = seed_ * 1664525u + 1013904223u;
+                    const float w = float(int32_t(seed_)) * (1.0f / 2147483648.0f);
+                    v.y1[0] += v.c1[0] * v.y2[0];                       // low
+                    const float hi = w - v.y1[0] - 0.33f * v.y2[0];
+                    v.y2[0] += v.c1[0] * hi;                            // band
+                    y = 1.6 * v.y2[0] * v.env;
+                }
+                else if (kind_ == Zip)
+                {
+                    const double sweep = std::exp(-age / 0.006);
+                    v.phase += v.inc * std::pow(2.0, (v.note & 1 ? -2.0 : 3.0) * sweep);
+                    y = std::sin(v.phase) * v.env;
+                }
+                else if (kind_ == Error)
+                {
+                    if (--v.nextImp <= 0)
+                    {
+                        seed_ = seed_ * 1664525u + 1013904223u;
+                        v.lastNoise = float(int32_t(seed_)) * (1.0f / 2147483648.0f);
+                        v.nextImp = v.impGap;
+                    }
+                    y = 0.8 * v.lastNoise * v.env;
+                }
+                else if (kind_ == SubHit)
+                {
+                    v.phase += v.inc * (1 + 0.5 * std::exp(-age / 0.015));
+                    y = std::sin(v.phase) * v.env;
+                }
+                else if (kind_ == Fold)
+                {
+                    v.phase += v.inc * (1 + 0.5 * std::exp(-age / 0.01));    // a punch from a fifth up
+                    const double drive = 1 + 3.5 * std::exp(-age / 0.06);   // the fold's bite, gone in a tenth of a second
+                    y = std::sin(drive * std::sin(v.phase)) / std::sin(std::min(drive, 1.5707963)) * v.env * 0.8;
                 }
                 else
                 {
@@ -2816,6 +2952,73 @@ void EarGuard::process(float* l, float* r, int n)
 }
 
 // ---------------------------------------------------------------- one track's echo
+void Cutter::process(float* l, float* r, int numSamples, double samplesPerBeat)
+{
+    const int N = int(l_.size());
+    const float step = float(1.0 / (0.0005 * sr_));
+    size_t c = 0;
+    for (int n = 0; n < numSamples; ++n)
+    {
+        for (; c < cmds_.size() && cmds_[c].at <= n; ++c)
+        {
+            const auto& m = cmds_[c];
+            xL_ = lastL_, xR_ = lastR_, fade_ = 0;
+            mode_ = m.mode;
+            k_ = 0;
+            if (mode_ == Repeat) { len_ = juce::jlimit(16, N / 2, int(m.amount * samplesPerBeat)); from_ = (w_ - len_ + N) % N; }
+            if (mode_ == Reverse) from_ = (w_ - 1 + N) % N;
+            if (mode_ == Stop) { read_ = (w_ - 1 + N) % N; rate_ = 1; rateStep_ = 1.0 / std::max(1.0, m.amount * samplesPerBeat); }
+            if (mode_ == Crush) hold_ = juce::jmax(1, int(m.amount));
+        }
+        l_[size_t(w_)] = l[n];
+        r_[size_t(w_)] = r[n];
+        float ol = l[n], orr = r[n];
+        switch (mode_)
+        {
+            case Mute: ol = orr = 0; break;
+            case Repeat:
+            {
+                const int i = (from_ + k_) % N;
+                const float win = juce::jmin(1.0f, float(juce::jmin(k_, len_ - 1 - k_)) * step); // each loop's edges faded
+                ol = l_[size_t(i)] * win, orr = r_[size_t(i)] * win;
+                k_ = (k_ + 1) % len_;
+                break;
+            }
+            case Reverse:
+                if (k_ < N / 2) { const int i = (from_ - k_ + N) % N; ol = l_[size_t(i)], orr = r_[size_t(i)]; ++k_; }
+                else ol = orr = 0;
+                break;
+            case Stop:
+            {
+                if (rate_ <= 0) { ol = orr = 0; break; }
+                read_ += rate_;
+                rate_ -= rateStep_;
+                if (read_ >= N) read_ -= N;
+                const int i = int(read_), j = (i + 1) % N;
+                const float f = float(read_ - i), g = float(juce::jmax(0.0, rate_)); // fading as it slows
+                ol = (l_[size_t(i)] + (l_[size_t(j)] - l_[size_t(i)]) * f) * g;
+                orr = (r_[size_t(i)] + (r_[size_t(j)] - r_[size_t(i)]) * f) * g;
+                break;
+            }
+            case Crush:
+                if (k_++ % hold_ == 0) holdL_ = l[n], holdR_ = r[n];
+                ol = holdL_, orr = holdR_;
+                break;
+            default: break;
+        }
+        if (fade_ < 1)
+        {
+            fade_ = juce::jmin(1.0f, fade_ + step);
+            ol = xL_ * (1 - fade_) + ol * fade_;
+            orr = xR_ * (1 - fade_) + orr * fade_;
+        }
+        w_ = (w_ + 1) % N;
+        l[n] = lastL_ = ol;
+        r[n] = lastR_ = orr;
+    }
+    cmds_.clear();
+}
+
 void FeedbackDelay::prepare(double sr)
 {
     l_.assign(size_t(sr * 4.5) + 8, 0.0f);   // up to a whole bar at 60 bpm

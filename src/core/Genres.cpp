@@ -387,6 +387,8 @@ const SceneInfo* genreSceneInfo(const std::string& scene)
         std::vector<const char*> songs;
         for (auto* s : G::all()) songs.push_back(s->scene);
         for (auto* s : G::extra()) songs.push_back(s->scene);
+        songs.push_back("glitch2"); // its noir version, renderer only
+        songs.push_back("glitch"); // the glitch study (GlitchComposer, Composer.cpp): the genre tracks, renderer only
         songs.push_back("hertz"); // Low Hertz (PulseComposer, Composer.cpp): the genre tracks, its own composer
         for (auto* s : songs)
             v.push_back({ s, 20, { "pad", "pulse", "metal", "tick", "perc", "bass", "sub", "arp", "chord", "fx", "harm",

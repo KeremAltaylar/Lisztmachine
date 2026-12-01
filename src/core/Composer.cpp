@@ -1088,6 +1088,468 @@ private:
     int tonic_ = 2;
     std::vector<Part> parts_;
 };
+// Glitch (working title; 2026-12-01, Kerem: "barcode, Qebrus or Ryoji style rhythms and grooves, complex, good timbre and
+// variety"; then "increase the palette of sounds"): Ryoji Ikeda's grid (pure sines, noise, digital errors, machine-straight,
+// a few materials transformed) under Qebrus's hands (bass strikes that swing, the sound itself cut, gated, repeated,
+// reversed, stopped). Not in the concert. Ten percussion voices (no kick, snare or hi-hat), each on a cycle of its own length
+// (Euclidean, rotated) that starts again with every four-bar sentence, so the click stays clear; a sentence is A A' A B: the
+// cycle, the cycle with a hit moved, the cycle, the cycle with a fill of ratchets in its last beat. Each part writes its
+// sentences anew, and they change a little every second phrase. Over it the sustained bed (pad, drone, choir) and the
+// instruments the cut turns into percussion: the cello gated in sixteenths, Growlybass struck and cut, the piano stuttered,
+// the guitar crushed. Edits (repeat, reverse, a hole, a crush) land on the percussion more often as the energy rises; the
+// changes land by silence (a tape stop into the Data Block, a beat of nothing into Fracture).
+class GlitchComposer : public Composer
+{
+    using G = GenreComposer;
+    static constexpr int kSteps = 32;                      // a bar of 32nds
+    static constexpr int64_t kStep = kBarTicks / kSteps;
+    struct Voice { int track, lo, hi; };
+    // tick (high sines), body (mid sines), ground (sub sines), sub (folded strikes), texture (noise), fx (zips), impact
+    // (digital errors), metal (chain), mallet (glass), perc (clicks)
+    static constexpr int kVoices = 10;
+    static constexpr Voice kV[kVoices] = { { G::Tick, 108, 124 }, { G::Body, 64, 88 }, { G::Ground, 28, 40 }, { G::Sub, 28, 43 },
+                                           { G::Texture, 72, 112 }, { G::Fx, 70, 96 }, { G::Impact, 60, 110 }, { G::Metal, 60, 84 },
+                                           { G::Mallet, 72, 96 }, { G::Perc, 60, 99 } };
+    struct Part { const char* name; int bars; float energy; uint16_t voices; bool cello, bass, piano, guitar, choir, drone; int spine; }; // spine: 0 none, 1 its accents, 2 whole, 3 a denser riff
+    // a voice's groove: two bars of sixteenths, each a velocity (0: a rest) and how many even strokes it holds (2: 32nds,
+    // 3: 32nd triplets, 4: 64ths); its sound fixed for the part, so the groove reads as one voice
+    struct Groove { std::array<float, 32> vel {}; std::array<uint8_t, 32> rat {}; int pitch = 60; };
+    enum class Cut : uint8_t { Open, Mute, Repeat, Reverse, Stop, Crush }; // the engine's Cutter::Mode
+
+public:
+    // noir (2026-12-01, Kerem: "make a song with this, but no emotional or melancholic melodies, dark, sexy and intriguing"):
+    // the same grooves and spine; slower (86-94), phrygian, the harmony low and still (i and bII, minor ninths and a major
+    // seventh), no choir theme and no cello: a saxophone's short motif instead, starting late off the beat, creeping down
+    // by half steps and left hanging on the b2, the b5 or the root; space after it; in Fracture it is answered, the
+    // answer hanging on the fifth; and organ stabs in the gaps
+    explicit GlitchComposer(uint64_t seed, bool noir = false) : Composer(seed), noir_(noir)
+    {
+        bpm_ = noir ? 86 + rng_.range(0, 8) : 88 + rng_.range(0, 16);
+        tonic_ = rng_.range(0, 11);
+        mode_ = rng_.chance(.5) ? &kAeolian : &kPhrygian;
+        if (noir) mode_ = &kPhrygian;
+        add({ "Signal",     8, .15f, 0b0000000011, false, false, false, false, false, false, 0 });
+        add({ "Carrier",   16, .40f, 0b1001010111, true,  false, false, false, false, true, 1 });
+        add({ "Fault",     20, .65f, 0b1011011101, true,  true,  true,  false, true,  true, 2 });
+        add({ "Data Block", 8, .50f, 0b0000000111, false, false, false, false, false, true, 0 });
+        add({ "Fracture",  24, 1.0f, 0b1111111111, true,  true,  true,  true,  true,  true, 3 });
+        add({ "Residue",    8, .20f, 0b0100000011, false, false, false, false, false, true, 1 });
+        // the theme's contour: eight bars, a slow rise to its fifth bar and a fall home, in small steps
+        int at = 69 + rng_.range(0, 4);
+        for (int b = 0; b < 8; ++b) { themeShape_[size_t(b)] = at; at += (b < 4 ? 1 : -1) * rng_.range(1, 4) + rng_.range(-1, 1); }
+        if (noir)
+        {
+            int when = rng_.range(2, 3), pitch = std::array<int, 3> { 3, 7, 10 }[size_t(rng_.range(0, 2))];
+            const int n = rng_.range(3, 4);
+            for (int k = 0; k < n; ++k)
+            {
+                const bool end = k == n - 1;
+                const int len = end ? rng_.range(6, 10) : rng_.range(1, 2);
+                motif_.push_back({ when, pitch, len });
+                when += len + rng_.range(0, 2);
+                if (!end) pitch = k == n - 2 ? std::array<int, 3> { 1, 6, 0 }[size_t(rng_.range(0, 2))] : pitch - (rng_.chance(.6) ? 1 : 2);
+            }
+        }
+    }
+
+    void generateBar(int bar, std::vector<Event>& out) override
+    {
+        const int si = sectionOfBar_[size_t(bar)];
+        const auto& p = parts_[size_t(si)];
+        const auto& sec = sections_[size_t(si)];
+        const int64_t t0 = int64_t(bar) * kBarTicks;
+        const int in = bar - sec.startBar, inPhrase = in % 4, left = sec.startBar + sec.bars - bar;
+        const bool last = bar + 1 == totalBars(), data = std::string(p.name) == "Data Block";
+        const float e = p.energy;
+        // 2026-12-01 (Kerem: "more aesthetical and sublime"): the harmony moves with the form: four bars a chord in the calm
+        // (i, bVI, i, bVII), two in Fault (i, iv, bVI, bVII) and in Fracture the lift (bVI, bIII, bVII, i)
+        const std::string nm = p.name;
+        const bool fracture = nm == "Fracture", fault = nm == "Fault";
+        const int chordLen = fault || fracture ? 2 : 4;
+        const int rootDeg = data ? 0
+                          : noir_ ? (fracture ? std::array<int, 4> { 0, 1, 0, 5 }[size_t((in / 2) % 4)]
+                                     : fault ? std::array<int, 4> { 0, 1, 0, 6 }[size_t((in / 2) % 4)] : std::array<int, 4> { 0, 0, 1, 0 }[size_t((in / 4) % 4)])
+                          : fracture ? std::array<int, 4> { 5, 2, 6, 0 }[size_t((in / 2) % 4)]
+                          : fault ? std::array<int, 4> { 0, 3, 5, 6 }[size_t((in / 2) % 4)] : std::array<int, 4> { 0, 5, 0, 6 }[size_t((in / 4) % 4)];
+        auto pc = [&](int deg) { return tonic_ + degreeSemis(*mode_, rootDeg + deg); };
+        auto fold = [&](int pitchClass, int lo, int hi) { return foldInto(lo + ((pitchClass - lo) % 12 + 12) % 12, lo, hi); };
+        auto note = [&](int track, int pitch, int64_t at, int64_t len, float vel) {
+            out.push_back({ at, Event::NoteOn, uint8_t(track), uint8_t(std::clamp(pitch, 0, 127)), std::clamp(vel, .05f, 1.0f) });
+            out.push_back({ at + std::max<int64_t>(len, 1), Event::NoteOff, uint8_t(track), uint8_t(std::clamp(pitch, 0, 127)), 0 });
+        };
+        auto cut = [&](int track, int64_t at, Cut mode, float amount = 0) { out.push_back({ at, Event::Cut, uint8_t(track), uint8_t(mode), amount }); };
+        const int chordTones[4] = { 0, 2, 4, 6 };
+
+        // the levels: what plays in this part (the sustained parts swell in over two bars)
+        for (int v = 0; v < kVoices; ++v)
+            out.push_back({ t0, Event::Level, uint8_t(kV[v].track), 0, (p.voices >> v) & 1 || (p.spine > 0 && (v == 2 || v == 3 || v == 4 || v == 6 || v == 7)) ? 1.0f : 0.0f });
+        out.push_back({ t0, Event::Level, uint8_t(G::Lead), 0, p.spine > 0 ? 1.0f : 0.0f });
+        out.push_back({ t0, Event::Level, uint8_t(G::Boom), 0, p.spine > 0 ? 1.0f : 0.0f });
+        const float swell = std::min(1.0f, float(in + 1) / 2.0f), fadeOut = std::min(1.0f, float(totalBars() - bar) / 3.0f);
+        out.push_back({ t0, Event::Level, uint8_t(G::Pad), 0, (.55f + .45f * e) * std::min(1.0f, float(bar + 1) / 3.0f) * fadeOut });
+        out.push_back({ t0, Event::Level, uint8_t(G::Drone), 0, p.drone ? swell * fadeOut : 0.0f });
+        const bool theme = !noir_ && ((fault && in >= sec.bars / 2) || fracture || (nm == "Residue" && in < 6));
+        const bool sax = noir_ && ((fault && in >= 4) || fracture || (nm == "Residue" && in < 4));
+        out.push_back({ t0, Event::Level, uint8_t(G::Harm), 0, theme ? swell : data && !noir_ ? float(in + 1) / float(sec.bars) : 0.0f });
+        out.push_back({ t0, Event::Level, uint8_t(G::Arp), 0, (noir_ ? sax : p.cello) ? 1.0f : 0.0f });
+        out.push_back({ t0, Event::Level, uint8_t(G::Bass), 0, p.bass || p.spine > 0 ? 1.0f : 0.0f });
+        out.push_back({ t0, Event::Level, uint8_t(G::Chord), 0, p.piano ? 1.0f : 0.0f });
+        out.push_back({ t0, Event::Level, uint8_t(G::Riff), 0, p.guitar && !noir_ ? 1.0f : 0.0f });
+
+        // the grooves: written as a part begins; every eight bars the clicks' motif turns by an eighth and a burst moves, so
+        // it grows without losing itself
+        if (in == 0) for (int v = 0; v < kVoices; ++v) groove_[size_t(v)] = (p.voices >> v) & 1 ? groove(v, e) : Groove {};
+        else if (in % 8 == 0)
+        {
+            auto& c = groove_[9];
+            std::rotate(c.vel.begin(), c.vel.begin() + 2, c.vel.end());
+            std::rotate(c.rat.begin(), c.rat.begin() + 2, c.rat.end());
+            auto& b = groove_[1];
+            for (int s = 0; s < 32; ++s) if (b.vel[size_t(s)] > 0) { const int to = (s + 3) % 32; std::swap(b.vel[size_t(s)], b.vel[size_t(to)]); std::swap(b.rat[size_t(s)], b.rat[size_t(to)]); break; }
+        }
+
+        // a beat of nothing before Fracture; a tape stop over the last two beats before the Data Block and at the end
+        const bool nextData = left == 1 && si + 1 < int(parts_.size()) && std::string(parts_[size_t(si + 1)].name) == "Data Block";
+        const bool nextFracture = left == 1 && si + 1 < int(parts_.size()) && std::string(parts_[size_t(si + 1)].name) == "Fracture";
+        const int quietFrom = nextFracture ? 24 : kSteps; // no hits from here in this bar
+        static constexpr int kAll[] = { G::Pad, G::Metal, G::Tick, G::Perc, G::Bass, G::Sub, G::Arp, G::Chord, G::Fx, G::Harm,
+                                        G::Ground, G::Body, G::Mallet, G::Texture, G::Impact, G::Riff, G::Drone, G::Lead, G::Boom };
+        if (in == 0 && bar > 0) for (int t : kAll) cut(t, t0, Cut::Open);
+        if (nextFracture) for (int t : kAll) cut(t, t0 + 3 * kPPQ, Cut::Mute);
+        if (nextData || last)
+            for (int t : kAll)
+                if (!last || (t != G::Pad && t != G::Harm && t != G::Drone)) cut(t, t0 + (last ? 0 : 2 * kPPQ), Cut::Stop, last ? 4.0f : 2.0f);
+
+        // the percussion (Kerem, 2026-12-01: "focus on very good grooves and rhythms"): designed parts that lock with the
+        // spine, the timing exact; and the fills by the phrase (2026-10-28: a variation each 4th bar, a fill each 8th, a
+        // bigger one each 16th and before a new part):
+        //   1  the last beat: the tick stream doubles into 32nds, rising; a click rolls in triplets
+        //   2  the last two beats: clicks and noise in sixteenths, rising, 32nds in the last beat; a run of mid sines
+        //   3  after the downbeat the stream, the metal and the spine stop; clicks and noise roll faster each beat (16ths,
+        //      32nds, 64ths); a zip into the next downbeat
+        const bool partEnd = left == 1 && !nextData && !nextFracture && !last;
+        const int fill = data || e < .3f ? 0 : (in % 16 == 15 || partEnd) ? 3 : in % 8 == 7 ? 2 : inPhrase == 3 ? 1 : 0;
+        for (int v = 0; v < kVoices; ++v)
+        {
+            if (!((p.voices >> v) & 1) || v == 2 || v == 3 || v == 6 || (data && v <= 1)) continue;
+            const auto& gv = groove_[size_t(v)];
+            const int half = (bar % 2) * 16;
+            for (int s = 0; s < 16; ++s)
+            {
+                float vel = gv.vel[size_t(half + s)];
+                int rat = gv.rat[size_t(half + s)], pitch = gv.pitch;
+                const int beat = s / 4;
+                if (fill == 3 && beat >= 1)
+                {
+                    if (v == 0 || v == 1 || v == 7 || v == 8) vel = 0;
+                    if (v == 9 || v == 4) { vel = .26f + .14f * float(beat) + .03f * float(s % 4); rat = beat == 1 ? 1 : beat == 2 ? 2 : 4; }
+                }
+                else if (fill == 2 && beat >= 2)
+                {
+                    if (v == 9 || v == 4) { vel = std::max(vel, .22f + .06f * float(s - 8)); rat = std::max(rat, beat == 3 ? 2 : 1); }
+                    if (v == 1 && beat == 3) { vel = .45f; rat = 2; pitch = gv.pitch + (s % 2 ? 12 : 0) - 2 * (s - 12); }
+                }
+                else if (fill == 1 && beat == 3)
+                {
+                    if (v == 0) { vel = std::max(vel, .3f) + .08f * float(s - 12); rat = 2; }
+                    if (v == 9 && s == 14) { vel = std::max(vel, .5f); rat = 3; }
+                }
+                if (fill >= 2 && v == 5 && s == 15) vel = .85f;
+                if (vel <= 0 || 2 * s >= quietFrom) continue;
+                const int64_t at = t0 + s * kSixteenth;
+                for (int k = 0; k < rat; ++k)
+                    note(kV[v].track, pitch, at + k * kSixteenth / rat, kSixteenth / rat, rat > 1 ? vel * (.7f + .3f * float(k) / float(rat - 1)) : vel);
+            }
+        }
+
+        // the Data Block (Ikeda): a stream of mid sines stepping through a series of the chord's tones over three octaves,
+        // in 32nds (64ths in each second bar's last beat), high ticks straight in 16ths, the sub sine on every beat
+        if (data)
+        {
+            if (in == 0) { series_.clear(); for (int k = 0; k < 12; ++k) series_.push_back(fold(pc(chordTones[rng_.range(0, 3)]), 64, 88) + 12 * rng_.range(-1, 0)); }
+            for (int s = 0; s < kSteps && s < quietFrom; ++s)
+            {
+                const bool fast = in % 2 == 1 && s >= 24;
+                for (int k = 0; k < (fast ? 2 : 1); ++k)
+                    note(G::Body, series_[size_t((in * kSteps + s * 2 + k) % 12)], t0 + s * kStep + k * kStep / 2, kStep / 2, .35f + .3f * (s % 8 == 0));
+                if (s % 2 == 0) note(G::Tick, fold(pc(s % 8 == 0 ? 0 : 4), 112, 124), t0 + s * kStep, kStep, s % 8 == 0 ? .5f : .25f);
+            }
+            for (int b = 0; b < 4; ++b) note(G::Ground, fold(pc(0), 28, 40), t0 + b * kPPQ, kPPQ / 2, .85f);
+        }
+
+        // the sustained bed: the pad holds each chord (root, fifth, ninth) and over it a fourth that falls to the third
+        // halfway through the chord where the mode has a perfect fourth there (else the third throughout)
+        if (in % chordLen == 0)
+        {
+            const int len = std::min({ chordLen, left, totalBars() - bar });
+            const int r = fold(pc(0), 48, 59);
+            auto deg = [&](int d) { return r + degreeSemis(*mode_, rootDeg + d) - degreeSemis(*mode_, rootDeg); };
+            if (noir_) for (int d : { 0, 4, 6, 8 }) note(G::Pad, deg(d), t0, len * kBarTicks - 20, .6f);
+            else for (int d : { 0, 4, 8 }) note(G::Pad, deg(d), t0, len * kBarTicks - 20, .6f);
+            if (noir_) {}
+            else if (len >= 2 && deg(10) - r == 17) { note(G::Pad, deg(10), t0, len / 2 * kBarTicks - 10, .55f); note(G::Pad, deg(9), t0 + len / 2 * kBarTicks, (len - len / 2) * kBarTicks - 20, .55f); }
+            else note(G::Pad, deg(9), t0, len * kBarTicks - 20, .55f);
+        }
+        // the Data Block's choir: an open fifth held through it, swelling (its level) to the beat of silence
+        if (data && in == 0 && !noir_) { const int h = fold(pc(0), 60, 71); note(G::Harm, h, t0, sec.bars * kBarTicks - 20, .5f); note(G::Harm, h + 7, t0, sec.bars * kBarTicks - 20, .45f); }
+        // the theme, sung: a note a bar, the chord tone nearest the contour, legato; in Fracture the cello sings it too, two
+        // octaves down, and the third time it rises an octave
+        int themeNote = -1;
+        if (theme)
+        {
+            const int target = themeShape_[size_t(in % 8)] + (fracture && in >= 16 ? 12 : 0);
+            int best = 0, bestD = 99;
+            for (int d : { 0, 2, 4 })
+                for (int o = -1; o <= 1; ++o)
+                {
+                    const int c = fold(pc(d), target - 6, target + 5) + 12 * o;
+                    if (std::abs(c - target) < bestD) { bestD = std::abs(c - target); best = c; }
+                }
+            themeNote = best;
+            const int64_t len = (left == 1 && !last ? (quietFrom < kSteps ? 3 * kPPQ : kBarTicks) : kBarTicks + kSixteenth);
+            note(G::Harm, themeNote, t0, len, .55f);
+        }
+        if (p.drone && in == 0) note(G::Drone, fold(tonic_, 36, 47), t0, sec.bars * kBarTicks - 20, .6f);
+
+        // the cello, gated: held two bars on the chord's third or fifth, opened and shut in sixteenths (a rotated Euclidean
+        // gate, fuller with the energy); in a sentence's last beat its last sixteenth repeated in 64ths
+        if (sax)
+        {
+            const int barOf = in % 2, phrase = (in / 2) % 2;
+            if (phrase == 0 || fracture)
+            {
+                const int base = fold(pc(0), 55, 66);
+                for (size_t k = 0; k < motif_.size(); ++k)
+                {
+                    const auto& m = motif_[k];
+                    if (m.at / 16 != barOf || 2 * (m.at % 16) >= quietFrom) continue;
+                    const bool end = k + 1 == motif_.size();
+                    const int off = phrase == 1 && end ? 7 : m.pitch;
+                    note(G::Arp, base + off, t0 + (m.at % 16) * kSixteenth, m.len * kSixteenth - kStep, end ? .6f : .72f);
+                }
+            }
+        }
+        else if (noir_) {}
+        else if (p.cello && fracture && themeNote >= 0)
+        {
+            note(G::Arp, foldInto(themeNote - 24, 43, 67), t0, quietFrom < kSteps ? 3 * kPPQ : kBarTicks + kSixteenth, .7f);
+            cut(G::Arp, t0, Cut::Open);
+        }
+        else if (p.cello && quietFrom == kSteps)
+        {
+            if (bar % 2 == 0 || in == 0) note(G::Arp, fold(pc(rng_.chance(.5) ? 2 : 4), 48, 62), t0, std::min(2 - bar % 2, left) * kBarTicks - 20, .7f);
+            const int k = 5 + int(e * 6), rot = rng_.range(0, 15);
+            for (int s = 0; s < 16; ++s) cut(G::Arp, t0 + s * kSixteenth, ((s + rot) * k) % 16 < k ? Cut::Open : Cut::Mute);
+            if (inPhrase == 3) cut(G::Arp, t0 + 3 * kPPQ, Cut::Repeat, .0625f);
+        }
+
+        // the spine (Kerem, 2026-12-01: "a body and rhythmic precision with bass hits, other kinds of hits built upon it ...
+        // edges with bass and other sounds"): a two-bar riff of bass hits in sixteenths, dead straight, each hit stacked: the
+        // folded sub and Growlybass (cut just before the next hit) on every one; the sub sine and, where the energy is up,
+        // the frame drum on its accents; the edge on every hit (a digital error, a noise tick on the accents); in a
+        // sentence's last beat a hit can double in 32nds. The other hits build on it: in the sixteenth after a hit, if the
+        // riff rests there, an answer (low struck metal or the chain) on a chord tone.
+        if (in == 0 && p.spine > 0)
+        {
+            static const char* kRiffs[] = { "X.....x...x.....X..x..x...x.....", "X..x..x...X..x..X..x..x.x.X.....",
+                                            "X......xX.....x.X......xX..x..x.", "X..X..X...X.x...X..X..X.....x.x.",
+                                            "X.x...x.X...x.x.X.x...x.X..x.x.x" };
+            spine_ = kRiffs[p.spine >= 3 ? rng_.range(3, 4) : rng_.range(0, 2)];
+            if (p.spine == 1) for (auto& c : spine_) if (c == 'x') c = '.';
+            // every hit on the chord's root (Kerem, 2026-12-01: "don't play melody with the bass")
+        }
+        std::vector<int> spineHits;
+        if (p.spine > 0 && !data)
+        {
+            const int half = (bar % 2) * 16;
+            for (int s = 0; s < 16; ++s)
+            {
+                const char c = spine_[size_t(half + s)];
+                if (c == '.' || 2 * s >= quietFrom || (fill == 3 && s > 0)) continue;
+                spineHits.push_back(s);
+                const bool accent = c == 'X';
+                int gap = 1;
+                while (gap < 16 && spine_[size_t((half + s + gap) % 32)] == '.') ++gap; // sixteenths to the next hit (a bar at most)
+                // the length follows the gap (Kerem: "if the gap between bass hits is long, sustain and release can be longer"):
+                // held to a 32nd before the next hit (two beats at most), then each sound's own release
+                const int64_t held = std::min<int64_t>(gap * kSixteenth - kStep, 2 * kPPQ);
+                const int64_t t = t0 + s * kSixteenth;
+                const int pitch = fold(pc(0), 28, 39);
+                const int reps = inPhrase == 3 && s >= 12 && p.spine >= 2 && rng_.chance(.5) ? 2 : 1;
+                for (int k = 0; k < reps; ++k)
+                {
+                    const int64_t at = t + k * kStep;
+                    note(G::Sub, pitch, at, 2 * kStep, (accent ? 1.0f : .78f) * (k ? .8f : 1.0f));
+                    note(G::Impact, rng_.range(100, 112), at, kStep, accent ? .9f : .6f);
+                }
+                note(G::Bass, pitch, t, held, accent ? .95f : .8f); // the 808: released before the next, so it never slides
+                cut(G::Bass, t, Cut::Open);
+                note(G::Boom, fold(pc(0), 33, 44), t, kPPQ, accent ? .9f : .6f); // the boom under every hit (Kerem: "enhance the sub boom kind of bass")
+                // the sub felt (Kerem, 2026-12-01: "feel the sub more, not with saturation"): the held sine under every hit, an
+                // octave down (32-62 Hz) to the next hit; and the silent pulse, so everything above it dips as it lands
+                note(G::Ground, fold(pc(0), 24, 35), t, held, accent ? .95f : .55f); // the accents bigger
+                note(G::Pulse, 36, t, kStep, accent ? 1.0f : .6f);
+                if (accent)
+                {
+                    note(G::Texture, 104, t, kStep, .35f);
+                    if (s > 0) note(G::Texture, 100, t - kStep, kStep, .2f); // the drag
+                }
+                if (gap > 1 && rng_.chance(.3 + .4 * p.energy))
+                {
+                    const int a = s + (gap > 2 && rng_.chance(.5) ? 2 : 1);
+                    if (2 * a < quietFrom)
+                        note(rng_.chance(.5) ? G::Lead : G::Metal, fold(pc(chordTones[rng_.range(0, 3)]), 52, 72), // an octave over the bass's body (2026-12-01)
+                              t0 + a * kSixteenth, kSixteenth, .45f + .3f * float(rng_.uniform()));
+                }
+            }
+        }
+
+        // the piano's chopped attacks: the chord on two or three off-beat sixteenths, now and then stuttered in 64ths
+        bool edited = false;
+        if (p.piano && noir_)
+            for (int n = 0, hits = 1 + rng_.chance(e); n < hits; ++n)
+            {
+                const int s16 = std::array<int, 4> { 3, 6, 10, 14 }[size_t(rng_.range(0, 3))];
+                if (s16 * 2 >= quietFrom) continue;
+                const int64_t t = t0 + s16 * kSixteenth;
+                for (int d : { 0, 2, 4, 6, 8 }) note(G::Chord, fold(pc(d), 53, 74), t, (rng_.chance(.5) ? 1 : 2) * kSixteenth, .6f);
+                if (rng_.chance(.25)) { cut(G::Chord, t + kSixteenth / 2, Cut::Repeat, 1.0f / 16); cut(G::Chord, t + 2 * kSixteenth, Cut::Open); edited = true; }
+            }
+        else if (p.piano)
+            for (int n = 0, hits = 2 + rng_.chance(e); n < hits; ++n)
+            {
+                const int s16 = 1 + 2 * rng_.range(0, 6);
+                if (s16 * 2 >= quietFrom) continue;
+                const int64_t t = t0 + s16 * kSixteenth;
+                for (int d : { 0, 2, 4 }) note(G::Chord, fold(pc(d), 55, 72), t, kSixteenth, .7f);
+                if (rng_.chance(.3)) { cut(G::Chord, t + kSixteenth / 2, Cut::Repeat, 1.0f / 16); cut(G::Chord, t + 2 * kSixteenth, Cut::Open); edited = true; }
+            }
+
+        // the guitar: muted chugs on the spine's hits, its sound crushed or not from bar to bar
+        if (p.guitar && !noir_)
+        {
+            for (int s : spineHits) note(G::Riff, fold(pc(0), 40, 52), t0 + s * kSixteenth, kSixteenth, .45f); // muted chugs with the spine
+            if (rng_.chance(.4)) cut(G::Riff, t0, Cut::Crush, float(rng_.range(4, 16)));
+            else cut(G::Riff, t0, Cut::Open);
+        }
+
+        // the edits on the percussion (and the piano): the medium fill's last beat repeated in 32nds; the big fill's last eighth
+        // reversed; now and then, out of the fills, a half beat crushed or reversed
+        if (!data && quietFrom == kSteps && e > .3f)
+        {
+            static constexpr int kEdit[] = { G::Tick, G::Body, G::Ground, G::Sub, G::Texture, G::Fx, G::Impact, G::Metal, G::Mallet, G::Perc };
+            int64_t from = -1, to = 0;
+            Cut m = Cut::Open;
+            float amount = 0;
+            if (fill == 2) { from = t0 + 3 * kPPQ; to = t0 + kBarTicks; m = Cut::Repeat; amount = .125f; }
+            else if (fill == 3) { from = t0 + 3 * kPPQ + 2 * kSixteenth; to = t0 + kBarTicks; m = Cut::Reverse; }
+            else if (fill == 0 && rng_.chance(.06 + .12 * e))
+            {
+                from = t0 + rng_.range(2, 5) * 2 * kSixteenth; to = from + 2 * kSixteenth;
+                m = rng_.chance(.5) ? Cut::Crush : Cut::Reverse; amount = float(rng_.range(6, 16));
+            }
+            if (from >= 0)
+            {
+                for (int t : kEdit) { cut(t, from, m, amount); cut(t, to, Cut::Open); }
+                if (p.piano && !edited) { cut(G::Chord, from, m, amount); cut(G::Chord, to, Cut::Open); }
+            }
+        }
+
+        if (last) for (int t = 0; t < G::kGenreTracks; ++t) out.push_back({ t0 + kBarTicks, Event::Level, uint8_t(t), 0, 0.0f });
+    }
+
+    std::string describe() const override
+    {
+        static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int s = int(std::lround(totalBars() * 240.0 / bpm_));
+        char b[96];
+        std::snprintf(b, sizeof b, noir_ ? "Glitch Noir · %s %s · %.0f bpm · %d bars · %d:%02d" : "Glitch · %s %s · %.0f bpm · %d bars · %d:%02d", names[tonic_], mode_->name, bpm_, totalBars(), s / 60, s % 60);
+        return b;
+    }
+
+private:
+    // a voice's groove for a part, from its energy
+    Groove groove(int v, float e)
+    {
+        Groove gr;
+        const auto& V = kV[size_t(v)];
+        auto tone = [&](int d) { return foldInto(V.lo + ((tonic_ + degreeSemis(*mode_, d) - V.lo) % 12 + 12) % 12, V.lo, V.hi); };
+        auto hum = [&](float x) { return x * float(.9 + .2 * rng_.uniform()); }; // the velocities a little alive, the timing exact
+        switch (v)
+        {
+            case 0: // tick: the sixteenth stream, accented as a hand plays it (beat, e, and, a); eighths in the calm; with drive
+                    // a 32nd pickup into every second beat
+                gr.pitch = tone(0);
+                for (int s = 0; s < 32; ++s)
+                {
+                    if (e < .3f && s % 2) continue;
+                    gr.vel[size_t(s)] = hum(std::array<float, 4> { .55f, .16f, .32f, .2f }[size_t(s % 4)]);
+                    if (e >= .6f && s % 8 == 7) gr.rat[size_t(s)] = 2;
+                }
+                break;
+            case 1: // body: bursts of mid sines (three or four strokes in a sixteenth), two or three in the two bars
+                gr.pitch = tone(rng_.chance(.5) ? 0 : 4);
+                for (int n = 0; n < 2 + (e > .6f); ++n)
+                {
+                    const int s = std::array<int, 8> { 3, 6, 11, 14, 19, 22, 27, 30 }[size_t(rng_.range(0, 7))];
+                    gr.vel[size_t(s)] = hum(.5f);
+                    gr.rat[size_t(s)] = uint8_t(rng_.range(3, 4));
+                }
+                break;
+            case 4: // texture: a noise burst on the second bar's fourth beat (the off-weight, not a snare) and two ghosts
+                gr.pitch = rng_.range(84, 104);
+                gr.vel[28] = hum(.75f);
+                for (int s : { 7, 23 }) if (rng_.chance(.5 + .4 * e)) gr.vel[size_t(s)] = hum(.25f);
+                break;
+            case 5: // fx: a zip on the last sixteenth into the downbeat; with drive at the halfway too
+                gr.pitch = tone(4);
+                gr.vel[31] = .7f;
+                if (e > .5f) gr.vel[15] = .5f;
+                break;
+            case 7: // metal: dotted eighths across the bar, 3+3+2 in its halves (tresillo) or, at the top, 3+3+3+3+4
+                gr.pitch = tone(4);
+                for (int b = 0; b < 2; ++b)
+                    for (int s : e >= .9f ? std::vector<int> { 0, 3, 6, 9, 12 } : std::vector<int> { 0, 3, 6, 8, 11, 14 })
+                        gr.vel[size_t(b * 16 + s)] = hum(s == 0 ? .75f : .45f);
+                break;
+            case 8: // mallet: in fives against the four at the top; elsewhere an answer on the last sixteenth of each third beat
+                gr.pitch = tone(2);
+                if (e >= .9f) for (int s = 0; s < 32; s += 5) gr.vel[size_t(s)] = hum(s % 10 ? .4f : .6f);
+                else for (int s : { 11, 27 }) gr.vel[size_t(s)] = hum(.5f);
+                break;
+            case 9: // perc: a two-bar motif of clicks off the beat, with ghosts (-)
+            {
+                static const char* kM[] = { "..x...x...x.x.....x...x..x..x...", "-.x-..x.-.x-..x.-.x-..x.-.x-.x.x",
+                                            "...x..x....x.x.....x..x...x.x..x", "-x.-.x.-x.-.x.--x.-.x.-x.-.x.-xx" };
+                const char* m = kM[e > .6f ? rng_.range(1, 3) : rng_.range(0, 2)];
+                gr.pitch = rng_.range(96, 99); // the noise tick
+                for (int s = 0; s < 32; ++s) if (m[s] != '.') gr.vel[size_t(s)] = hum(m[s] == 'x' ? .6f : .22f);
+                break;
+            }
+            default: break; // ground and sub are the spine's, impact its edge
+        }
+        for (auto& r : gr.rat) if (!r) r = 1;
+        return gr;
+    }
+    void add(const Part& p)
+    {
+        const int start = totalBars();
+        sections_.push_back({ p.name, start, p.bars, p.energy, 0u, false });
+        parts_.push_back(p);
+        for (int b = 0; b < p.bars; ++b) { sectionOfBar_.push_back(int(sections_.size()) - 1); energyOfBar_.push_back(p.energy); }
+    }
+
+    int tonic_ = 0;
+    const Mode* mode_ = &kAeolian;
+    std::vector<Part> parts_;
+    std::array<Groove, kVoices> groove_ {};
+    std::vector<int> series_;
+    std::array<int, 8> themeShape_ {};
+    bool noir_ = false;
+    struct MotifNote { int at, pitch, len; }; // sixteenths into its two bars, semitones over the chord's root, sixteenths long
+    std::vector<MotifNote> motif_;
+    std::string spine_ = std::string(32, '.');
+};
 // A genre song with its own copy of the table (the composer keeps a reference to it): the concert's stretched Seed.
 struct SpecHolder { GenreComposer::Spec spec; };
 class StretchedSeed : private SpecHolder, public GenreComposer
@@ -1102,6 +1564,8 @@ std::unique_ptr<Composer> makeComposer(const std::string& scene, uint64_t seed, 
     std::unique_ptr<Composer> c;
     if (int k; improvScene(scene, k)) c = std::make_unique<GenreComposer>(improvSong(seed, k).spec, seed * 7919 + uint64_t(k) + 1);
     else if (scene == "hertz") c = std::make_unique<PulseComposer>(seed, bridge); // composes its own bridge
+    else if (scene == "glitch") c = std::make_unique<GlitchComposer>(seed); // 2026-12-01: renderer only, not in the concert or the app
+    else if (scene == "glitch2") c = std::make_unique<GlitchComposer>(seed, true); // its noir version: dark, sexy, intriguing
     else if (auto* g = GenreComposer::find(scene))
     {
         std::unique_ptr<GenreComposer> song;

@@ -44,7 +44,9 @@ const SceneInfo& sceneInfo(const std::string& scene);
 
 struct Event
 {
-    enum Type : uint8_t { NoteOff, NoteOn, Level, Filter, Throw, Hush }; // order = dispatch order at equal ticks
+    // Cut (2026-12-01, the glitch songs): the track's sound itself cut from here; pitch = the cut (Cutter::Mode), value = its
+    // amount (beats of a repeat or a tape stop, the crush's hold in samples); Cut 0 opens it again
+    enum Type : uint8_t { NoteOff, NoteOn, Level, Filter, Throw, Hush, Cut }; // order = dispatch order at equal ticks
     int64_t tick;
     Type type;
     uint8_t track;
