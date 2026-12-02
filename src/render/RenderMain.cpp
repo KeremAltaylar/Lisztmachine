@@ -121,9 +121,9 @@ static std::unique_ptr<juce::AudioPluginInstance> makeSound(const juce::String& 
     return s;
 }
 
-// --demo <patch> <out.wav>: the sound playing a short dark phrase (D minor, 80 bpm, 12 s): two bars
+// --demo <patch> <out.wav> [semitones]: the sound playing a short dark phrase (D minor, 80 bpm, 12 s): two bars
 // of a slow line (a mono synth plays it too), then two bars of held chords, and a release tail.
-static int demo(const juce::String& patch, const juce::File& out)
+static int demo(const juce::String& patch, const juce::File& out, int up = 0)
 {
     const double sr = 48000, beat = 0.75;
     const int block = 256;
@@ -150,8 +150,8 @@ static int demo(const juce::String& patch, const juce::File& out)
             for (int k : n.notes)
             {
                 const double on = n.at * beat, off = (n.at + n.len) * beat;
-                if (on >= t0 && on < t1) midi.addEvent(juce::MidiMessage::noteOn(1, k, n.vel), int((on - t0) * sr));
-                if (off >= t0 && off < t1) midi.addEvent(juce::MidiMessage::noteOff(1, k), int((off - t0) * sr));
+                if (on >= t0 && on < t1) midi.addEvent(juce::MidiMessage::noteOn(1, k + up, n.vel), int((on - t0) * sr));
+                if (off >= t0 && off < t1) midi.addEvent(juce::MidiMessage::noteOff(1, k + up), int((off - t0) * sr));
             }
         buf.clear();
         s->processBlock(buf, midi);
@@ -599,7 +599,7 @@ int main(int argc, char** argv)
         }
         return 0;
     }
-    if (args[0] == "--demo") return demo(args[1], juce::File(args[2]));
+    if (args[0] == "--demo") return demo(args[1], juce::File(args[2]), args.size() > 3 ? args[3].getIntValue() : 0);
     if (args[0] == "--programs") // --programs vst/<plugin>: its program names, one per line
     {
         juce::String err;

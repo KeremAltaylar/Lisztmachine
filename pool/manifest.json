@@ -1,0 +1,382 @@
+{
+ "synths": [
+  {
+   "plugin": "Keys",
+   "about": "Keys: pianos, electric pianos, organs, accordion",
+   "sounds": [
+    {
+     "id": "Osiris_Piano",
+     "label": "Osiris grand piano",
+     "patch": "sfz/Osiris Piano/Programs/02-warm.sfz",
+     "ok": true
+    },
+    {
+     "id": "jlearman_jRhodes3c",
+     "label": "Rhodes Mark I",
+     "patch": "sfz/jlearman.jRhodes3c-master/jRhodes3c-looped-flac-sfz/_jRhodes-both-looped.sfz",
+     "ok": true
+    },
+    {
+     "id": "GregSullivan_E_Pianos",
+     "label": "Yamaha CP80",
+     "patch": "sfz/GregSullivan.E-Pianos-master/CP80/CP80.sfz",
+     "ok": true
+    },
+    {
+     "id": "PianoFB",
+     "label": "Old upright piano",
+     "patch": "sfz/PianoFB small SFZ+FLAC-20200401/PianoFB small 20200401.sfz",
+     "ok": true
+    },
+    {
+     "id": "FM_Piano1",
+     "label": "FM piano",
+     "patch": "sfz/FM-Piano1 SFZ+FLAC-20190916/FM-Piano1 20190916.sfz",
+     "ok": true
+    },
+    {
+     "id": "Clavecin",
+     "label": "Harpsichord",
+     "patch": "sfz/Clavecin-master/Clavecin.sfz",
+     "ok": true
+    },
+    {
+     "id": "OrgueEglise",
+     "label": "Church organ (sampled)",
+     "patch": "sfz/OrgueEglise-master/Orgue Eglise Doux.sfz",
+     "ok": true
+    },
+    {
+     "id": "ChurchOrganEmulation",
+     "label": "Church organ emulation",
+     "patch": "sfz/ChurchOrganEmulation-SFZ-20190924/ChurchOrganEmulation-20190924.sfz",
+     "ok": true
+    },
+    {
+     "id": "DrawbarOrganEmulation",
+     "label": "Drawbar organ",
+     "patch": "sfz/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz",
+     "ok": true
+    },
+    {
+     "id": "Button_Accordion",
+     "label": "Button accordion",
+     "patch": "sfz/Button Accordion HN SFZ+FLAC-20240329/PRESET Button Accordion HN tuned.sfz",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "plugin": "Plucked",
+   "about": "Plucked: zither, lyre, harps, banjos, guitars, basses",
+   "sounds": [
+    {
+     "id": "hungarian_prime_zither",
+     "label": "Hungarian zither",
+     "patch": "sfz/hungarian_prime_zither_1001/Programs/hungarian_zither_mel_strings_poly.sfz",
+     "ok": true
+    },
+    {
+     "id": "cithara_barbarica",
+     "label": "Medieval lyre",
+     "patch": "sfz/cithara-barbarica_v1000/Programs/03-cithara_barbarica_nail.sfz",
+     "ok": true
+    },
+    {
+     "id": "PickedLapharp",
+     "label": "Lap harp",
+     "patch": "sfz/PickedLapharp-master/Lapharppick.sfz",
+     "ok": true
+    },
+    {
+     "id": "ConcertHarp",
+     "label": "Concert harp (non-commercial licence)",
+     "patch": "sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz",
+     "ok": true
+    },
+    {
+     "id": "FlameStudios_Kay5StringBanjo",
+     "label": "Kay 5-string banjo",
+     "patch": "sfz/FlameStudios.Kay5StringBanjo-master/FS KayBanjo (release mw1).sfz",
+     "ok": true
+    },
+    {
+     "id": "ganjo",
+     "label": "Guitar-banjo",
+     "patch": "sfz/ganjo/ganjo.sfz",
+     "ok": true
+    },
+    {
+     "id": "Terkelsen_Mandolin",
+     "label": "Mandolin",
+     "patch": "sfz/Terkelsen.Mandolin-master/Terkelsen's Mandolin.sfz",
+     "ok": true
+    },
+    {
+     "id": "Ukulele",
+     "label": "Ukulele (+1 oct)",
+     "patch": "sfz/Ukulele SFZ+WAV-20260811/Ukulele 20260811.sfz",
+     "ok": true
+    },
+    {
+     "id": "SpanishClassicalGuitar",
+     "label": "Spanish classical guitar",
+     "patch": "sfz/SpanishClassicalGuitar-SFZ+FLAC-20190618/SpanishClassicalGuitar-20190618.sfz",
+     "ok": true
+    },
+    {
+     "id": "OvationGuitar",
+     "label": "Ovation guitar",
+     "patch": "sfz/OvationGuitar-master/Ovation Guitar (mw1 for 12-string).sfz",
+     "ok": true
+    },
+    {
+     "id": "DamiensFunkyGuitar",
+     "label": "Funky muted guitar",
+     "patch": "sfz/DamiensFunkyGuitar-master/Damiens funky guitar.sfz",
+     "ok": true
+    },
+    {
+     "id": "EGuitarFSBS_jazz",
+     "label": "Jazz electric guitar",
+     "patch": "sfz/EGuitarFSBS-jazz bridge small SFZ+FLAC-20260807/EGuitarFSBS-jazz bridge small 20260807.sfz",
+     "ok": true
+    },
+    {
+     "id": "EGuitarFSBS_dist1",
+     "label": "Distorted guitar 1",
+     "patch": "sfz/EGuitarFSBS-dist1 SFZ+FLAC-20220911/EGuitarFSBS-dist1 bridge 20220911.sfz",
+     "ok": true
+    },
+    {
+     "id": "EGuitarFSBS_dist2",
+     "label": "Distorted guitar 2",
+     "patch": "sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz",
+     "ok": true
+    },
+    {
+     "id": "Project16Rickenbacker4001",
+     "label": "Rickenbacker 4001 bass (slap)",
+     "patch": "sfz/Project16Rickenbacker4001-master/Slapped/Slap1_Long.sfz",
+     "ok": true
+    },
+    {
+     "id": "FingerBassYR",
+     "label": "Finger bass",
+     "patch": "sfz/FingerBassYR SFZ+FLAC-20190930/FingerBassYR 20190930.sfz",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "plugin": "Winds and voice",
+   "about": "Winds and voice: saxophones, flute, old reeds, horns, pipes, a voice",
+   "sounds": [
+    {
+     "id": "MTG_SoloSax",
+     "label": "Alto saxophone (MTG: soprano to baritone)",
+     "patch": "sfz/MTG.SoloSax-master/MTG Solo Saxophones/MTG Alto Sax.sfz",
+     "ok": true
+    },
+    {
+     "id": "Ixox_Flute",
+     "label": "Flute (+1 oct)",
+     "patch": "sfz/Ixox.Flute-master/Ixox Flute.sfz",
+     "ok": true
+    },
+    {
+     "id": "Krumhorn",
+     "label": "Krumhorn",
+     "patch": "sfz/Krumhorn-master/Krumhorn.sfz",
+     "ok": true
+    },
+    {
+     "id": "Starbirth_KuduShofar",
+     "label": "Kudu shofar",
+     "patch": "sfz/Starbirth.KuduShofar-master/Kudu Shofar.sfz",
+     "ok": true
+    },
+    {
+     "id": "Bagpipe",
+     "label": "Bagpipe",
+     "patch": "sfz/Bagpipe small SFZ+FLAC-20260806/Bagpipe small 20260806.sfz",
+     "ok": true
+    },
+    {
+     "id": "Ocarina",
+     "label": "Ocarina (+1 oct)",
+     "patch": "sfz/Ocarina SFZ+FLAC-20241002/Ocarina 20241002.sfz",
+     "ok": true
+    },
+    {
+     "id": "Recorder",
+     "label": "Recorder (+2 oct)",
+     "patch": "sfz/Recorder-SFZ+FLAC-20201205/Recorder-20201205.sfz",
+     "ok": true
+    },
+    {
+     "id": "sfz_legato_vocal_tutorial",
+     "label": "Legato voice",
+     "patch": "sfz/sfz_legato_vocal_tutorial_0100/Programs/08-no_unison_legato_a.sfz",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "plugin": "Mallets and percussion",
+   "about": "Mallets and percussion: glass, metal, wood, skins, a church",
+   "sounds": [
+    {
+     "id": "Glass",
+     "label": "Glass (+2 oct)",
+     "patch": "sfz/Glass-SFZ+FLAC-20191227/Glass-20191227.sfz",
+     "ok": true
+    },
+    {
+     "id": "Hang_D_minor",
+     "label": "Hang drum (D minor) (+1 oct)",
+     "patch": "sfz/Hang-D-minor SFZ+FLAC-20220330/Hang-D-minor 20220330.sfz",
+     "ok": true
+    },
+    {
+     "id": "TubularBells",
+     "label": "Tubular bells (+1 oct)",
+     "patch": "sfz/TubularBells small SFZ+FLAC-20241130/TubularBells small 20241130.sfz",
+     "ok": true
+    },
+    {
+     "id": "Xylophone",
+     "label": "Xylophone",
+     "patch": "sfz/Xylophone-MediumMallets-SFZ+FLAC-20200706/Xylophone-MediumMallets-20200706.sfz",
+     "ok": true
+    },
+    {
+     "id": "Terkelsen_Marimba",
+     "label": "Marimba",
+     "patch": "sfz/Terkelsen.Marimba-master/Terkelsen's Marimba.sfz",
+     "ok": true
+    },
+    {
+     "id": "Kalimba",
+     "label": "Kalimba",
+     "patch": "sfz/Kalimba-SFZ-20190723/Kalimba-20190723.sfz",
+     "ok": true
+    },
+    {
+     "id": "Timpani",
+     "label": "Timpani",
+     "patch": "sfz/Timpani SFZ+FLAC-20240810/Timpani 20240809.sfz",
+     "ok": true
+    },
+    {
+     "id": "WorldPercussion",
+     "label": "World percussion",
+     "patch": "sfz/WorldPercussion SFZ+WAV-20200905/WorldPercussion 20200905.sfz",
+     "ok": true
+    },
+    {
+     "id": "kinwie_dim_cabasa",
+     "label": "Cabasa (+2 oct)",
+     "patch": "sfz/kinwie.dim-cabasa-master/Dim Cabasa.sfz",
+     "ok": true
+    },
+    {
+     "id": "EthanWiner_Soundfonts",
+     "label": "Ethan Winer collection",
+     "patch": "sfz/EthanWiner.Soundfonts-master/Ethan Winer Collection/Turtle Drum.sfz",
+     "ok": true
+    },
+    {
+     "id": "GTownChurchSamplingProject",
+     "label": "Church found sounds",
+     "patch": "sfz/GTownChurchSamplingProject-master/G-Town Church Sampling Project/Egg.sfz",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "plugin": "Electronic",
+   "about": "Electronic: glitch machines, drum machines, synth pads, synth effects",
+   "sounds": [
+    {
+     "id": "Zamenhof_Stickmusterstuch_Error",
+     "label": "Zamenhof error machine",
+     "patch": "sfz/Zamenhof_Stickmusterstuch_Error/Zamenhof Stickmusterstuch Error Eins.sfz",
+     "ok": true
+    },
+    {
+     "id": "TicTokMen_Moogdrums1",
+     "label": "Moog drums",
+     "patch": "sfz/TicTokMen.Moogdrums1-master/Tic Tok Men Moogdrums1.sfz",
+     "ok": true
+    },
+    {
+     "id": "TicTokMen_RetroDrums1",
+     "label": "Retro drum machine",
+     "patch": "sfz/TicTokMen.RetroDrums1-master/Tic Tok Men RetroDrums 1.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthesizerPercussion",
+     "label": "Synth percussion",
+     "patch": "sfz/SynthesizerPercussion-SFZ-20220718/SynthesizerPercussion-20220718.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthPadChoir",
+     "label": "Synth choir pad",
+     "patch": "sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthPadBowed",
+     "label": "Bowed synth pad",
+     "patch": "sfz/SynthPadBowed SFZ+FLAC-20190719/SynthPadBowed 20190719.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthStrings1",
+     "label": "Synth strings",
+     "patch": "sfz/SynthStrings1 SFZ+FLAC-20200528/SynthStrings1 20200528.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthBrass2",
+     "label": "Synth brass",
+     "patch": "sfz/SynthBrass2 SFZ+FLAC-20240610/SynthBrass2 20240610.sfz",
+     "ok": true
+    },
+    {
+     "id": "LatelyBass",
+     "label": "Synth bass",
+     "patch": "sfz/LatelyBass SFZ+FLAC-20240409/LatelyBass 20240409.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthFifths",
+     "label": "Synth fifths",
+     "patch": "sfz/SynthFifths SFZ+FLAC-20200519/SynthFifths 20200519.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthCrystal",
+     "label": "Crystal",
+     "patch": "sfz/SynthCrystal SFZ+FLAC-20190812/SynthCrystal 20190812.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthGoblins",
+     "label": "Goblins",
+     "patch": "sfz/SynthGoblins SFZ+FLAC-20200612/SynthGoblins 20200612.sfz",
+     "ok": true
+    },
+    {
+     "id": "SynthSciFi",
+     "label": "Sci-fi",
+     "patch": "sfz/SynthSciFi SFZ+FLAC-20200517/SynthSciFi 20200517.sfz",
+     "ok": true
+    }
+   ]
+  }
+ ]
+}
