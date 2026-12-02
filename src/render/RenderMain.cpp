@@ -123,22 +123,35 @@ static std::unique_ptr<juce::AudioPluginInstance> makeSound(const juce::String& 
 
 // --demo <patch> <out.wav> [semitones]: the sound playing a short dark phrase (D minor, 80 bpm, 12 s): two bars
 // of a slow line (a mono synth plays it too), then two bars of held chords, and a release tail.
-static int demo(const juce::String& patch, const juce::File& out, int up = 0)
+static int demo(const juce::String& patch, const juce::File& out, int up = 0, const juce::File& scoreFile = {})
 {
-    const double sr = 48000, beat = 0.75;
+    const double sr = 48000;
+    double beat = 0.75;
     const int block = 256;
     juce::String err;
     auto s = makeSound(patch, sr, block, false, err);
     if (!s) { std::cerr << err << "\n"; return 1; }
     s->prepareToPlay(sr, block);
     struct N { double at, len; std::vector<int> notes; float vel; };
-    const std::vector<N> score = {
+    std::vector<N> score = {
         { 0, 1.9, { 50 }, .8f }, { 2, .9, { 53 }, .7f }, { 3, .9, { 52 }, .7f },  // D, F, E
         { 4, .45, { 50 }, .9f }, { 4.5, .45, { 45 }, .6f }, { 5, 2.9, { 46 }, .8f },  // D, A, Bb held
         { 8, 3.9, { 46, 50, 53 }, .75f },                                              // Bb
         { 12, 3.9, { 45, 49, 52 }, .75f },                                             // A (the major V)
     };
-    const int total = int(14.5 * sr / block);
+    if (scoreFile.existsAsFile()) // a score: "beat <seconds>", then "<at> <len> <vel> <note>..." per line (beats)
+    {
+        score.clear();
+        for (auto& l : juce::StringArray::fromLines(scoreFile.loadFileAsString()))
+        {
+            auto t = juce::StringArray::fromTokens(l, false);
+            if (t.size() == 2 && t[0] == "beat") beat = t[1].getDoubleValue();
+            else if (t.size() >= 4) { N n { t[0].getDoubleValue(), t[1].getDoubleValue(), {}, t[2].getFloatValue() }; for (int i = 3; i < t.size(); ++i) n.notes.push_back(t[i].getIntValue()); score.push_back(n); }
+        }
+    }
+    double end = 0;
+    for (auto& n : score) end = std::max(end, (n.at + n.len) * beat);
+    const int total = int((end + 2.5) * sr / block);
     juce::AudioBuffer<float> buf(juce::jmax(2, s->getTotalNumOutputChannels()), block);
     juce::AudioBuffer<float> mix(2, total * block);
     mix.clear();
@@ -599,7 +612,7 @@ int main(int argc, char** argv)
         }
         return 0;
     }
-    if (args[0] == "--demo") return demo(args[1], juce::File(args[2]), args.size() > 3 ? args[3].getIntValue() : 0);
+    if (args[0] == "--demo") return demo(args[1], juce::File(args[2]), args.size() > 3 ? args[3].getIntValue() : 0, args.size() > 4 ? juce::File(args[4]) : juce::File()); // [semitones] [score file]
     if (args[0] == "--programs") // --programs vst/<plugin>: its program names, one per line
     {
         juce::String err;
