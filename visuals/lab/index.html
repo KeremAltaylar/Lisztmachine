@@ -60,7 +60,7 @@ button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink
   <button id="kick">Kick</button>
   <button id="auto" aria-pressed="true">Auto kick</button>
   <button id="fs">Fullscreen</button>
-  <div class="meta"><b id="sec">–</b> · <span id="clock">0:00</span></div>
+  <div class="meta"><span id="rec"></span> <b id="sec">–</b> · <span id="clock">0:00</span></div>
 </nav>
 
 <script>
@@ -321,7 +321,7 @@ const S = { kick: 9, gene: [2.8, .26, .17, 1.05, .95, 1.1], target: [2.8, .26, .
 function fail(msg) { $('err').textContent = msg; $('err').hidden = false; $('start').disabled = false; }
 
 async function init() {
-  if (!navigator.gpu) throw new Error('This browser has no WebGPU. Open the page in Chrome or Edge (version 113 or later) or Safari 18.');
+  if (!navigator.gpu) throw new Error('This view has no WebGPU, which these visuals need. Open this link in Google Chrome on your Mac or PC (the same browser the concert visuals run in). The Claude app, phones and Safari before version 26 cannot show it.');
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!ad) throw new Error('No GPU adapter was found for WebGPU.');
   dev = await ad.requestDevice();
@@ -363,7 +363,8 @@ async function loadSong(name) {
 let targets = null, tw = 0, th = 0;
 function size() {
   const st = STYLES[cur], dpr = Math.min(devicePixelRatio || 1, 1.5);
-  const w = Math.max(64, Math.round(innerWidth * dpr * st.scale)), h = Math.max(64, Math.round(innerHeight * dpr * st.scale));
+  let w = Math.max(64, Math.round(innerWidth * dpr * st.scale)), h = Math.max(64, Math.round(innerHeight * dpr * st.scale));
+  if (REC.on) { w = 1280; h = 720; }
   const cv = $('cv'); cv.width = w; cv.height = h;
   if (tw === w && th === h && targets) return;
   tw = w; th = h;
@@ -478,6 +479,30 @@ function frame(now) {
   $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   window.__ms = (window.__ms ?? dt * 1000) * .95 + dt * 50;
 }
+// R: record 30 s of the current style from its loudest part (canvas + sound) and keep it as an asset of this page
+const REC = { on: false, src: null, ac: null };
+async function record(sec = 30) {
+  if (REC.on) return;
+  const assets = await window.claude?.use('assets');
+  if (!assets) { $('rec').textContent = 'recording needs edit access'; return; }
+  const d = songs[STYLES[cur].song];
+  const peak = d.sections.find(s => s.energy >= .7) ?? d.sections[1] ?? d.sections[0];
+  audio.currentTime = Math.max(0, peak.t - 2); S.ni = 0; S.lastT = 0;
+  REC.ac ??= new AudioContext();
+  if (!REC.src) { REC.src = REC.ac.createMediaElementSource(audio); REC.dst = REC.ac.createMediaStreamDestination(); REC.src.connect(REC.dst); REC.src.connect(REC.ac.destination); }
+  await REC.ac.resume(); if (audio.paused) await audio.play();
+  REC.on = true; tw = 0;
+  const stream = new MediaStream([...$('cv').captureStream(30).getVideoTracks(), ...REC.dst.stream.getAudioTracks()]);
+  const mr = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 4e6 });
+  const parts = []; mr.ondataavailable = e => e.data.size && parts.push(e.data);
+  const done = new Promise(r => mr.onstop = r);
+  mr.start(1000); $('rec').textContent = 'recording ' + STYLES[cur].name;
+  await new Promise(r => setTimeout(r, sec * 1000));
+  mr.stop(); await done; REC.on = false; tw = 0;
+  $('rec').textContent = 'uploading…';
+  try { const a = await assets.upload(new Blob(parts, { type: 'video/webm' })); $('rec').textContent = 'saved ' + STYLES[cur].id + ' ' + a.id; }
+  catch (e) { $('rec').textContent = 'upload failed: ' + (e.message || e.code || e); }
+}
 let _empty = null;
 function emptyInj() { return _empty ??= dev.createBuffer({ size: INJ.byteLength, usage: GPUBufferUsage.UNIFORM }); }
 
@@ -497,6 +522,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'k' || e.key === 'K') kick();
   else if (e.key === ' ') { e.preventDefault(); $('play').click(); }
   else if (e.key === 'f' || e.key === 'F') $('fs').click();
+  else if (e.key === 'r' || e.key === 'R') record();
 });
 let idle = 0;
 addEventListener('pointermove', () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 3000); });
