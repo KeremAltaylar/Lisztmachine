@@ -1,0 +1,519 @@
+<title>Lisztmachine Visual Lab</title>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* A projection room: the picture fills the screen, one thin console along the bottom edge. Single dark look (it is a stage). */
+:root {
+  --bg: #050506; --ink: #ecebe7; --dim: #8f8d88; --line: rgba(236, 235, 231, .16); --glass: rgba(8, 8, 10, .72);
+  --accent: #e8b46a; --accent-ink: #160f06;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.4 var(--mono); overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
+.console { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--glass); border-top: 1px solid var(--line);
+  backdrop-filter: blur(8px); transition: opacity .6s; }
+body.idle .console { opacity: 0; }
+.brand { font: 600 18px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.brand span { color: var(--dim); font-weight: 500; }
+.styles { display: flex; gap: 6px; flex-wrap: wrap; }
+button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+button:hover { border-color: var(--dim); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.styles button { display: grid; text-align: left; gap: 1px; padding: 5px 10px; }
+.styles b { font: 600 15px/1.1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.styles small { font-size: 10.5px; opacity: .75; }
+.meta { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meta b { color: var(--ink); font-weight: 500; }
+#kick.hit { background: var(--ink); color: var(--bg); }
+.gate { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--bg);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.gate div { max-width: 52ch; display: grid; gap: 14px; }
+.gate h1 { font: 600 clamp(34px, 7vw, 64px)/.95 var(--display); letter-spacing: .03em; text-transform: uppercase; margin: 0; text-wrap: balance; }
+.gate p { margin: 0; color: var(--dim); }
+.gate button { justify-self: start; font: 600 18px var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 10px 22px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.gate .err { color: #f0806a; }
+@media (max-width: 640px) { .meta { margin-left: 0; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .console { transition: none; } }
+</style>
+
+<canvas id="cv"></canvas>
+<section class="gate" id="gate">
+  <div>
+    <h1>Visual Lab</h1>
+    <p>Three new visual styles, each playing to an existing recording: Fractal Cathedral with Blackgaze, Magic Lantern with Hollow Wake and its photographs, Living Matter with Glitch Noir. The kick is simulated on bar downbeats; press K (or Kick) to hit it yourself.</p>
+    <p>Keys: 1 2 3 style · K kick · Space play/pause · F fullscreen.</p>
+    <button id="start">Start</button>
+    <p class="err" id="err" hidden></p>
+  </div>
+</section>
+<nav class="console" aria-label="Visual lab controls">
+  <div class="brand">Lisztmachine <span>Visual Lab</span></div>
+  <div class="styles" id="styles"></div>
+  <button id="play" aria-pressed="true">Pause</button>
+  <button id="kick">Kick</button>
+  <button id="auto" aria-pressed="true">Auto kick</button>
+  <button id="fs">Fullscreen</button>
+  <div class="meta"><b id="sec">–</b> · <span id="clock">0:00</span></div>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+const COMMON = /* wgsl */`
+struct U { res: vec2f, t: f32, kick: f32, lv: vec4f, ex: vec4f, g0: vec4f, g1: vec4f, lo: vec4f, hi: vec4f, acc: vec4f,
+  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f };
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn hash3(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
+fn noise3(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3f(1, 0, 0)), w.x), mix(hash3(i + vec3f(0, 1, 0)), hash3(i + vec3f(1, 1, 0)), w.x), w.y),
+             mix(mix(hash3(i + vec3f(0, 0, 1)), hash3(i + vec3f(1, 0, 1)), w.x), mix(hash3(i + vec3f(0, 1, 1)), hash3(i + vec3f(1, 1, 1)), w.x), w.y), w.z);
+}
+fn rot2(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
+`;
+
+// 1 · Fractal Cathedral: a folded Menger lattice tiled through space, a nave carved down its middle, flown through.
+const CATHEDRAL = COMMON + /* wgsl */`
+fn path(z: f32) -> vec2f { return vec2f(sin(z * .19) * .22 + sin(z * .07) * .12, cos(z * .15) * .12); }
+fn lattice(p0: vec3f) -> vec2f {
+  var p = (fract(p0 * .5 + .5) - .5) * 2.;           // cells of [-1,1]^3, everywhere
+  var s = 1.; var trap = 9.;
+  let S = u.g0.x; let off = u.g1.xyz;
+  for (var i = 0; i < 5; i++) {
+    p = abs(p);
+    if (p.x < p.y) { p = p.yxz; }
+    if (p.x < p.z) { p = p.zyx; }
+    if (p.y < p.z) { p = p.xzy; }
+    let a = rot2(u.g0.y) * p.xy; p = vec3f(a, p.z);
+    let b = rot2(u.g0.z) * p.yz; p = vec3f(p.x, b);
+    p = p * S - off * (S - 1.);
+    if (p.z < -.5 * off.z * (S - 1.)) { p.z += off.z * (S - 1.); }
+    s *= S;
+    trap = min(trap, length(p.xz) / s * 3.);
+  }
+  let q = abs(p) - vec3f(1.);
+  return vec2f((length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.)) / s, trap);
+}
+fn de(p: vec3f) -> vec2f {
+  let k = 1.6;                                        // the lattice's scale against the nave
+  var d = lattice(p * k); d.x /= k;
+  let c = p.xy - path(p.z);
+  let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - (.34 + .06 * u.lv.y);
+  d.x = max(d.x, -nave);
+  return d;
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
+  let z = u.cam.z;
+  let ro = vec3f(path(z), z);
+  let ta = vec3f(path(z + 1.2) + vec2f(u.cam.x, u.cam.y), z + 1.2);
+  let f = normalize(ta - ro);
+  var r = normalize(cross(vec3f(0, 1, 0), f));
+  var up = cross(f, r);
+  let rr = rot2(u.cam.w) * vec2f(1, 0);
+  let r2 = r * rr.x + up * rr.y; up = cross(f, r2); r = r2;
+  let rd = normalize(f * 1.15 + uv.x * r + uv.y * up);
+  var t = .01; var hit = false; var steps = 0.; var glow = 0.; var trap = 0.;
+  for (var s = 0; s < 110; s++) {
+    let h = de(ro + rd * t);
+    glow += exp(-h.x * 80.) * .005;
+    if (h.x < .0006 * t + .0003) { hit = true; trap = h.y; break; }
+    t += h.x * .9; steps += 1.;
+    if (t > 9.) { break; }
+  }
+  let fog = exp(-t * (.42 - .18 * u.lv.x));
+  let lightZ = z + 1.6 + fract(u.t * .05) * 2.;
+  var col = vec3f(0.);
+  if (hit) {
+    let p = ro + rd * t;
+    let e = vec2f(.0007, -.0007);
+    let n = normalize(e.xyy * de(p + e.xyy).x + e.yyx * de(p + e.yyx).x + e.yxy * de(p + e.yxy).x + e.xxx * de(p + e.xxx).x);
+    let ao = clamp(1. - steps / 70., 0., 1.);
+    let lp = vec3f(path(lightZ), lightZ);
+    let ld = lp - p; let dist = length(ld);
+    let dif = max(dot(n, ld / dist), 0.) / (1. + dist * dist * .5);
+    let glass = mix(u.acc.rgb, u.hi.rgb, smoothstep(.0, .3, trap));
+    let band = smoothstep(.05, .0, abs(fract(trap * 6. + u.t * .1) - .5) - .45);
+    col = mix(u.lo.rgb * .06, u.hi.rgb * .6, ao * ao) * (.04 + 1.4 * dif * (.5 + u.lv.x));
+    col += glass * band * (.5 + 2. * u.lv.w) * ao;
+  }
+  col = col * fog + u.hi.rgb * glow * (.15 + 1.2 * u.lv.x) + u.acc.rgb * glow * glow * 2. * u.lv.y;
+  col += u.hi.rgb * exp(-u.kick * 6.) * .25 * fog;
+  return vec4f(col, 1.);
+}`;
+
+// 2 · Magic Lantern: photographs thrown by two moving projectors through haze onto drifting veils and a back wall.
+const LANTERN = COMMON + /* wgsl */`
+@group(0) @binding(1) var imgs: texture_2d_array<f32>;
+@group(0) @binding(2) var smp: sampler;
+fn beam(x: vec3f, P: vec3f, aim: vec3f, layer: i32, fov: f32) -> vec3f {
+  let f = normalize(aim - P); let r = normalize(cross(vec3f(0, 1, 0), f)); let up = cross(f, r);
+  let d = x - P; let z = dot(d, f);
+  if (z < .05) { return vec3f(0.); }
+  let uv = vec2f(dot(d, r), -dot(d, up)) / (z * fov) * .5 + .5;
+  if (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { return vec3f(0.); }
+  return textureSampleLevel(imgs, smp, uv, layer, 0.).rgb / (1. + z * z * .015);
+}
+fn light(x: vec3f) -> vec3f {
+  return beam(x, u.cam.xyz, u.cam2.xyz, i32(u.s1.x), .55) * u.s1.z
+       + beam(x, u.s0.xyz, u.s2.xyz, i32(u.s1.y), .7) * u.s1.w * u.acc.rgb;
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
+  let ro = vec3f(sin(u.t * .05) * .6, .2 + sin(u.t * .037) * .2, -4.);
+  let f = normalize(vec3f(-ro.x * .3, -.05, 1.)); let r = normalize(cross(vec3f(0, 1, 0), f)); let up = cross(f, r);
+  let rd = normalize(f * 1.6 + uv.x * r + uv.y * up);
+  // the veils (z planes that ripple) and the wall, hit in order
+  var hits = array<f32, 4>(1e9, 1e9, 1e9, 1e9);
+  for (var j = 0; j < 3; j++) {
+    let zj = 1. + f32(j) * 3. + sin(u.t * .13 + f32(j) * 2.) * .7;
+    var th = (zj - ro.z) / rd.z;
+    let p = ro + rd * th;
+    th = (zj + .35 * sin(p.x * 1.7 + u.t * (.4 + u.lv.z)) * cos(p.y * 1.3 - u.t * .3) - ro.z) / rd.z;
+    let q = ro + rd * th;
+    let w = 1.6 + f32(j) * .6;
+    if (th > 0. && abs(q.x - sin(u.t * .09 + f32(j)) * 1.2) < w && abs(q.y) < 2.2) { hits[j] = th; }
+  }
+  hits[3] = (13. - ro.z) / rd.z;
+  let N = 64; let maxT = min(hits[3], 18.); let dt = maxT / f32(N);
+  var T = 1.; var acc = vec3f(0.);
+  var t = dt * hash3(vec3f(i.p.xy, u.t));
+  var vi = 0;
+  for (var s = 0; s < N; s++) {
+    loop {                                            // pass any veils before this sample
+      if (vi > 2 || hits[vi] > t) { break; }
+      if (hits[vi] < 1e8) { let x = ro + rd * hits[vi]; acc += T * .55 * light(x) * 1.4; T *= .45; }
+      vi += 1;
+    }
+    let x = ro + rd * t;
+    let dens = (.025 + .09 * pow(noise3(x * .55 + vec3f(u.t * .07, u.t * .03, -u.t * .05)), 2.)) * (.6 + 1.2 * u.lv.y);
+    acc += T * dens * light(x) * dt * 4.;
+    T *= exp(-dens * dt * .6);
+    t += dt;
+  }
+  acc += T * light(ro + rd * hits[3]) * 1.1;
+  acc += u.hi.rgb * exp(-u.kick * 7.) * .12 * T;
+  return vec4f(acc * (.4 + 1.2 * u.lv.x), 1.);
+}`;
+
+// 3 · Living Matter: Gray-Scott reaction-diffusion; the notes seed it, the kick changes the organism.
+const GS = 512;
+const MATTER_STEP = /* wgsl */`
+struct U { res: vec2f, t: f32, kick: f32, lv: vec4f, ex: vec4f, g0: vec4f, g1: vec4f, lo: vec4f, hi: vec4f, acc: vec4f,
+  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> src: array<vec2f>;
+@group(0) @binding(2) var<storage, read_write> dst: array<vec2f>;
+@group(0) @binding(3) var<uniform> inj: array<vec4f, 16>;
+const W = ${GS}u;
+fn at(x: i32, y: i32) -> vec2f { return src[u32((y + i32(W)) % i32(W)) * W + u32((x + i32(W)) % i32(W))]; }
+@compute @workgroup_size(8, 8) fn step(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= W || id.y >= W) { return; }
+  let x = i32(id.x); let y = i32(id.y);
+  let c = at(x, y);
+  let lap = (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1)) * .2
+          + (at(x - 1, y - 1) + at(x + 1, y - 1) + at(x - 1, y + 1) + at(x + 1, y + 1)) * .05 - c;
+  let g = vec2f(id.xy) / f32(W);
+  let m = smoothstep(.25, .75, .5 + .5 * sin(g.x * 6.2832 * 2. + u.t * .05) * cos(g.y * 6.2832 + u.t * .03) + (u.lv.x - .5) * .4);
+  let F = mix(u.s0.x, u.s0.z, m); let k = mix(u.s0.y, u.s0.w, m);
+  let r = c.x * c.y * c.y;
+  var a = c.x + (lap.x - r + F * (1. - c.x));
+  var b = c.y + (.5 * lap.y + r - (k + F) * c.y);
+  for (var j = 0; j < 16; j++) {
+    let q = inj[j];
+    if (q.w > 0.) {
+      var d = abs(g - q.xy); d = min(d, 1. - d);
+      if (length(d) < q.z) { b = max(b, q.w); a = min(a, .5); }
+    }
+  }
+  dst[id.y * W + id.x] = clamp(vec2f(a, b), vec2f(0.), vec2f(1.));
+}`;
+const MATTER = COMMON + /* wgsl */`
+@group(0) @binding(1) var<storage, read> st: array<vec2f>;
+const W = ${GS};
+fn hb(p: vec2f) -> f32 {                              // bilinear B on the wrapping grid
+  let q = fract(p) * f32(W) - .5; let i = vec2i(floor(q)); let f = fract(q);
+  let i0 = (i + vec2i(W)) % vec2i(W); let i1 = (i0 + vec2i(1)) % vec2i(W);
+  let a = st[i0.y * W + i0.x].y; let b = st[i0.y * W + i1.x].y; let c = st[i1.y * W + i0.x].y; let d = st[i1.y * W + i1.x].y;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
+  let tilt = u.cam.x;                                 // the camera's angle over the surface
+  let ro = vec3f(0., 1., 0.);
+  let f = normalize(vec3f(0., -sin(tilt), cos(tilt)));
+  var r = normalize(cross(vec3f(0, 1, 0), f)); let rr = rot2(u.cam.w) * vec2f(1, 0);
+  var up = cross(f, r); let r2 = r * rr.x + up * rr.y; up = cross(f, r2); r = r2;
+  let rd = normalize(f * 1.3 + uv.x * r + uv.y * up);
+  if (rd.y > -.01) { return vec4f(u.lo.rgb * .05, 1.); }
+  let th = -ro.y / rd.y;
+  let p = ro + rd * th;
+  let g = p.xz * u.cam.y + u.cam2.xy;
+  let e = 1. / f32(W);
+  let h = hb(g); let hx = hb(g + vec2f(e, 0.)) - hb(g - vec2f(e, 0.)); let hz = hb(g + vec2f(0., e)) - hb(g - vec2f(0., e));
+  let n = normalize(vec3f(-hx * 9., 1., -hz * 9.));
+  let la = u.t * .2 + u.ex.z * 3.;
+  let l = normalize(vec3f(cos(la), .55 + .3 * u.lv.x, sin(la)));
+  let dif = max(dot(n, l), 0.);
+  let spec = pow(max(dot(reflect(-l, n), -rd), 0.), 24.) * (.4 + u.lv.w);
+  let body = mix(u.lo.rgb * .3, u.acc.rgb, smoothstep(.12, .35, h));
+  let rim = u.hi.rgb * smoothstep(.02, .0, abs(h - .22)) * (.3 + 1.5 * u.lv.y);
+  var col = body * (.12 + 1.3 * dif) + u.hi.rgb * spec + rim;
+  col *= exp(-th * .12);
+  col += u.hi.rgb * exp(-u.kick * 6.) * .2 * smoothstep(.1, .3, h);
+  return vec4f(col, 1.);
+}`;
+
+// shared: nested feedback, then a tonemapped, colour-world graded present
+const FEEDBACK = COMMON + /* wgsl */`
+@group(0) @binding(1) var scene: texture_2d<f32>;
+@group(0) @binding(2) var prev: texture_2d<f32>;
+@group(0) @binding(3) var smp: sampler;
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let c = i.uv - .5;
+  let z = 1. - .012 * u.s3.y;                          // the old frame slips inward: nested copies of the picture
+  let w = rot2(u.s3.z) * c * z + .5;
+  let old = textureSampleLevel(prev, smp, w, 0.).rgb;
+  let now = textureSampleLevel(scene, smp, i.uv, 0.).rgb;
+  return vec4f(now + old * u.s3.x, 1.);
+}`;
+const PRESENT = COMMON + /* wgsl */`
+@group(0) @binding(1) var img: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  var c = textureSampleLevel(img, smp, i.uv, 0.).rgb * u.lo.w * (1. + .5 * exp(-u.kick * 9.));
+  c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);   // ACES fit
+  let l = dot(c, vec3f(.2126, .7152, .0722));
+  let graded = mix(u.lo.rgb * l, u.hi.rgb, smoothstep(.05, 1., l)) * (.2 + l);
+  c = mix(c, graded, u.hi.w);
+  let v = 1. - .35 * dot(i.uv - .5, i.uv - .5);
+  return vec4f(clamp(c * v, vec3f(0.), vec3f(1.)), 1.);
+}`;
+
+// colour worlds: the songs' own (Sunbather, Candle, Velvet) as lo / hi / accent
+const STYLES = [
+  { id: 'cathedral', name: 'Fractal Cathedral', song: 'blackgaze1', with: 'Blackgaze', scale: .5, fb: [.22, 1, .004],
+    lo: [.6, .15, .35], hi: [1, .8, .7], acc: [1, .45, .35], exposure: 1.0, grade: .3 },
+  { id: 'lantern', name: 'Magic Lantern', song: 'wake1', with: 'Hollow Wake', scale: .55, fb: [.3, .6, -.002],
+    lo: [.22, .12, .06], hi: [1, .86, .62], acc: [1, .65, .3], exposure: 1.15, grade: .6 },
+  { id: 'matter', name: 'Living Matter', song: 'glitch2', with: 'Glitch Noir', scale: .75, fb: [.18, .4, .003],
+    lo: [.3, .02, .08], hi: [1, .76, .64], acc: [.85, .04, .12], exposure: 1.75, grade: .35 },
+];
+// Gray-Scott pairs (F, k): mitosis, coral, worms, labyrinth, moving spots, solitons
+const ORGANISMS = [[.0367, .0649], [.0545, .062], [.039, .058], [.029, .057], [.014, .054], [.03, .062]];
+
+let dev, ctx, fmt, ubuf, injBuf, smp, pipes = {}, imgTex, gsBufs, songs = {}, cur = 0, audio, ready = false;
+const U = new Float32Array(56), INJ = new Float32Array(64);
+const S = { kick: 9, gene: [2.8, .26, .17, 1.05, .95, 1.1], target: [2.8, .26, .17, 1.05, .95, 1.1], z: 0, pitch: .5, org: 0, orgNext: 1,
+  layer: [0, 7], yaw: [0, .5], yawT: [0, .5], lastBar: -1, lastT: 0, ni: 0, auto: true, onsets: [] };
+
+function fail(msg) { $('err').textContent = msg; $('err').hidden = false; $('start').disabled = false; }
+
+async function init() {
+  if (!navigator.gpu) throw new Error('This browser has no WebGPU. Open the page in Chrome or Edge (version 113 or later) or Safari 18.');
+  const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!ad) throw new Error('No GPU adapter was found for WebGPU.');
+  dev = await ad.requestDevice();
+  ctx = $('cv').getContext('webgpu'); fmt = navigator.gpu.getPreferredCanvasFormat();
+  ctx.configure({ device: dev, format: fmt, alphaMode: 'opaque' });
+  ubuf = dev.createBuffer({ size: U.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  injBuf = dev.createBuffer({ size: INJ.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  const frag = (code, target = 'rgba16float') => {
+    const m = dev.createShaderModule({ code });
+    return dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ format: target }] } });
+  };
+  pipes.cathedral = frag(CATHEDRAL); pipes.lantern = frag(LANTERN); pipes.matter = frag(MATTER);
+  pipes.feedback = frag(FEEDBACK); pipes.present = frag(PRESENT, fmt);
+  pipes.step = dev.createComputePipeline({ layout: 'auto', compute: { module: dev.createShaderModule({ code: MATTER_STEP }), entryPoint: 'step' } });
+  // the reaction-diffusion field: A = 1 everywhere, B seeded in a few spots
+  const seed = new Float32Array(GS * GS * 2);
+  for (let i = 0; i < GS * GS; i++) seed[i * 2] = 1;
+  for (let s = 0; s < 40; s++) {
+    const cx = Math.random() * GS | 0, cy = Math.random() * GS | 0;
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) seed[(((cy + y + GS) % GS) * GS + (cx + x + GS) % GS) * 2 + 1] = 1;
+  }
+  gsBufs = [0, 1].map(() => { const b = dev.createBuffer({ size: seed.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); dev.queue.writeBuffer(b, 0, seed); return b; });
+  // the projectors' photographs, one layer each
+  const bmps = await Promise.all(Array.from({ length: 15 }, (_, k) => fetch(`media/img${k}.jpg`).then(r => { if (!r.ok) throw new Error(`img${k}.jpg: ${r.status}`); return r.blob(); }).then(b => createImageBitmap(b))));
+  imgTex = dev.createTexture({ size: [1024, 1024, bmps.length], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+  bmps.forEach((b, k) => dev.queue.copyExternalImageToTexture({ source: b }, { texture: imgTex, origin: [0, 0, k] }, [1024, 1024]));
+  dev.lost.then(() => fail('The GPU stopped. Reload the page.'));
+}
+
+async function loadSong(name) {
+  if (!songs[name]) {
+    const d = await fetch(`media/${name}.json`).then(r => { if (!r.ok) throw new Error(`${name}.json: ${r.status}`); return r.json(); });
+    songs[name] = d;
+  }
+  return songs[name];
+}
+
+let targets = null, tw = 0, th = 0;
+function size() {
+  const st = STYLES[cur], dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const w = Math.max(64, Math.round(innerWidth * dpr * st.scale)), h = Math.max(64, Math.round(innerHeight * dpr * st.scale));
+  const cv = $('cv'); cv.width = w; cv.height = h;
+  if (tw === w && th === h && targets) return;
+  tw = w; th = h;
+  const mk = () => dev.createTexture({ size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  targets = { scene: mk(), fb: [mk(), mk()], i: 0 };
+}
+
+async function choose(k) {
+  cur = k; tw = 0;
+  [...$('styles').children].forEach((b, j) => b.setAttribute('aria-pressed', String(j === k)));
+  const st = STYLES[k];
+  const was = !audio.paused;
+  await loadSong(st.song);
+  if (!audio.src.endsWith(`${st.song}.mp3`)) audio.src = `media/${st.song}.mp3`;
+  S.ni = 0; S.lastBar = -1; S.lastT = 0;
+  if (was || ready) audio.play().catch(() => {});
+  size();
+}
+
+function kick() {
+  S.kick = 0;
+  const st = STYLES[cur].id, R = (a, b) => a + Math.random() * (b - a);
+  if (st === 'cathedral') S.target = [R(2.7, 3.15), R(-.35, .35), R(-.3, .3), R(.8, 1.25), R(.8, 1.25), R(.85, 1.2)];
+  if (st === 'lantern') { S.layer = [(S.layer[0] + 1) % 15, (S.layer[0] + 5 + (Math.random() * 6 | 0)) % 15]; S.yawT = [R(-.9, .9), R(-1, 1)]; }
+  if (st === 'matter') {
+    S.org = S.orgNext; S.orgNext = (S.orgNext + 1 + (Math.random() * 3 | 0)) % ORGANISMS.length;
+    const cx = Math.random(), cy = Math.random();
+    for (let j = 0; j < 8; j++) S.onsets.push([cx + Math.cos(j * .785) * .08, cy + Math.sin(j * .785) * .08, .012, 1]);
+  }
+  const b = $('kick'); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120);
+}
+
+function features(d, t) {
+  const i = Math.min(d.lv.length / 5 - 1, Math.max(0, Math.floor(t * d.rate))) * 5;
+  const lv = [0, 1, 2, 3, 4].map(k => d.lv[i + k] / 255);
+  let sec = d.sections[0];
+  for (const s of d.sections) if (s.t <= t) sec = s;
+  if (t < S.lastT - .5) S.ni = 0;                      // looped or sought back
+  while (S.ni < d.notes.length && d.notes[S.ni][0] < S.lastT) S.ni++;
+  while (S.ni < d.notes.length && d.notes[S.ni][0] <= t) {
+    const n = d.notes[S.ni++];
+    S.pitch += ((n[2] - 36) / 60 - S.pitch) * .3;
+    if (S.onsets.length < 64) S.onsets.push([((n[2] * 7.31) % 1 + n[3] * .137) % 1, (n[0] * .0731 + n[3] * .29) % 1, .004 + .003 * Math.random(), .9]);
+  }
+  S.lastT = t;
+  const bar = Math.floor(t / (240 / d.bpm));
+  if (bar !== S.lastBar) { if (S.auto && S.lastBar >= 0 && (sec.energy >= .5 || bar % 2 === 0)) kick(); S.lastBar = bar; }
+  return { lv, energy: sec.energy, name: sec.name };
+}
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!ready) return;
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const st = STYLES[cur], d = songs[st.song];
+  if (!d) return;
+  size();
+  const t = audio.currentTime || 0;
+  const f = features(d, t);
+  S.kick += dt;
+  const k = 1 - Math.exp(-dt * 12);
+  S.gene = S.gene.map((g, j) => g + (S.target[j] - g) * k);
+  S.yaw = S.yaw.map((y, j) => y + (S.yawT[j] - y) * (1 - Math.exp(-dt * 3)));
+  if (!audio.paused) S.z += dt * (.18 + .7 * f.lv[2] + .5 * f.energy);
+  U.set([tw, th, t, S.kick, ...f.lv.slice(0, 4), f.lv[4], f.energy, S.pitch, now / 1000]);
+  U.set([...S.gene.slice(0, 3), 0, ...S.gene.slice(3), 0], 12);
+  U.set([...st.lo, st.exposure, ...st.hi, st.grade, ...st.acc, 0], 20);
+  const sway = (S.pitch - .5);
+  if (st.id === 'cathedral') U.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12], 32);
+  if (st.id === 'lantern') {
+    U.set([Math.sin(S.yaw[0]) * 3, 1.4, -6.5 + Math.cos(t * .1), 0, Math.sin(S.yaw[0] + sway) * 2.5, .2 + sway, 13, 0], 32);
+    U.set([-4, .6 + Math.sin(t * .2) * .5, -2, 0, S.layer[0], S.layer[1], .9 + .8 * f.lv[0], .25 + 1.2 * f.energy * f.lv[3], 3 * Math.sin(S.yaw[1]), 0, 13, 0], 40);
+  }
+  if (st.id === 'matter') {
+    const a = ORGANISMS[S.org], b = ORGANISMS[S.orgNext];
+    U.set([.62 + .35 * f.energy + .1 * Math.sin(t * .07), .55 + .25 * f.lv[1], 0, sway * .6 + Math.sin(t * .05) * .3, t * .004, t * .0025, 0, 0], 32);
+    U.set([a[0], a[1], b[0], b[1]], 40);
+  }
+  U.set([st.fb[0] * (.7 + .5 * f.energy), st.fb[1] * (1 + 2 * f.lv[1]), st.fb[2] * (1 + 3 * f.lv[3]), 0], 52);
+  dev.queue.writeBuffer(ubuf, 0, U);
+  const enc = dev.createCommandEncoder();
+  if (st.id === 'matter') {
+    INJ.fill(0);
+    S.onsets.splice(0, 16).forEach((o, j) => INJ.set(o, j * 4));
+    dev.queue.writeBuffer(injBuf, 0, INJ);
+    const cp = enc.beginComputePass(); cp.setPipeline(pipes.step);
+    for (let s = 0; s < 14; s++) {
+      const a = gsBufs[s % 2], b = gsBufs[(s + 1) % 2];
+      cp.setBindGroup(0, dev.createBindGroup({ layout: pipes.step.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: { buffer: a } }, { binding: 2, resource: { buffer: b } },
+        { binding: 3, resource: { buffer: s === 0 ? injBuf : emptyInj() } }] }));
+      cp.dispatchWorkgroups(GS / 8, GS / 8);
+    }
+    cp.end();
+  } else S.onsets.length = 0;
+  const pass = (pipe, view, entries) => {
+    const p = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    p.setPipeline(pipe);
+    p.setBindGroup(0, dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }, ...entries] }));
+    p.draw(3); p.end();
+  };
+  const sv = targets.scene.createView();
+  if (st.id === 'cathedral') pass(pipes.cathedral, sv, []);
+  if (st.id === 'lantern') pass(pipes.lantern, sv, [{ binding: 1, resource: imgTex.createView({ dimension: '2d-array' }) }, { binding: 2, resource: smp }]);
+  if (st.id === 'matter') pass(pipes.matter, sv, [{ binding: 1, resource: { buffer: gsBufs[0] } }]);
+  const a = targets.fb[targets.i], b = targets.fb[1 - targets.i]; targets.i = 1 - targets.i;
+  pass(pipes.feedback, a.createView(), [{ binding: 1, resource: sv }, { binding: 2, resource: b.createView() }, { binding: 3, resource: smp }]);
+  pass(pipes.present, ctx.getCurrentTexture().createView(), [{ binding: 1, resource: a.createView() }, { binding: 2, resource: smp }]);
+  dev.queue.submit([enc.finish()]);
+  $('sec').textContent = f.name;
+  $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  window.__ms = (window.__ms ?? dt * 1000) * .95 + dt * 50;
+}
+let _empty = null;
+function emptyInj() { return _empty ??= dev.createBuffer({ size: INJ.byteLength, usage: GPUBufferUsage.UNIFORM }); }
+
+STYLES.forEach((s, k) => {
+  const b = document.createElement('button');
+  b.innerHTML = '<b></b><small></small>'; b.querySelector('b').textContent = s.name; b.querySelector('small').textContent = 'with ' + s.with;
+  b.setAttribute('aria-pressed', String(k === 0)); b.onclick = () => choose(k);
+  $('styles').append(b);
+});
+$('kick').onclick = kick;
+$('auto').onclick = () => { S.auto = !S.auto; $('auto').setAttribute('aria-pressed', String(S.auto)); };
+$('play').onclick = () => { if (audio.paused) audio.play(); else audio.pause(); };
+$('fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+addEventListener('keydown', e => {
+  if (!ready) return;
+  if (e.key >= '1' && e.key <= '3') choose(+e.key - 1);
+  else if (e.key === 'k' || e.key === 'K') kick();
+  else if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+  else if (e.key === 'f' || e.key === 'F') $('fs').click();
+});
+let idle = 0;
+addEventListener('pointermove', () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 3000); });
+$('start').onclick = async () => {
+  $('start').disabled = true; $('start').textContent = 'Loading…';
+  audio = new Audio(`media/${STYLES[0].song}.mp3`); audio.loop = true;
+  audio.play().catch(() => {});                       // inside the click, so the browser lets it sound
+  try {
+    await init();
+    audio.onplay = () => { $('play').textContent = 'Pause'; $('play').setAttribute('aria-pressed', 'true'); };
+    audio.onpause = () => { $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); };
+    ready = true;
+    await choose(0);
+    $('gate').hidden = true;
+    idle = setTimeout(() => document.body.classList.add('idle'), 3000);
+  } catch (e) { fail(e.message || String(e)); $('start').textContent = 'Start'; }
+};
+window.__choose = choose; window.__kick = kick;
+requestAnimationFrame(frame);
+</script>
