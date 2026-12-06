@@ -3501,34 +3501,55 @@ fn ramp(l: f32) -> vec3f {                     // the single red: black, blood, 
   c = mix(c, vec3f(.95, .08, .05), smoothstep(1.0, 1.8, l));
   return mix(c, vec3f(1., .62, .55), smoothstep(1.9, 3.0, l));
 }
+fn aa(d: f32, w: f32) -> f32 { let f = max(fwidth(d), 1e-4); return 1. - smoothstep(w - f, w + f, d); }   // a crisp line of width w
+fn sdBox(p: vec2f, b: vec2f) -> f32 { let q = abs(p) - b; return length(max(q, vec2f(0.))) + min(max(q.x, q.y), 0.); }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let asp = u.res.x / u.res.y;
   let p = (i.uv - .5) * vec2f(asp, 1.);
-  let t = u.t;
-  var l = fbm(p * 2.2 + vec2f(t * .04, -t * .03)) * (.10 + .14 * u.energy);            // a smoulder, always
-  l += u.e0.x * 2.8;                                                                        // the footstep: the whole frame
-  for (var k = 0; k < 4; k++) {                                                          // its shockwave from the foot
+  let t = u.t; let r0 = length(p);
+  // the dark: slow smoke, deeper toward the edges
+  let smoke = fbm(p * 1.6 + vec2f(t * .02, -t * .015) + noise(p * 3. - t * .01) * .6);
+  var l = smoke * smoke * (.16 + .16 * u.energy);
+  // the centre: a still circle of hairlines that holds the frame, breathing with the footsteps
+  let br = .31 + .012 * u.e0.x;
+  l += (aa(abs(r0 - br), .0012) * .5 + aa(abs(r0 - br * 1.12), .0008) * .22 + exp(-abs(r0 - br) * 60.) * .08) * (.35 + .9 * u.e0.x + .4 * u.e1.x);
+  // the footstep: the whole frame blinds
+  l += u.e0.x * (2.1 + .7 * smoke);
+  // its shockwave from the foot that fell: a hairline ring, a halo, two echoes behind it
+  for (var k = 0; k < 4; k++) {
     let r = u.ring[k];
     if (r.w <= 0.) { continue; }
-    let d = length((p - r.xy) * vec2f(1., 2.2));                                           // flattened: a wave over ground
-    let rad = r.z * 1.6;
-    l += r.w * exp(-abs(d - rad) * 26.) * exp(-r.z * 2.2) * 1.4;
+    let d = length((p - r.xy) * vec2f(1., 2.2));
+    let rad = r.z * 1.5; let fade = r.w * exp(-r.z * 2.);
+    l += fade * (aa(abs(d - rad), .002) * 1.6 + exp(-abs(d - rad) * 22.) * .35
+               + aa(abs(d - rad * .86), .0012) * .6 + aa(abs(d - rad * .74), .001) * .3);
   }
-  let rowY = floor(p.y * 7. + u.s0.x * 13.);                                              // dundunba: slats across
-  l += u.e0.y * step(.45, h2(vec2f(rowY, floor(u.s0.x * 31.)))) * .9;
-  let colX = floor(p.x * 9. + u.s0.y * 17.);                                              // sangban: slats down
-  l += u.e0.z * step(.55, h2(vec2f(colX, floor(u.s0.y * 29.)))) * .75;
-  let cell = floor(p * vec2f(18., 18.));                                                  // kenkeni and the bell: cells
-  l += u.e0.w * step(.86, h2(cell + floor(u.s0.z * 53.))) * 1.2;
-  l += u.e1.x * step(.9, h2(cell * 1.7 + floor(u.s0.w * 47.))) * 1.0;
-  let ang = atan2(p.y, p.x);                                                              // djembe: rays
-  l += u.e1.y * pow(abs(sin(ang * 9. + u.s1.x * 40.)), 24.) * smoothstep(.0, .5, length(p)) * 1.3;
-  l += u.e1.z * (h2(i.p.xy + fract(t * 61.) * 97.) - .3) * .55;                          // the shaker: grain
-  let sp = floor(i.p.xy / 3.);                                                            // the stick: sparks
-  l += u.e1.w * step(.9985, h2(sp + floor(u.s1.y * 71.))) * 3.;
-  l += u.e2.x * exp(-abs(p.x - (fract(u.s1.z * 13.7) - .5) * asp * .9) * 90.) * 1.4;      // the wood: a seam
-  l *= 1. - .45 * dot(i.uv - .5, i.uv - .5) * 2.;                                         // vignette
-  return vec4f(ramp(max(l, 0.)) * u.e2.y, 1.);
+  // dundunba: bars across; sangban: bars down. Inset, edged in a hairline, filled with smoke
+  let ry = p.y * 7. + u.s0.x * 13.; let fy = fract(ry) - .5;
+  let rowOn = step(.45, h2(vec2f(floor(ry), floor(u.s0.x * 31.))));
+  let bar = aa(abs(fy), .38) * (.12 + .4 * smoke) + aa(abs(abs(fy) - .38), .004) * 1.1;
+  l += u.e0.y * rowOn * bar * .9;
+  let cx = p.x * 9. + u.s0.y * 17.; let fx = fract(cx) - .5;
+  let colOn = step(.55, h2(vec2f(floor(cx), floor(u.s0.y * 29.))));
+  l += u.e0.z * colOn * (aa(abs(fx), .36) * (.1 + .4 * smoke) + aa(abs(abs(fx) - .36), .004) * 1.1) * .75;
+  // kenkeni and the bell: tiles on a grid, outlined, with gutters; each tile goes dark at its own moment
+  let gp = p * 18.; let cell = floor(gp); let fc = fract(gp) - .5;
+  let box = sdBox(fc, vec2f(.36));
+  let tile = aa(max(box, 0.), .0) * .45 + aa(abs(box), .012) * 1.1;
+  let hk = h2(cell * 3.1 + 7.);
+  l += u.e0.w * step(.86, h2(cell + floor(u.s0.z * 53.))) * step(hk, u.e0.w * 1.6) * tile * 1.2;
+  l += u.e1.x * step(.9, h2(cell * 1.7 + floor(u.s0.w * 47.))) * step(hk, u.e1.x * 1.6) * tile;
+  // djembe: fine rays from the centre circle outward
+  let ang = atan2(p.y, p.x);
+  l += u.e1.y * pow(abs(sin(ang * 9. + u.s1.x * 40.)), 90.) * smoothstep(br, br + .25, r0) * (1.2 - r0 * .6) * 1.4;
+  l += u.e1.z * (h2(i.p.xy + fract(t * 61.) * 97.) - .3) * .4;                            // the shaker: grain
+  l += u.e1.w * step(.9988, h2(floor(i.p.xy / 2.) + floor(u.s1.y * 71.))) * 3.;           // the stick: sparks
+  let sx = (fract(u.s1.z * 13.7) - .5) * asp * .9;                                         // the wood: a seam
+  l += u.e2.x * (aa(abs(p.x - sx), .0015) * 1.6 + exp(-abs(p.x - sx) * 70.) * .4);
+  l *= 1. - .55 * pow(dot(i.uv - .5, i.uv - .5) * 2., 1.3);                               // vignette
+  var c = ramp(max(l, 0.));
+  c += (h2(i.p.xy * .5 + fract(t * 23.) * 41.) - .5) * .012;                               // film grain, fine
+  return vec4f(max(c, vec3f(0.)) * u.e2.y, 1.);
 }`;
 STUDIES.push({
   id: 'blind', name: 'Red Blind', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
