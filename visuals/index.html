@@ -241,7 +241,7 @@ const PIECES = {
   basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
-  gorgon: { name: 'Gorgon Diablo', study: 'hall', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
+  gorgon: { name: 'Gorgon Diablo', study: 'vault', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
   naga: { name: 'Naga Diablo', study: 'fire', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
@@ -3364,6 +3364,109 @@ STUDIES.push({
     const flick = Math.min(1, .3 + .55 * (F.energy ?? .5) + .6 * raw);
     u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
     u.set(env.slice(0, 4), 4); u.set(env.slice(4, 8), 8); u.set([env[8], .9, steps, flick], 12);
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
+});
+// Laser Vault (Kerem, 2026-12-06, Gorgon Diablo: "not random shapes: they establish a 3D abstract architecture with depth,
+// perspective, feedbacks and recursion; I want more flickering, very very more"): one ordered structure, raymarched in
+// true perspective. Space is a lattice of cells edged in laser beams; each cell holds eight smaller cells, each of those
+// eight smaller still (three levels of recursion), all axis-true, so the lines read as a building, not as shapes. The
+// camera walks down the axis a cell a footstep. Flicker: each level of the recursion switches on and off by itself
+// every frame (more as the song rises), the whole image blinks, the footstep strobes on alternate frames, and the
+// strongest steps invert it to red-white light with black beams. The page's recursion (feedback) echoes it again.
+const VAULT_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, m: array<vec4f, 3> };
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn h1(x: f32) -> f32 { return fract(sin(x * 91.7) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn rot(v: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(c * v.x - s * v.y, s * v.x + c * v.y); }
+fn frame(p: vec3f, b: vec3f, e: f32) -> f32 {           // the edges of a box: beams
+  let p1 = abs(p) - b; let q = abs(p1 + e) - e;
+  return min(min(
+    length(max(vec3f(p1.x, q.y, q.z), vec3f(0.))) + min(max(p1.x, max(q.y, q.z)), 0.),
+    length(max(vec3f(q.x, p1.y, q.z), vec3f(0.))) + min(max(q.x, max(p1.y, q.z)), 0.)),
+    length(max(vec3f(q.x, q.y, p1.z), vec3f(0.))) + min(max(q.x, max(q.y, p1.z)), 0.));
+}
+const CELL = vec3f(4., 5., 4.);                          // taller than wide: a vault, not a box
+fn levels(p: vec3f) -> vec3f {                           // the distance to each level of the recursion
+  let q0 = p - CELL * round(p / CELL);
+  let d0 = frame(q0, CELL * .5, .025);
+  let q1 = abs(q0) - CELL * .25;
+  let d1 = frame(q1, CELL * .16, .018);
+  let q2 = abs(q1) - CELL * .08;
+  let d2 = frame(q2, CELL * .05, .012);
+  return vec3f(d0, d1, d2);
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let asp = u.res.x / u.res.y;
+  let sc = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
+  let t = u.t; let steps = u.e2.z; let flick = u.e2.w; let fr = floor(t * 60.);
+  let foot = u.e0.x;
+  // each level switches by itself every frame; the higher the energy the more often off
+  let off = .2 + .45 * flick;
+  let gate = vec3f(step(off * .6, h1(fr * .731 + 1.)), step(off, h1(fr * .917 + 2.)), step(off, h1(fr * 1.31 + 3.)));
+  let ro = vec3f(sin(t * .11) * .35, cos(t * .09) * .3, steps * CELL.z);
+  var rd = normalize(vec3f(sc * 1.1, 1.));
+  let rl = sin(t * .05) * .25;
+  rd = vec3f(rot(rd.xy, rl), rd.z);
+  rd = vec3f(rd.x, rot(rd.yz, sin(t * .07) * .12));
+  var tt = .05; var g = vec3f(0.);
+  for (var k = 0; k < 72; k++) {
+    let p = ro + rd * tt;
+    let d = levels(p);
+    let m = min(d.x, min(d.y, d.z));
+    let fog = exp(-tt * .09);
+    g += exp(-d * vec3f(90., 110., 140.)) * fog;
+    tt += max(m * .8, .01);
+    if (tt > 34.) { break; }
+  }
+  g *= gate * vec3f(.10, .09, .08) * (1. + .8 * u.e0.y * vec3f(1., .3, 0.) + 1.2 * u.e1.y * vec3f(0., .4, 1.));
+  let lit = 1. + 3. * foot;
+  var col = (g.x * vec3f(.9, .02, .01) + g.y * vec3f(1., .12, .06) + g.z * vec3f(1., .8, .72)) * lit;
+  col += foot * vec3f(.25, .006, .004);
+  let sp = step(.9992, h2(floor(i.p.xy / 2.) + fr));
+  col += sp * (u.e1.z * .6 + u.e1.w * 1.6) * vec3f(1., .8, .75);
+  col = col / (1. + col * .5);
+  col *= mix(1., step(.3, h1(fr * 2.17 + 7.)), flick * .6);   // the whole image blinks
+  if (u.m[0].x > .5) { col = vec3f(1., .16, .1) * (1. - min(col * 2.5, vec3f(1.)).x) + vec3f(.5, .4, .38) * (1. - col.x); }  // the strongest steps invert
+  return vec4f(col * u.e2.y, 1.);
+}`;
+STUDIES.push({
+  id: 'vault', name: 'Laser Vault', scale: 0.6, exposure: 1.0, bloom: 0.14, feedback: 1.03, ownLook: true,
+  about: 'A lattice of cells edged in laser beams, each holding smaller cells, each of those smaller still, flown through in true perspective a cell a footstep. Each level of the recursion flickers by itself; the footstep strobes; the strongest steps invert.',
+  init(g) {
+    this.u = new Float32Array(28);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.pipe = g.fullscreen(VAULT_WGSL);
+    this.frameN = 0;
+  },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const u = this.u, N = F.notes ?? [];
+    const TR = [11, 12, 4, 2, 3, 13, 14, 15, 9], DIE = [8, 7, 8, 12, 4, 8, 20, 16, 10];
+    if (this.N !== N) { this.N = N; this.steps = N.filter(n => n[5] === 11).map(n => [n[0]]); }
+    const last = TR.map(() => null);
+    for (let i = lowerBound(N, t + 1e-6) - 1; i >= 0 && t - N[i][0] < 2.5; i--) {
+      const n = N[i], k = TR.indexOf(n[5]);
+      if (k >= 0 && !last[k]) last[k] = n;
+    }
+    this.frameN++;
+    const env = last.map((n, k) => n ? n[4] * Math.exp(-(t - n[0]) * DIE[k]) : 0);
+    const raw = env[0], since = last[0] ? t - last[0][0] : 9;
+    if (since < 0.4) env[0] *= this.frameN % 2 ? 0 : 1;       // the footstep strobes on alternate frames
+    const ns = lowerBound(this.steps, t + 1e-6);
+    const lastStep = ns > 0 ? this.steps[ns - 1][0] : -9, glide = 1 - Math.pow(1 - Math.min(1, (t - lastStep) * 3.5), 3);
+    const steps = Math.max(0, ns - 1 + glide);                // a cell a footstep, lunging
+    const flick = Math.min(1, .45 + .5 * (F.energy ?? .5) + .5 * raw);
+    u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
+    u.set(env.slice(0, 4), 4); u.set(env.slice(4, 8), 8); u.set([env[8], .9, steps, flick], 12);
+    u[16] = (last[0] && last[0][4] > .75 && since < 0.12 && this.frameN % 3 === 1) ? 1 : 0;   // invert on the strongest
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
