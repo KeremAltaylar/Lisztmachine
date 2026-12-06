@@ -241,7 +241,7 @@ const PIECES = {
   basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
-  gorgon: { name: 'Gorgon Diablo', study: 'gaze', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
+  gorgon: { name: 'Gorgon Diablo', study: 'hall', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
   naga: { name: 'Naga Diablo', study: 'fire', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
@@ -3237,6 +3237,133 @@ STUDIES.push({
     u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
     u.set(env.slice(0, 4), 4); u.set(env.slice(4, 8), 8); u.set([env[8], .9, Math.max(0, ns - 1), 0], 12);
     u.set(marks, 16);
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
+});
+// Laser Hall (Kerem, 2026-12-06, Gorgon Diablo: "more flickering, establish 3D recursion so the lines build an abstract
+// architecture, keep enormous flickering"): laser lines in 3D. A hall of frames, each holding a smaller turned frame
+// that holds a smaller one, joined by rails; the camera walks into it a half frame a footstep; far ahead a cube inside
+// a cube inside a cube turns. Frames blink out at random, more as the song rises; each footstep strobes the whole
+// image and the strongest flash the frame red-white. The page's recursion (feedback 1.03) echoes it all again.
+const HALL_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, m: array<vec4f, 3> };
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn h1(x: f32) -> f32 { return fract(sin(x * 91.7) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn rot(v: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(c * v.x - s * v.y, s * v.x + c * v.y); }
+var<private> W: f32; var<private> R: f32; var<private> Q: vec2f; var<private> CAM: vec3f; var<private> ROLL: f32;
+const NEAR = .06; const FOC = 1.1;
+fn toCam(p: vec3f) -> vec3f { let c = p - CAM; return vec3f(rot(c.xy, ROLL), c.z); }
+fn L(a0: vec3f, b0: vec3f, amp: f32, red: f32) {      // a laser between two points in space
+  if (amp < .01) { return; }
+  var a = toCam(a0); var b = toCam(b0);
+  if (a.z < NEAR && b.z < NEAR) { return; }
+  if (a.z < NEAR) { a = mix(a, b, (NEAR - a.z) / (b.z - a.z)); }
+  if (b.z < NEAR) { b = mix(b, a, (NEAR - b.z) / (a.z - b.z)); }
+  let pa = a.xy / a.z * FOC; let pb = b.xy / b.z * FOC; let ba = pb - pa;
+  let h = clamp(dot(Q - pa, ba) / max(dot(ba, ba), 1e-8), 0., 1.);
+  let d = length(Q - pa - ba * h);
+  let z = 1. / mix(1. / a.z, 1. / b.z, h);
+  let f = amp * exp(-z * .22);
+  W += f * exp(-d * 1500.) * (1.1 - red * .7);
+  R += f * (exp(-d * 1500.) * red * 1.4 + exp(-d * 220.) * .3);
+}
+fn rect(c: vec3f, hw: f32, hh: f32, a: f32, amp: f32, red: f32) {
+  let p0 = vec3f(rot(vec2f(-hw, -hh), a), 0.) + c; let p1 = vec3f(rot(vec2f(hw, -hh), a), 0.) + c;
+  let p2 = vec3f(rot(vec2f(hw, hh), a), 0.) + c;   let p3 = vec3f(rot(vec2f(-hw, hh), a), 0.) + c;
+  L(p0, p1, amp, red); L(p1, p2, amp, red); L(p2, p3, amp, red); L(p3, p0, amp, red);
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let asp = u.res.x / u.res.y;
+  Q = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
+  let t = u.t; let steps = u.e2.z; let flick = u.e2.w; let fr = floor(t * 60.);
+  let foot = u.e0.x;
+  W = 0.; R = 0.;
+  const S = 2.2;                                          // the spacing of the frames
+  CAM = vec3f(sin(t * .13) * .25, cos(t * .11) * .15, steps * S * .5);
+  ROLL = sin(t * .07) * .35 + floor(steps) * .04;
+  let base = floor(CAM.z / S);
+  // the hall: a frame, a turned frame inside it, a smaller one inside that; rails to the next
+  for (var k = 0; k < 7; k++) {
+    let id = base + f32(k);
+    let z = id * S;
+    let on = step(.55 * flick, h1(id * 7.13 + fr * .371));            // frames blink out, more as it rises
+    let a = sin(id * 1.7) * .2;
+    let amp = on * (.55 + .8 * foot);
+    let c = vec3f(0., 0., z);
+    rect(c, 1.7, 1.05, a, amp, .15);
+    rect(c, 1.0, .62, a + .6 + steps * .12, amp * (.8 + u.e0.z), .55);
+    rect(c, .5, .31, a - .5 - steps * .2, amp * (.8 + u.e1.y * 1.5), 1.);
+    if (k < 6) {
+      let a2 = sin((id + 1.) * 1.7) * .2; let rl = on * (.25 + 1.3 * u.e0.y);
+      for (var j = 0; j < 4; j++) {
+        let sg = vec2f(select(-1., 1., j == 1 || j == 2), select(-1., 1., j >= 2));
+        L(vec3f(rot(sg * vec2f(1.7, 1.05), a), z), vec3f(rot(sg * vec2f(1.7, 1.05), a2), z + S), rl, .4);
+      }
+    }
+  }
+  // far ahead: a cube inside a cube inside a cube, turning, lit by the djembe and the bell
+  let cc = vec3f(0., 0., CAM.z + 9.);
+  for (var l = 0; l < 3; l++) {
+    let sz = .9 * pow(.55, f32(l)); let ay = t * (.2 + .15 * f32(l)) + steps * .3 * f32(l + 1); let ax = t * .13 * f32(l + 1);
+    let amp = .5 + 1.5 * u.e1.y + 1.2 * u.e1.x;
+    for (var v = 0; v < 8; v++) {
+      for (var b = 1; b < 8; b *= 2) {
+        if ((v & b) != 0) { continue; }
+        let w = v | b;
+        var pa = (vec3f(f32(v & 1), f32((v >> 1) & 1), f32((v >> 2) & 1)) * 2. - 1.) * sz;
+        var pb = (vec3f(f32(w & 1), f32((w >> 1) & 1), f32((w >> 2) & 1)) * 2. - 1.) * sz;
+        pa = vec3f(rot(pa.xz, ay), pa.y).xzy; pb = vec3f(rot(pb.xz, ay), pb.y).xzy;
+        pa = vec3f(pa.x, rot(pa.yz, ax)); pb = vec3f(pb.x, rot(pb.yz, ax));
+        L(cc + pa, cc + pb, amp, f32(l) * .5);
+      }
+    }
+  }
+  // sparks: the shaker and the stick
+  let sp = step(.9993, h2(floor(i.p.xy / 2.) + fr));
+  W += sp * (u.e1.z * .8 + u.e1.w * 2.);
+  // the strobe: the footstep flashes the frame; the strongest go red-white
+  let gate = mix(1., step(.35, h1(fr * 1.37 + 3.)), flick * .7);
+  var col = (vec3f(W) * vec3f(1., .78, .7) + R * vec3f(.9, .025, .01)) * (gate * .7 + 2. * foot);
+  col += foot * vec3f(.3, .01, .005) + max(foot - .7, 0.) * vec3f(1.2, .5, .45);
+  col = col / (1. + col * .4);
+  return vec4f(col * u.e2.y, 1.);
+}`;
+STUDIES.push({
+  id: 'hall', name: 'Laser Hall', scale: 0.75, exposure: 1.0, bloom: 0.14, feedback: 1.03, ownLook: true,
+  about: 'Laser lines in 3D: a hall of frames within frames joined by rails, walked into a half frame a footstep, a nested cube turning far ahead. Frames blink out at random, more as the song rises; every footstep strobes the whole image.',
+  init(g) {
+    this.u = new Float32Array(28);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.pipe = g.fullscreen(HALL_WGSL);
+    this.frameN = 0;
+  },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const u = this.u, N = F.notes ?? [];
+    const TR = [11, 12, 4, 2, 3, 13, 14, 15, 9], DIE = [9, 7, 8, 12, 4, 8, 20, 16, 10];
+    if (this.N !== N) { this.N = N; this.steps = N.filter(n => n[5] === 11).map(n => [n[0]]); }
+    const last = TR.map(() => null);
+    for (let i = lowerBound(N, t + 1e-6) - 1; i >= 0 && t - N[i][0] < 2.5; i--) {
+      const n = N[i], k = TR.indexOf(n[5]);
+      if (k >= 0 && !last[k]) last[k] = n;
+    }
+    this.frameN++;
+    const env = last.map((n, k) => n ? n[4] * Math.exp(-(t - n[0]) * DIE[k]) : 0);
+    const raw = env[0];
+    if (last[0] && t - last[0][0] < 0.3) env[0] *= [1, 0, 1, .1, .9, 0, .7, 0][this.frameN % 8];   // the footstep strobes, hard
+    const ns = lowerBound(this.steps, t + 1e-6);
+    const lastStep = ns > 0 ? this.steps[ns - 1][0] : -9, glide = 1 - Math.pow(1 - Math.min(1, (t - lastStep) * 4), 3);
+    const steps = Math.max(0, ns - 1 + glide);              // the camera lunges into the hall on each step
+    const flick = Math.min(1, .3 + .55 * (F.energy ?? .5) + .6 * raw);
+    u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
+    u.set(env.slice(0, 4), 4); u.set(env.slice(4, 8), 8); u.set([env[8], .9, steps, flick], 12);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
