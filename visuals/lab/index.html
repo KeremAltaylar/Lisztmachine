@@ -47,8 +47,8 @@ button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink
 <section class="gate" id="gate">
   <div>
     <h1>Visual Lab</h1>
-    <p>Three new visual styles, each playing to an existing recording: Fractal Cathedral with Blackgaze, Magic Lantern with Hollow Wake and its photographs, Living Matter with Glitch Noir. The kick is simulated on bar downbeats; press K (or Kick) to hit it yourself.</p>
-    <p>Keys: 1 2 3 style · K kick · Space play/pause · F fullscreen.</p>
+    <p>Basilica: a flight through the fractal nave, lit by three moving lamps that change colour; the tunnel opens onto a fluid terrain, then a fractal city, then flies into the tunnel again. Inside, every few bars it becomes a wind, a mirror, a twist, breathes, turns to lace, spirals or ripples, then re-establishes itself. Then the three songs, each in its own style: Ossuary in the Fractal Cathedral, Phantasmagoria in the Magic Lantern (with the Doom and Hollow Wake photographs), Mycelium as Living Matter. The kick is simulated on bar downbeats; press K (or Kick) to hit it yourself.</p>
+    <p>Keys: 1–4 style · N next part · P next place · ← → 30 s · K kick · Space play/pause · F fullscreen.</p>
     <button id="start">Start</button>
     <p class="err" id="err" hidden></p>
   </div>
@@ -67,7 +67,7 @@ button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink
 const $ = id => document.getElementById(id);
 const COMMON = /* wgsl */`
 struct U { res: vec2f, t: f32, kick: f32, lv: vec4f, ex: vec4f, g0: vec4f, g1: vec4f, lo: vec4f, hi: vec4f, acc: vec4f,
-  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f };
+  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f, mx: vec4f, vr: vec4f, v2: vec4f, l0: vec4f, l1: vec4f, sg: vec4f, sgT: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
@@ -84,7 +84,8 @@ fn rot2(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s
 `;
 
 // 1 · Fractal Cathedral: a folded Menger lattice tiled through space, a nave carved down its middle, flown through.
-const CATHEDRAL = COMMON + /* wgsl */`
+const CATH_GEO = /* wgsl */`
+var<private> gF: vec3f;                               // where the last lattice() call's folds left the point
 fn path(z: f32) -> vec2f { return vec2f(sin(z * .19) * .22 + sin(z * .07) * .12, cos(z * .15) * .12); }
 fn lattice(p0: vec3f) -> vec2f {
   var p = (fract(p0 * .5 + .5) - .5) * 2.;           // cells of [-1,1]^3, everywhere
@@ -102,6 +103,7 @@ fn lattice(p0: vec3f) -> vec2f {
     s *= S;
     trap = min(trap, length(p.xz) / s * 3.);
   }
+  gF = p;
   let q = abs(p) - vec3f(1.);
   return vec2f((length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.)) / s, trap);
 }
@@ -112,7 +114,8 @@ fn de(p: vec3f) -> vec2f {
   let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - (.34 + .06 * u.lv.y);
   d.x = max(d.x, -nave);
   return d;
-}
+}`;
+const CATHEDRAL = COMMON + CATH_GEO + /* wgsl */`
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
   let z = u.cam.z;
@@ -154,9 +157,7 @@ fn de(p: vec3f) -> vec2f {
 }`;
 
 // 2 · Magic Lantern: photographs thrown by two moving projectors through haze onto drifting veils and a back wall.
-const LANTERN = COMMON + /* wgsl */`
-@group(0) @binding(1) var imgs: texture_2d_array<f32>;
-@group(0) @binding(2) var smp: sampler;
+const BEAM = /* wgsl */`
 fn beam(x: vec3f, P: vec3f, aim: vec3f, layer: i32, fov: f32) -> vec3f {
   let f = normalize(aim - P); let r = normalize(cross(vec3f(0, 1, 0), f)); let up = cross(f, r);
   let d = x - P; let z = dot(d, f);
@@ -164,7 +165,11 @@ fn beam(x: vec3f, P: vec3f, aim: vec3f, layer: i32, fov: f32) -> vec3f {
   let uv = vec2f(dot(d, r), -dot(d, up)) / (z * fov) * .5 + .5;
   if (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { return vec3f(0.); }
   return textureSampleLevel(imgs, smp, uv, layer, 0.).rgb / (1. + z * z * .015);
-}
+}`;
+const LANTERN = COMMON + /* wgsl */`
+@group(0) @binding(1) var imgs: texture_2d_array<f32>;
+@group(0) @binding(2) var smp: sampler;
+` + BEAM + /* wgsl */`
 fn light(x: vec3f) -> vec3f {
   return beam(x, u.cam.xyz, u.cam2.xyz, i32(u.s1.x), .55) * u.s1.z
        + beam(x, u.s0.xyz, u.s2.xyz, i32(u.s1.y), .7) * u.s1.w * u.acc.rgb;
@@ -211,7 +216,7 @@ fn light(x: vec3f) -> vec3f {
 const GS = 512;
 const MATTER_STEP = /* wgsl */`
 struct U { res: vec2f, t: f32, kick: f32, lv: vec4f, ex: vec4f, g0: vec4f, g1: vec4f, lo: vec4f, hi: vec4f, acc: vec4f,
-  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f };
+  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f, mx: vec4f, vr: vec4f, v2: vec4f, l0: vec4f, l1: vec4f, sg: vec4f, sgT: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> src: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> dst: array<vec2f>;
@@ -239,15 +244,17 @@ fn at(x: i32, y: i32) -> vec2f { return src[u32((y + i32(W)) % i32(W)) * W + u32
   }
   dst[id.y * W + id.x] = clamp(vec2f(a, b), vec2f(0.), vec2f(1.));
 }`;
-const MATTER = COMMON + /* wgsl */`
-@group(0) @binding(1) var<storage, read> st: array<vec2f>;
+const HB = /* wgsl */`
 const W = ${GS};
 fn hb(p: vec2f) -> f32 {                              // bilinear B on the wrapping grid
   let q = fract(p) * f32(W) - .5; let i = vec2i(floor(q)); let f = fract(q);
   let i0 = (i + vec2i(W)) % vec2i(W); let i1 = (i0 + vec2i(1)) % vec2i(W);
   let a = st[i0.y * W + i0.x].y; let b = st[i0.y * W + i1.x].y; let c = st[i1.y * W + i0.x].y; let d = st[i1.y * W + i1.x].y;
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
+}`;
+const MATTER = COMMON + /* wgsl */`
+@group(0) @binding(1) var<storage, read> st: array<vec2f>;
+` + HB + /* wgsl */`
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
   let tilt = u.cam.x;                                 // the camera's angle over the surface
@@ -272,6 +279,174 @@ fn hb(p: vec2f) -> f32 {                              // bilinear B on the wrapp
   var col = body * (.12 + 1.3 * dif) + u.hi.rgb * spec + rim;
   col *= exp(-th * .12);
   col += u.hi.rgb * exp(-u.kick * 6.) * .2 * smoothstep(.1, .3, h);
+  return vec4f(col, 1.);
+}`;
+
+// 4 · Basilica (2026-12-05, Kerem: "combine the 3 visual styles ... the fractal tunnel is really good to host the others,
+// keep that tunnel and vary it with the other styles"): the cathedral's nave is always there; the living matter grows over
+// its walls (the organism's field wrapped round the nave, lighting and bumping the stone), and two lanterns in the nave
+// throw the photographs onto the walls and through haze. u.mx = how much of each world: cathedral, lantern, matter.
+const BASILICA = COMMON + CATH_GEO + /* wgsl */`
+// 2026-12-05 v4 (Kerem: "use them sequentially: at the end of the fractal tunnel the fluid terrain starts, then the terrain
+// fractal, so we are flying over a fractal city, then we enter the tunnel again; I liked the tunnel a lot, keep it"; and
+// the water cost frames). Places along the flight: 0 tunnel, 1 fluid, 2 city; u.sg = the two borders ahead (z), u.sgT the
+// three places; only the place a point is in is computed, both only within 1.5 of a border. Moods (tunnel only): u.vr =
+// wind, symmetry, twist (x unused), u.v2 = breathing, lace, helix, peristalsis; lamps u.l0/u.l1.
+fn pathB(z: f32) -> vec2f { let a = z * 1.3 + u.t * .2; return path(z) + u.v2.z * .3 * vec2f(cos(a), sin(a)); }
+fn tunnelD(p: vec3f) -> vec2f {
+  var q = p;
+  if (u.vr.y > .001) {                               // wind: only paid for while it blows
+    let wv = vec2f(noise3(q * 1.3 + vec3f(0., 0., -u.t * 1.6)), noise3(q * 1.3 + vec3f(5.2, 1.3, -u.t * 1.6))) - .5;
+    q = vec3f(q.xy + wv * .55 * u.vr.y, q.z);
+  }
+  let pc = pathB(q.z);
+  var c = rot2(u.vr.w * q.z * .9) * (q.xy - pc);
+  c.x = mix(c.x, abs(c.x) - .08, u.vr.z);
+  c *= 1. + .2 * u.v2.w * sin(q.z * 3. - u.t * 2.);
+  q = vec3f(pc + c, q.z);
+  let k = 1.6 + u.v2.y + .15 * u.v2.x * sin(u.t * .5);
+  var d = lattice(q * k); d.x /= k;
+  let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - (.34 + .06 * u.lv.y + .1 * u.v2.x * sin(u.t * .9));
+  d.x = max(d.x, -nave);
+  return d;
+}
+fn fluidD(p: vec3f) -> vec2f {                        // rolling liquid hills under the flight; trap -1 marks the water
+  let w = sin(p.x * 2.1 + u.t * .8) * .09 + sin(p.z * 1.5 - u.t * .55) * .07 + sin((p.x + p.z) * 3.3 + u.t * 1.2) * .03
+        + (noise3(vec3f(p.xz * 1.8, u.t * .25)) - .5) * .14;
+  return vec2f((p.y - (pathB(p.z).y - .4 + w)) * .6, -1.);
+}
+fn cityD(p: vec3f) -> vec2f {                         // the lattice cut at a height per cell: fractal towers, a lane kept free
+  let k = 1.6 + u.v2.y;
+  var d = lattice(p * k); d.x /= k;
+  let pc = pathB(p.z);
+  let h = hash3(vec3f(floor(p.xz * 1.6 * (k / 1.6)), 3.1));
+  var top = pc.y - .55 + h * h * 1.2;                 // many low blocks, a few towers rising past the flight
+  top = mix(min(top, pc.y - .18), top, smoothstep(.16, .4, abs(p.x - pc.x)));
+  d.x = max(d.x, (p.y - top) * .8);
+  return d;
+}
+fn placeD(ty: i32, p: vec3f) -> vec2f {
+  if (ty == 0) { return tunnelD(p); }
+  if (ty == 1) { return fluidD(p); }
+  return cityD(p);
+}
+const BW = 1.5;
+fn deB(p: vec3f) -> vec2f {
+  let t0 = i32(u.sgT.x); let t1 = i32(u.sgT.y); let t2 = i32(u.sgT.z);
+  if (p.z < u.sg.x - BW) { return placeD(t0, p); }
+  if (p.z < u.sg.x + BW) { return mix(placeD(t0, p), placeD(t1, p), smoothstep(u.sg.x - BW, u.sg.x + BW, p.z)); }
+  if (p.z < u.sg.y - BW) { return placeD(t1, p); }
+  if (p.z < u.sg.y + BW) { return mix(placeD(t1, p), placeD(t2, p), smoothstep(u.sg.y - BW, u.sg.y + BW, p.z)); }
+  return placeD(t2, p);
+}
+fn openAt(z: f32) -> f32 {                            // 0 inside the tunnel, 1 under the open sky
+  let o0 = f32(u.sgT.x > .5); let o1 = f32(u.sgT.y > .5); let o2 = f32(u.sgT.z > .5);
+  return mix(mix(o0, o1, smoothstep(u.sg.x - BW, u.sg.x + BW, z)), o2, smoothstep(u.sg.y - BW, u.sg.y + BW, z));
+}
+// 2026-12-06 (Kerem: "a bloody night, moonish; more epic and enormous lights"): a night sky with a blood horizon and a
+// great red moon, its halo and shafts; crimson mist in the nave; a vast light at the tunnel's end; pillars of light over
+// the open; the lamps big, with halos and streaks
+const MOON = vec3f(.3381, .4057, .8492);              // normalize(.35, .42, .88): ahead, up and to the right
+const MOONC = vec3f(1., .28, .18);                   // a blood moon
+fn sky(rd: vec3f) -> vec3f {
+  let md = max(dot(rd, MOON), 0.);
+  var c = mix(vec3f(.07, .004, .012), vec3f(.003, .004, .016), smoothstep(-.05, .45, rd.y));   // blood haze to night
+  c += vec3f(.55, .02, .03) * exp(-abs(rd.y - .02) * 10.) * (.35 + .4 * u.lv.x);           // the horizon burning
+  let a = atan2(dot(rd, vec3f(-MOON.z, 0., MOON.x)), rd.y - MOON.y * md);
+  let shafts = .55 + .45 * sin(a * 23. + u.t * .15) * sin(a * 9. - u.t * .1);
+  c += MOONC * (pow(md, 6.) * .12 * shafts + pow(md, 40.) * .35 + pow(md, 400.) * 1.2);    // halo, shafts, glow
+  let disc = smoothstep(.99955, .9997, md);
+  let mare = .75 + .25 * noise3(vec3f(rd.xy * 160., 1.));
+  c += (MOONC * 1.4 + vec3f(.15, .05, .03)) * disc * mare;
+  return c + u.l0.rgb * .03;
+}
+fn lampAt(i: i32) -> vec3f {
+  let z = u.cam.z;
+  if (i == 0) { let lz = z + 1.6 + fract(u.t * .05) * 2.; return vec3f(pathB(lz), lz); }
+  if (i == 1) { let lz = z + .9 + sin(u.t * .37) * .5; return vec3f(pathB(lz) + vec2f(sin(u.t * .7) * .22, cos(u.t * .53) * .14), lz); }
+  let lz = z + 3.2 + sin(u.t * .21) * .8; return vec3f(pathB(lz) + vec2f(cos(u.t * .45) * .18, -.1), lz);
+}
+fn lampCol(i: i32) -> vec3f {
+  if (i == 0) { return u.l0.rgb * u.l0.w; }
+  if (i == 1) { return u.l1.rgb * u.l1.w * (.35 + .65 * openAt(u.cam.z)); }   // the moon lamp is soft in the nave: blood rules there
+  return mix(u.l0.rgb, u.l1.rgb, .5) * (u.l0.w + u.l1.w) * .4;
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
+  let z = u.cam.z;
+  let ro = vec3f(pathB(z), z);
+  let ta = vec3f(pathB(z + 1.2) + vec2f(u.cam.x, u.cam.y), z + 1.2);
+  let f = normalize(ta - ro);
+  var r = normalize(cross(vec3f(0, 1, 0), f));
+  var up = cross(f, r);
+  let rr = rot2(u.cam.w + u.v2.z * sin(u.t * .3) * .6) * vec2f(1, 0);
+  let r2 = r * rr.x + up * rr.y; up = cross(f, r2); r = r2;
+  let rd = normalize(f * 1.15 + uv.x * r + uv.y * up);
+  let soft = 1. - .4 * max(u.vr.y, u.v2.w);
+  var t = .01; var hit = false; var steps = 0.; var glow = 0.; var trap = 0.;
+  for (var s = 0; s < 110; s++) {
+    let h = deB(ro + rd * t);
+    glow += exp(-h.x * 80.) * .005;
+    if (h.x < .0006 * t + .0003) { hit = true; trap = h.y; break; }
+    t += h.x * .9 * soft; steps += 1.;
+    if (t > 9.) { break; }
+  }
+  let oEnd = openAt(ro.z + rd.z * t);
+  let fog = exp(-t * mix(.42 - .18 * u.lv.x, .2, oEnd));
+  let mixL = mix(u.l0.rgb, u.l1.rgb, .5);
+  var col = vec3f(0.);
+  if (hit) {
+    let p = ro + rd * t;
+    let e = vec2f(.0007, -.0007);
+    let n = normalize(e.xyy * deB(p + e.xyy).x + e.yyx * deB(p + e.yyx).x + e.yxy * deB(p + e.yxy).x + e.xxx * deB(p + e.xxx).x);
+    let ao = clamp(1. - steps / 70., 0., 1.);
+    var lit = vec3f(0.);
+    for (var k = 0; k < 3; k++) {
+      let ld = lampAt(k) - p; let dist = length(ld);
+      lit += lampCol(k) * max(dot(n, ld / dist), 0.) / (1. + dist * dist * .6);
+    }
+    lit += vec3f(.6, .5, .55) * max(dot(n, MOON), 0.) * (.03 + .45 * openAt(p.z));       // the moon, cold through the red
+    if (trap < -.5) {                                 // the liquid: dark, mirroring the sky and the lamps
+      let fres = pow(1. - max(dot(n, -rd), 0.), 4.);
+      col = mixL * .03 + sky(reflect(rd, n)) * (.2 + .8 * fres) + lit * .15;
+    } else {
+      let glass = mix(u.l1.rgb, u.l0.rgb, smoothstep(.0, .3, trap));   // the bands glow in the lamps' colours
+      let band = smoothstep(.05, .0, abs(fract(trap * 6. + u.t * .1) - .5) - .45);
+      let stone = mix(vec3f(.012, .0, .004), vec3f(.3, .24, .26), ao * ao);   // dark moonlit stone, blood in its shadows
+      col = stone * (.03 + .85 * lit * (.5 + u.lv.x));
+      col += glass * band * (.4 + 1.6 * u.lv.w) * ao;
+    }
+  }
+  let mist = vec3f(.09, .004, .012) * (.7 + .8 * u.lv.x);   // the nave fills with crimson mist
+  var far = mist;
+  if (oEnd > .001) { far = mix(mist, sky(rd), oEnd); }   // the sky costs only where it can be seen
+  col = col * fog + far * (1. - fog) + u.l0.rgb * glow * (.15 + 1.2 * u.lv.x) + u.l0.rgb * glow * glow * 2. * u.lv.y;   // the walls' glow is blood
+  for (var k = 0; k < 3; k++) {                      // the lamps: big lights hanging in the air, a halo and a streak
+    let lp = lampAt(k) - ro; let h = clamp(dot(lp, rd), 0., t);
+    let v = rd * h - lp; let dd = length(v);
+    let fade = exp(-h * .25);
+    col += lampCol(k) * (.006 / (dd * dd + .002) + .06 * exp(-dd * 5.)) * fade;
+    col += lampCol(k) * .05 * exp(-abs(dot(v, up)) * 70.) * exp(-abs(dot(v, r)) * 1.2) * fade;
+  }
+  {                                                   // the vast light at the tunnel's end, breathing with the music
+    let ez = z + 7.; let lp = vec3f(pathB(ez), ez) - ro; let h = clamp(dot(lp, rd), 0., t);
+    let dd = length(rd * h - lp);
+    let e = (1. - oEnd * .7) * (.7 + 1.3 * u.lv.w);
+    col += (u.l0.rgb * .9 + vec3f(.25, .1, .1)) * (.03 / (dd * dd + .03) + .25 * exp(-dd * 1.5)) * e;
+  }
+  for (var k = 0; k < 4; k++) {                      // pillars of light over the open, from the ground into the night
+    let zb = (floor(z / 2.5) + f32(k) + 1.) * 2.5;
+    let ob = openAt(zb); if (ob < .001) { continue; }   // only over the open
+    let side = select(-1., 1., (k & 1) == 0) * (1. + .5 * hash3(vec3f(zb, 1., 2.)));
+    let P = vec2f(pathB(zb).x + side, zb);
+    let d2 = rd.xz; let o2 = ro.xz;
+    let sb = clamp(dot(P - o2, d2) / max(dot(d2, d2), 1e-4), 0., t);
+    let y = ro.y + rd.y * sb - (pathB(zb).y - .5);
+    let dist = length(o2 + d2 * sb - P);
+    let pc = select(u.l1.rgb, u.l0.rgb, (k & 1) == 0);
+    col += pc * .22 * exp(-dist * 30.) * exp(-max(y, 0.) * .35) * step(-.1, y) * ob * (.6 + .8 * sin(u.t * .7 + f32(k) * 2.) * u.lv.x + .4);
+  }
+  col += u.hi.rgb * exp(-u.kick * 6.) * .15 * fog;
   return vec4f(col, 1.);
 }`;
 
@@ -303,19 +478,37 @@ const PRESENT = COMMON + /* wgsl */`
 
 // colour worlds: the songs' own (Sunbather, Candle, Velvet) as lo / hi / accent
 const STYLES = [
-  { id: 'cathedral', name: 'Fractal Cathedral', song: 'blackgaze1', with: 'Blackgaze', scale: .5, fb: [.22, 1, .004],
+  { id: 'basilica', name: 'Basilica', song: 'basilica1', with: 'the nave, its moods and lamps', scale: .5, fb: [.14, .8, .003],
+    lo: [.2, .0, .03], hi: [.95, .82, .8], acc: [1, .2, .12], exposure: .7, grade: .32 },   // a blood night: red shadows, moon-pale highs
+  { id: 'cathedral', name: 'Fractal Cathedral', song: 'ossuary1', with: 'Ossuary', scale: .5, fb: [.22, 1, .004],
     lo: [.6, .15, .35], hi: [1, .8, .7], acc: [1, .45, .35], exposure: 1.0, grade: .3 },
-  { id: 'lantern', name: 'Magic Lantern', song: 'wake1', with: 'Hollow Wake', scale: .55, fb: [.3, .6, -.002],
+  { id: 'lantern', name: 'Magic Lantern', song: 'phantasmagoria1', with: 'Phantasmagoria', scale: .55, fb: [.3, .6, -.002],
     lo: [.22, .12, .06], hi: [1, .86, .62], acc: [1, .65, .3], exposure: 1.15, grade: .6 },
-  { id: 'matter', name: 'Living Matter', song: 'glitch2', with: 'Glitch Noir', scale: .75, fb: [.18, .4, .003],
+  { id: 'matter', name: 'Living Matter', song: 'mycelium1', with: 'Mycelium', scale: .75, fb: [.18, .4, .003],
     lo: [.3, .02, .08], hi: [1, .76, .64], acc: [.85, .04, .12], exposure: 1.75, grade: .35 },
 ];
+// Basilica's parts: how much of each world (cathedral, lantern, matter) the nave holds; the tunnel never leaves
+// the tunnel's moods: it holds, or becomes a sea, or a wind, turns symmetric or twists, then re-establishes itself
+// [sea, wind, symmetry, twist, speed]
+// [sea, wind, symmetry, twist, breathing, lace, helix, peristalsis, speed]
+const PHASES = { tunnel: [0, 0, 0, 0, 0, 0, 0, 0, 1], sea: [1, 0, 0, 0, 0, 0, 0, 0, .35], wind: [0, 1, 0, .4, 0, 0, 0, 0, 2.3],
+  mirror: [0, 0, 1, 0, 0, 0, 0, 0, .8], twist: [0, 0, 0, 1, 0, 0, 0, 0, 1.5], mirrorTwist: [0, 0, 1, -.8, 0, 0, 0, 0, 1.2],
+  storm: [.5, .8, 0, .6, 0, 0, 0, 0, 1.9], breath: [0, 0, 0, 0, 1, 0, 0, 0, .6], lace: [0, 0, 0, 0, 0, 1, 0, 0, .55],
+  helix: [0, 0, 0, 0, 0, 0, 1, 0, 1.4], peristalsis: [0, 0, 0, 0, .5, 0, 0, 1, .9], mirrorLace: [0, 0, 1, 0, 0, .8, 0, 0, .7],
+  helixWind: [0, .7, 0, 0, 0, 0, 1, 0, 2], seaBreath: [.8, 0, 0, 0, 1, 0, 0, 0, .4], lacedTwist: [0, 0, 0, .8, 0, .7, 0, 0, 1.1] };
+const MOODS = [['mirror', 'breath', 'lace', 'mirrorLace', 'twist'],
+  ['mirror', 'twist', 'wind', 'mirrorTwist', 'helix', 'peristalsis', 'lace', 'lacedTwist'],
+  ['wind', 'twist', 'mirrorTwist', 'helix', 'helixWind', 'peristalsis', 'lacedTwist']];
+// the flight: the tunnel, then it opens onto the fluid, then the fractal city, then into the tunnel again (lengths in z)
+const PLACES = ['tunnel', 'fluid', 'city'], PLACE_LEN = [13, 6, 8];   // about 45 s of tunnel, 15 s of fluid, 25 s of city
+// the lamps' colours (2026-12-06, Kerem: "a bloody night, moonish"): one blood, one moon, always
+const BLOODS = [[.95, .06, .04], [.7, .02, .1], [1, .22, .06], [.6, .0, .08]], MOONS = [[.78, .82, 1], [1, .88, .78], [.95, .55, .48], [.62, .7, .95]];
 // Gray-Scott pairs (F, k): mitosis, coral, worms, labyrinth, moving spots, solitons
 const ORGANISMS = [[.0367, .0649], [.0545, .062], [.039, .058], [.029, .057], [.014, .054], [.03, .062]];
 
 let dev, ctx, fmt, ubuf, injBuf, smp, pipes = {}, imgTex, gsBufs, songs = {}, cur = 0, audio, ready = false;
-const U = new Float32Array(56), INJ = new Float32Array(64);
-const S = { kick: 9, gene: [2.8, .26, .17, 1.05, .95, 1.1], target: [2.8, .26, .17, 1.05, .95, 1.1], z: 0, pitch: .5, org: 0, orgNext: 1,
+const U = new Float32Array(84), INJ = new Float32Array(64);
+const S = { mx: [1, 0, 0], vr: [0, 0, 0, 0, 0, 0, 0, 0, 1], vrT: [0, 0, 0, 0, 0, 0, 0, 0, 1], lc: [[.95, .06, .04], [.78, .82, 1]], lcT: [[.95, .06, .04], [.78, .82, 1]], lastLight: -1, lastPart: '', phase: 'tunnel', phaseUntil: -1, lastDrift: -1, kick: 9, gene: [2.8, .26, .17, 1.05, .95, 1.1], target: [2.8, .26, .17, 1.05, .95, 1.1], z: 0, pitch: .5, org: 0, orgNext: 1,
   layer: [0, 7], yaw: [0, .5], yawT: [0, .5], lastBar: -1, lastT: 0, ni: 0, auto: true, onsets: [] };
 
 function fail(msg) { $('err').textContent = msg; $('err').hidden = false; $('start').disabled = false; }
@@ -334,7 +527,7 @@ async function init() {
     const m = dev.createShaderModule({ code });
     return dev.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ format: target }] } });
   };
-  pipes.cathedral = frag(CATHEDRAL); pipes.lantern = frag(LANTERN); pipes.matter = frag(MATTER);
+  pipes.cathedral = frag(CATHEDRAL); pipes.basilica = frag(BASILICA); pipes.lantern = frag(LANTERN); pipes.matter = frag(MATTER);
   pipes.feedback = frag(FEEDBACK); pipes.present = frag(PRESENT, fmt);
   pipes.step = dev.createComputePipeline({ layout: 'auto', compute: { module: dev.createShaderModule({ code: MATTER_STEP }), entryPoint: 'step' } });
   // the reaction-diffusion field: A = 1 everywhere, B seeded in a few spots
@@ -387,7 +580,7 @@ async function choose(k) {
 function kick() {
   S.kick = 0;
   const st = STYLES[cur].id, R = (a, b) => a + Math.random() * (b - a);
-  if (st === 'cathedral') S.target = [R(2.7, 3.15), R(-.35, .35), R(-.3, .3), R(.8, 1.25), R(.8, 1.25), R(.85, 1.2)];
+  if (st === 'cathedral' || st === 'basilica') S.target = [R(2.7, 3.15), R(-.35, .35), R(-.3, .3), R(.8, 1.25), R(.8, 1.25), R(.85, 1.2)];
   if (st === 'lantern') { S.layer = [(S.layer[0] + 1) % 15, (S.layer[0] + 5 + (Math.random() * 6 | 0)) % 15]; S.yawT = [R(-.9, .9), R(-1, 1)]; }
   if (st === 'matter') {
     S.org = S.orgNext; S.orgNext = (S.orgNext + 1 + (Math.random() * 3 | 0)) % ORGANISMS.length;
@@ -429,12 +622,51 @@ function frame(now) {
   const k = 1 - Math.exp(-dt * 12);
   S.gene = S.gene.map((g, j) => g + (S.target[j] - g) * k);
   S.yaw = S.yaw.map((y, j) => y + (S.yawT[j] - y) * (1 - Math.exp(-dt * 3)));
-  if (!audio.paused) S.z += dt * (.18 + .7 * f.lv[2] + .5 * f.energy);
+  if (!audio.paused) S.z += dt * (.18 + .7 * f.lv[2] + .5 * f.energy) * (st.id === 'basilica' ? S.vr[8] : 1);
   U.set([tw, th, t, S.kick, ...f.lv.slice(0, 4), f.lv[4], f.energy, S.pitch, now / 1000]);
   U.set([...S.gene.slice(0, 3), 0, ...S.gene.slice(3), 0], 12);
   U.set([...st.lo, st.exposure, ...st.hi, st.grade, ...st.acc, 0], 20);
   const sway = (S.pitch - .5);
   if (st.id === 'cathedral') U.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12], 32);
+  if (st.id === 'basilica') {
+    // every few bars a new mood; after one the tunnel re-establishes itself. Calm parts lean to the sea and the mirror,
+    // loud ones to the wind, the twist and the storm
+    const bar = Math.floor(t / (240 / d.bpm));
+    if (!S.seg || Math.abs(S.z - S.seg.b1) > 200) S.seg = { b1: S.z + PLACE_LEN[0], b2: S.z + PLACE_LEN[0] + PLACE_LEN[1], t: [0, 1, 2] };
+    if (S.z > S.seg.b1 + 2) {                         // past a border: shift the places along
+      const g = S.seg; g.t = [g.t[1], g.t[2], (g.t[2] + 1) % 3]; g.b1 = g.b2; g.b2 = g.b1 + PLACE_LEN[g.t[1]];
+    }
+    const place = S.z < S.seg.b1 ? S.seg.t[0] : S.seg.t[1];
+    U.set([S.seg.b1, S.seg.b2, 0, 0, ...S.seg.t, 0], 76);
+    S.open = (S.open ?? 0) + ((place !== 0 ? 1 : 0) - (S.open ?? 0)) * (1 - Math.exp(-dt * .6));
+    if (place !== 0) { S.vrT = [0, 0, 0, 0, 0, 0, 0, 0, 1.3]; S.phase = PLACES[place]; S.phaseUntil = bar + 2; }   // no moods in the open
+    else if (bar >= S.phaseUntil || bar < S.phaseUntil - 64) {
+      const pick = a => a[Math.random() * a.length | 0];
+      S.phase = S.phase !== 'tunnel' ? 'tunnel' : pick(MOODS[f.energy < .45 ? 0 : f.energy < .8 ? 1 : 2]);
+      S.vrT = PHASES[S.phase].slice();
+      S.phaseUntil = bar + (S.phase === 'tunnel' ? 4 + (Math.random() * 3 | 0) * 2 : 6 + (Math.random() * 2 | 0) * 4);
+    }
+    // the fractal and the cells drift on their own as well, every four bars
+    if (bar % 4 === 0 && bar !== S.lastDrift) {
+      S.lastDrift = bar; const R = (a, b) => a + Math.random() * (b - a);
+      const lo = [2.7, -.35, -.3, .8, .8, .85], hi = [3.15, .35, .3, 1.25, 1.25, 1.2];   // the kick's own ranges
+      S.target = S.target.map((g, j) => Math.min(hi[j], Math.max(lo[j], g + [R(-.12, .12), R(-.1, .1), R(-.1, .1), R(-.08, .08), R(-.08, .08), R(-.08, .08)][j])));
+      if (bar % 16 === 0) S.orgNext = (S.orgNext + 1) % ORGANISMS.length;
+    }
+    const kv = 1 - Math.exp(-dt * .45);              // a mood comes and goes over a few seconds
+    S.vr = S.vr.map((v, j) => v + (S.vrT[j] - v) * kv);
+    U.set(S.vr.slice(0, 8), 60);
+    // the lamps change colour every eight bars and at every part, crossfading over a few seconds
+    if ((bar % 8 === 0 && bar !== S.lastLight) || f.name !== S.lastPart) {
+      S.lastLight = bar; S.lastPart = f.name;
+      S.lcT = [BLOODS[Math.random() * BLOODS.length | 0], MOONS[Math.random() * MOONS.length | 0]];
+    }
+    const kl = 1 - Math.exp(-dt * .35);
+    S.lc = S.lc.map((c, j) => c.map((v, m) => v + (S.lcT[j][m] - v) * kl));
+    U.set([...S.lc[0], .8 + 1.2 * f.lv[0], ...S.lc[1], .6 + 1.5 * f.lv[3] + 1.5 * Math.exp(-S.kick * 5)], 68);
+    U.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12], 32);
+    $('sec').textContent = f.name + ' · ' + S.phase;
+  }
   if (st.id === 'lantern') {
     U.set([Math.sin(S.yaw[0]) * 3, 1.4, -6.5 + Math.cos(t * .1), 0, Math.sin(S.yaw[0] + sway) * 2.5, .2 + sway, 13, 0], 32);
     U.set([-4, .6 + Math.sin(t * .2) * .5, -2, 0, S.layer[0], S.layer[1], .9 + .8 * f.lv[0], .25 + 1.2 * f.energy * f.lv[3], 3 * Math.sin(S.yaw[1]), 0, 13, 0], 40);
@@ -444,7 +676,8 @@ function frame(now) {
     U.set([.62 + .35 * f.energy + .1 * Math.sin(t * .07), .55 + .25 * f.lv[1], 0, sway * .6 + Math.sin(t * .05) * .3, t * .004, t * .0025, 0, 0], 32);
     U.set([a[0], a[1], b[0], b[1]], 40);
   }
-  U.set([st.fb[0] * (.7 + .5 * f.energy), st.fb[1] * (1 + 2 * f.lv[1]), st.fb[2] * (1 + 3 * f.lv[3]), 0], 52);
+  const fbOpen = st.id === 'basilica' ? 1 - .85 * (S.open ?? 0) : 1;   // under the open sky the echoes would ring the sky
+  U.set([st.fb[0] * (.7 + .5 * f.energy) * fbOpen, st.fb[1] * (1 + 2 * f.lv[1]), st.fb[2] * (1 + 3 * f.lv[3]), 0], 52);
   dev.queue.writeBuffer(ubuf, 0, U);
   const enc = dev.createCommandEncoder();
   if (st.id === 'matter') {
@@ -469,14 +702,16 @@ function frame(now) {
   };
   const sv = targets.scene.createView();
   if (st.id === 'cathedral') pass(pipes.cathedral, sv, []);
+  if (st.id === 'basilica') pass(pipes.basilica, sv, []);
   if (st.id === 'lantern') pass(pipes.lantern, sv, [{ binding: 1, resource: imgTex.createView({ dimension: '2d-array' }) }, { binding: 2, resource: smp }]);
   if (st.id === 'matter') pass(pipes.matter, sv, [{ binding: 1, resource: { buffer: gsBufs[0] } }]);
   const a = targets.fb[targets.i], b = targets.fb[1 - targets.i]; targets.i = 1 - targets.i;
   pass(pipes.feedback, a.createView(), [{ binding: 1, resource: sv }, { binding: 2, resource: b.createView() }, { binding: 3, resource: smp }]);
   pass(pipes.present, ctx.getCurrentTexture().createView(), [{ binding: 1, resource: a.createView() }, { binding: 2, resource: smp }]);
   dev.queue.submit([enc.finish()]);
-  $('sec').textContent = f.name;
-  $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  if (st.id !== 'basilica') $('sec').textContent = f.name;
+  S.fps = S.fps ? S.fps * .95 + .05 / Math.max(dt, 1e-3) : 60;
+  $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} · ${S.fps | 0} fps`;
   window.__ms = (window.__ms ?? dt * 1000) * .95 + dt * 50;
 }
 // R: record 30 s of the current style from its loudest part (canvas + sound) and keep it as an asset of this page
@@ -518,11 +753,19 @@ $('play').onclick = () => { if (audio.paused) audio.play(); else audio.pause(); 
 $('fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 addEventListener('keydown', e => {
   if (!ready) return;
-  if (e.key >= '1' && e.key <= '3') choose(+e.key - 1);
+  if (e.key >= '1' && e.key <= String(STYLES.length)) choose(+e.key - 1);
   else if (e.key === 'k' || e.key === 'K') kick();
   else if (e.key === ' ') { e.preventDefault(); $('play').click(); }
   else if (e.key === 'f' || e.key === 'F') $('fs').click();
   else if (e.key === 'r' || e.key === 'R') record();
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { audio.currentTime = Math.max(0, audio.currentTime + (e.key === 'ArrowRight' ? 30 : -30)); S.ni = 0; S.lastT = 0; }
+  else if ((e.key === 'p' || e.key === 'P') && S.seg) {     // fly on to the next place
+    if (S.z < S.seg.b1 - 1.6) S.seg.b2 -= S.seg.b1 - S.z - 1.6, S.seg.b1 = S.z + 1.6;
+  }
+  else if (e.key === 'n' || e.key === 'N') {                // the next part
+    const d = songs[STYLES[cur].song], nx = d?.sections.find(x => x.t > audio.currentTime + .5);
+    audio.currentTime = nx ? nx.t : 0; S.ni = 0; S.lastT = 0;
+  }
 });
 let idle = 0;
 addEventListener('pointermove', () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 3000); });

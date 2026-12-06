@@ -1,0 +1,70 @@
+# Lisztmachine sound palette: Ossuary (2026-12-05, Fractal Cathedral). The December pool: the French church organ
+# (OrgueEglise: its notes sound an octave down, a 16' stop), a wordless male voice (sfz legato vocal, an octave down),
+# Osiris piano, tubular bells, a Rickenbacker bass, a distorted electric guitar (EGuitarFSBS dist2).
+# Pitch and beating held at the test note, --pure: organ doux -1199 c 4 %, reeds -1195 c 7 %, strings -1199 c 16 %,
+# voice -1199 c 6 %, guitar 5 c 16 %, bass 1 c 20 %. Gains from the held note's rms (pads -27, leads -22), then measured.
+#   part   gain   bright  patch
+pad       4.9    1000  sfz/OrgueEglise-master/Orgue Eglise Doux.sfz
+pad       3.0    1000  sfz/OrgueEglise-master/Orgue Eglise Reeds.sfz
+chord     8.9    1000  sfz/OrgueEglise-master/Orgue Eglise Strings.sfz
+harm      5.0    1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
+lead     12.0    1000  sfz/sfz_legato_vocal_tutorial_0100/Programs/02-basic_monophonic_no_vibrato_a.sfz
+arp      12.0    1000  sfz/Osiris Piano/Programs/02-warm.sfz
+metal     0.0    1000  sfz/TubularBells small SFZ+FLAC-20241130/TubularBells small 20241130.sfz
+bass     16.0     900  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Picked1.sfz
+riff     12.0    1000  sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz
+drone     3.0    1000  sfz/OrgueEglise-master/Orgue Eglise Reeds.sfz
+tick      0.0      60  internal/none
+perc      0.0    1000  internal/deep
+ground    0.0    1000  internal/modal-log
+body      0.0    1000  internal/modal-skin
+mallet    0.0    1000  internal/modal-bowl
+texture   0.0    1000  internal/modal-chain
+impact    0.0    1000  internal/modal-plate
+gain metal   6.0  # the bells sat at -50 dB rms (2026-12-05 render)
+gain perc   -6.0
+gain ground -21.6
+gain body   -12.5
+gain mallet -29.9
+gain texture -19.2
+amp bass  0.70 1800 0.75
+amp riff  0.45 1800 0.6 60 0 3600 5 900
+drive riff 0.40 2500
+feedback 0.75 0.95
+feed riff 0.6
+feed drone 0.4
+return feedback 3
+delay arp  1.0 0.45 0.25
+delay lead 1.5 0.45 0.30
+send lead reverb 0.60
+send metal reverb 0.50
+master 4.0
+drumpad -1.0
+
+# Shared mix lines (from Hollow Wake and Bleach)
+pulse    0.0      60  internal/none
+sub      0.0      60  internal/808
+fx      -5.7     286  FX/Unsettler
+boom    -3.0    1000  internal/boom
+drive sub  0.55 2500
+duck sub 0.30
+lowcut bass 90
+drive perc  0.30 6000
+comp perc -22 4 5 80 0.4
+duck metal 0.15
+duck tick 0.2
+duck perc 0.25
+delay metal 0.75 0.55 0.35 throws
+delay perc  1.0 0.5 0.3 throws
+duck mallet 0.15
+delay mallet 0.75 0.4 0.25
+delay impact 1.5 0.55 0.4 throws
+release pad   4.0
+release harm  4.0
+release chord 3.0
+send all reverb 0.25
+shimmer 0.4
+return reverb 14
+return delay 10
+gain fx     -6.0
+gain impact -6.0

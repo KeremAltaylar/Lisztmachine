@@ -74,6 +74,7 @@ public:
         float arpDensLo = .4f, arpDensHi = .8f, arpGate = .7f;
         int arpLo = 60, arpHi = 86, percLo = 36, percHi = 55; // registers (the lead patches sound an octave down)
     int harmLo = 62, harmHi = 84;              // the choir's register
+    int metalLo = 48, malletHi = 88;           // where the metal and the mallets may go (2026-12-05: sampled bells start at 58, the kalimba ends at 84)
         int ext = 2;                               // chords: 0 triads, 1 sevenths, 2 ninths
         bool hook = true;                          // the arp track plays the song's hook; false: the polymetric arpeggio
         float chop = 0, gap = 0, stutter = 0;      // chances per bar, scaled by energy
@@ -93,6 +94,7 @@ public:
     int leadLo = 60, leadHi = 84;              // where its own track's line is written
     bool sing = false;                         // the soloist is a voice: long notes only
     bool pedal = false;                        // a change between parts of like energy leans on the next root (Turn::Pedal), not thinning
+    bool seamless = false;                     // no turn at a part change at all: no silence, no clipped notes (Kerem, 2026-12-06, Basilica: "still abrupt")
     bool flow = false;                         // no hard stops (Kerem, 2026-11-21, the Doom-style songs): a stop or a hole becomes a pickup
     bool quietEdges = false;                   // Improvisation: the first and last parts are the changeover between songs, the soloist rests in them
     // recorded breaks (Kerem, 2026-11-21, Bleach only: real breaks, the KAN amen, BreakMachine's design): the body track
@@ -196,6 +198,8 @@ private:
 
     const Spec& spec_;
     int tonicPc_ = 0, peakFrom_ = 1 << 30, peakTo_ = 1 << 30;
+    std::vector<int> themeSec_;                     // per section: the lead's theme, 1 (a * in its layers) or at half speed, 2 (a ~)
+    std::vector<bool> swellSec_;                    // per section: its instruments swell in, even where it drives (a < in its layers)
     std::vector<bool> halfSec_;                     // per section: half time (a lowercase h in its layers)
     void emitMotif(int bar, std::vector<Event>& out);
     std::vector<int> rootOfBar_;

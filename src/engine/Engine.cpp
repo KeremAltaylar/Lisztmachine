@@ -294,10 +294,60 @@ public:
         expression_ = p.get();
         addHostedParameter(std::move(p));
     }
-    bool load(const juce::File& f)
+    // 2026-12-05 (Kerem, Basilica: "I don't want any abrupt note ending, all notes slowly release and sustain"): with a
+    // minimum release the file is read as text, its #includes inlined, every ampeg_release raised to at least it, and the
+    // longest of them set on every region (a region's own value wins over its group's, so only ever longer)
+    static juce::String inlined(const juce::File& f, const juce::File& root, int depth = 0)
+    {
+        juce::StringArray lines;
+        lines.addLines(f.loadFileAsString());
+        juce::String out;
+        for (auto& l : lines)
+        {
+            const auto t = l.trim();
+            if (depth < 8 && t.startsWith("#include"))
+            {
+                const auto rel = t.fromFirstOccurrenceOf("\"", false, false).upToLastOccurrenceOf("\"", false, false);
+                auto inc = root.getChildFile(rel);
+                if (!inc.existsAsFile()) inc = f.getParentDirectory().getChildFile(rel);
+                if (inc.existsAsFile()) { out << inlined(inc, root, depth + 1) << "\n"; continue; }
+            }
+            out << l << "\n";
+        }
+        return out;
+    }
+    bool load(const juce::File& f, float minRelease = 0)
     {
         synth_.setNumVoices(48);
-        if (!synth_.loadSfzFile(f.getFullPathName().toStdString())) return false;
+        if (minRelease > 0)
+        {
+            const auto text = inlined(f, f.getParentDirectory()).toStdString();
+            std::string out;
+            double longest = minRelease;
+            const std::string key = "ampeg_release=";
+            for (size_t at = 0;;)
+            {
+                const size_t k = text.find(key, at);
+                if (k == std::string::npos) { out += text.substr(at); break; }
+                size_t e = k + key.size();
+                while (e < text.size() && (std::isdigit((unsigned char) text[e]) || text[e] == '.')) ++e;
+                const double v = std::max<double>(minRelease, std::atof(text.substr(k + key.size(), e - k - key.size()).c_str()));
+                longest = std::max(longest, v);
+                out += text.substr(at, k - at) + key + std::to_string(v);
+                at = e;
+            }
+            std::string final;
+            const std::string region = "<region>", set = " ampeg_release=" + std::to_string(longest) + " ";
+            for (size_t at = 0;;)
+            {
+                const size_t k = out.find(region, at);
+                if (k == std::string::npos) { final += out.substr(at); break; }
+                final += out.substr(at, k + region.size() - at) + set;
+                at = k + region.size();
+            }
+            if (!synth_.loadSfzString(f.getFullPathName().toStdString(), final)) return false;
+        }
+        else if (!synth_.loadSfzFile(f.getFullPathName().toStdString())) return false;
         name_ = f.getFileNameWithoutExtension();
         return synth_.getNumRegions() > 0;
     }
@@ -466,7 +516,7 @@ private:
 };
 } // namespace
 
-std::unique_ptr<juce::AudioPluginInstance> createSfz(double sampleRate, int maxBlock, const juce::File& sfz, juce::String& error)
+std::unique_ptr<juce::AudioPluginInstance> createSfz(double sampleRate, int maxBlock, const juce::File& sfz, juce::String& error, float minRelease)
 {
     if (sfz.hasFileExtension(".breaks"))
     {
@@ -477,7 +527,7 @@ std::unique_ptr<juce::AudioPluginInstance> createSfz(double sampleRate, int maxB
     }
     auto p = std::make_unique<SfzInstrument>();
     if (!sfz.existsAsFile()) { error = "no sfz file " + sfz.getFullPathName(); return nullptr; }
-    if (!p->load(sfz)) { error = "sfizz could not load " + sfz.getFullPathName(); return nullptr; }
+    if (!p->load(sfz, minRelease)) { error = "sfizz could not load " + sfz.getFullPathName(); return nullptr; }
     p->prepareToPlay(sampleRate, maxBlock);
     return p;
 }
@@ -887,6 +937,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     for (auto& p : parts) p.clear();
     for (auto& g : trackGainDb) g = 0;
     masterDb = 0;
+    hushS = 0.5f;
     returnDb[0] = returnDb[1] = returnDb[2] = 0;
     for (auto& f : feeds) f = 0;
     fbBeats = 0.75f;
@@ -930,6 +981,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             tokens.remove(0);
         }
         if (tokens[0] == "master" && tokens.size() >= 2) { masterDb = tokens[1].getFloatValue(); continue; }
+        if (tokens[0] == "hush" && tokens.size() >= 2) { hushS = juce::jlimit(0.1f, 6.0f, tokens[1].getFloatValue()); continue; }
         if (tokens[0] == "sidechain" && tokens.size() >= 6)
         {
             scThresholdDb = tokens[1].getFloatValue(); scRatio = juce::jmax(1.0f, tokens[2].getFloatValue());
@@ -1141,8 +1193,9 @@ std::vector<SoundChange> planSounds(const Composer& composer, const Palette& pal
             if (const auto& f = palette.parts[t][size_t(e)].from; f.isNotEmpty())
             {
                 n = juce::jmin(n, e);
+                // each enter line at the first part of its name; a track may take several (Basilica swaps worlds part by part)
                 for (auto& sec : sections)
-                    if (f == sec.name && sec.startBar < enterBar) { enterBar = sec.startBar; plan.push_back({ sec.startBar, t, e }); }
+                    if (f == sec.name) { enterBar = juce::jmin(enterBar, sec.startBar); plan.push_back({ sec.startBar, t, e }); break; }
             }
         int last = -1, beforeLast = -1;
         // s counts the song's own parts: a part set aside (the concert's bridge before the song) changes nothing, the
@@ -1399,7 +1452,7 @@ juce::String Engine::loadInto(Slot& slot, int track, int entry)
         if (slot.sfz != e.patch || !slot.plugin)
         {
             juce::String err;
-            auto p = createSfz(sampleRate_, maxBlock_, findSfz(e.patch), err);
+            auto p = createSfz(sampleRate_, maxBlock_, findSfz(e.patch), err, palette_.releaseS[track]);
             if (!p) return err;
             slot.plugin = std::move(p);
             slot.sfz = e.patch;
@@ -1798,7 +1851,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
     {   // A stop's silence: everything, the reverb and echo tails too, dies away like a room (Kerem, 2026-11-06:
         // "a release, so it feels natural", not a wall): an exponential release, -60 dB in half a second, then
         // true silence; back in at the downbeat in 15 ms.
-        const float step = float(1.0 / (0.015 * sampleRate_)), release = float(std::exp(-1.0 / (0.072 * sampleRate_)));
+        const float step = float(1.0 / (0.015 * sampleRate_)), release = float(std::exp(-1.0 / (palette_.hushS / 6.91 * sampleRate_)));
         // where the tails ring (a fall, the hole) they still die away, only slower: -43 dB a second, so the room
         // rings out over the bar line instead of holding the music's level through the silence
         const float ringOut = float(std::exp(-1.0 / (0.2 * sampleRate_)));

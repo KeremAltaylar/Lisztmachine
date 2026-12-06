@@ -1,0 +1,161 @@
+# Lisztmachine sound palette: Basilica (2026-12-05; Kerem: the three lab styles in one very complex song, hosted by the
+# fractal cathedral; "distortive elements and aesthetics can remain"). Three worlds of the December pool, swapped part by
+# part with enter lines: the cathedral (Ossuary's organ, voice, piano, bells, choir, picked bass, dist2 guitar), the lantern
+# (Phantasmagoria's drawbar organ, accordion through the amp, harp, ocarina, bowed pad, cello, dist1 guitar) and the
+# living matter (Mycelium's sci-fi pad, goblins, marimba, baritone saxophone, strings). Gains from those songs' palettes.
+# Every sampled instrument was played at its written extremes (2026-12-05): nothing writes outside its samples.
+#   part   gain   bright  patch
+
+# Vespers
+pad        4.9  1000  sfz/OrgueEglise-master/Orgue Eglise Doux.sfz
+chord    8.9  1000  sfz/OrgueEglise-master/Orgue Eglise Strings.sfz
+arp       9.0  1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz
+lead    12.0  1000  sfz/sfz_legato_vocal_tutorial_0100/Programs/02-basic_monophonic_no_vibrato_a.sfz
+harm     5.0  1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
+bass    16.0  1000  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Picked1.sfz
+riff    12.0  1000  sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz
+drone    3.0  1000  sfz/OrgueEglise-master/Orgue Eglise Reeds.sfz
+
+# Ossuary
+# 2026-12-06 (Kerem): the plucky synths (ground, body, texture, tick) are gone; a cello leads where they played
+enter Ossuary lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+
+# Lantern
+enter Lantern pad      3.9  1000  sfz/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz
+enter Lantern chord   10.0  1000  sfz/Button Accordion HN SFZ+FLAC-20240329/PRESET Button Accordion HN tuned.sfz
+enter Lantern arp       9.0  1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz
+enter Lantern lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+enter Lantern harm     4.0  1000  sfz/SynthPadBowed SFZ+FLAC-20190719/SynthPadBowed 20190719.sfz
+enter Lantern bass    14.0  1000  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Fingered1.sfz
+enter Lantern riff    13.0  1000  sfz/EGuitarFSBS-dist1 SFZ+FLAC-20220911/EGuitarFSBS-dist1 bridge 20220911.sfz
+enter Lantern drone   16.0  1000  sfz/EthanWiner.Soundfonts-master/Ethan Winer Collection/Ethan's Cello.sfz
+
+# Spores
+enter Spores pad      5.8  1000  sfz/SynthSciFi SFZ+FLAC-20200517/SynthSciFi 20200517.sfz
+enter Spores chord    5.0  1000  sfz/SynthGoblins SFZ+FLAC-20200612/SynthGoblins 20200612.sfz
+enter Spores arp        9.0  1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz
+enter Spores lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+enter Spores harm     4.0  1000  sfz/SynthStrings1 SFZ+FLAC-20200528/SynthStrings1 20200528.sfz
+enter Spores bass    13.0  1000  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Fingered2.sfz
+enter Spores riff    12.0  1000  sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz
+enter Spores drone    3.0  1000  sfz/OrgueEglise-master/Orgue Eglise Reeds.sfz
+
+# Nave
+enter Nave pad      4.9  1000  sfz/OrgueEglise-master/Orgue Eglise Doux.sfz
+enter Nave lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+enter Nave harm     5.0  1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
+enter Nave bass    -3.0   400  3rd/Altenberg/Basses/Neuro  # the hardest bass (Kerem): Bleach's reese growl, an octave down
+
+# Seance
+enter Seance pad      3.9  1000  sfz/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz
+enter Seance chord   10.0  1000  sfz/Button Accordion HN SFZ+FLAC-20240329/PRESET Button Accordion HN tuned.sfz
+enter Seance arp       9.0  1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz
+enter Seance lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+enter Seance harm     4.0  1000  sfz/SynthPadBowed SFZ+FLAC-20190719/SynthPadBowed 20190719.sfz
+enter Seance bass    14.0  1000  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Fingered1.sfz
+enter Seance riff    13.0  1000  sfz/EGuitarFSBS-dist1 SFZ+FLAC-20220911/EGuitarFSBS-dist1 bridge 20220911.sfz
+enter Seance drone   16.0  1000  sfz/EthanWiner.Soundfonts-master/Ethan Winer Collection/Ethan's Cello.sfz
+
+# Bloom
+enter Bloom bass  -3.0   400  3rd/Altenberg/Basses/Neuro
+enter Bloom pad      4.9  1000  sfz/OrgueEglise-master/Orgue Eglise Doux.sfz
+enter Bloom arp        9.0  1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz
+enter Bloom lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+enter Bloom riff    12.0  1000  sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz
+
+# Rot
+enter Rot bass     1.0  1500  3rd/Cybersoda/Basses/Growl  # the hardest bass: Culprate's growl
+enter Rot pad      5.8  1000  sfz/SynthSciFi SFZ+FLAC-20200517/SynthSciFi 20200517.sfz
+enter Rot chord    5.0  1000  sfz/SynthGoblins SFZ+FLAC-20200612/SynthGoblins 20200612.sfz
+enter Rot lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz
+enter Rot harm     4.0  1000  sfz/SynthStrings1 SFZ+FLAC-20200528/SynthStrings1 20200528.sfz
+enter Rot riff    13.0  1000  sfz/EGuitarFSBS-dist1 SFZ+FLAC-20220911/EGuitarFSBS-dist1 bridge 20220911.sfz
+enter Rot drone    3.0  1000  sfz/OrgueEglise-master/Orgue Eglise Reeds.sfz
+
+# Ash
+enter Ash pad      4.9  1000  sfz/OrgueEglise-master/Orgue Eglise Doux.sfz
+enter Ash chord    8.9  1000  sfz/OrgueEglise-master/Orgue Eglise Strings.sfz
+enter Ash arp       9.0  1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz
+enter Ash lead    12.0  1000  sfz/sfz_legato_vocal_tutorial_0100/Programs/02-basic_monophonic_no_vibrato_a.sfz
+enter Ash harm     5.0  1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
+enter Ash bass    16.0  1000  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Picked1.sfz
+enter Ash riff    12.0  1000  sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz
+
+metal     0.0    1000  sfz/TubularBells small SFZ+FLAC-20241130/TubularBells small 20241130.sfz
+mallet    1.5    1000  sfz/ConcertHarp-small-SFZ+FLAC-20200702/ConcertHarp-small-20200702.sfz  # every high pluck is the harp (Kerem, 2026-12-05)
+pulse     0.0      60  internal/none
+sub       0.0      60  internal/808
+fx       -5.7     286  FX/Unsettler
+boom     -3.0    1000  internal/boom
+tick      0.0    6000  internal/click
+perc      0.0    1000  internal/deep
+ground    0.0    1000  internal/modal-log
+body      0.0    1000  internal/modal-skin
+texture   0.0    1000  internal/modal-chain
+impact    0.0    1000  internal/modal-plate
+
+gain metal   6.0
+gain mallet  4.0
+gain tick    4.0
+gain perc   -4.0
+gain ground -20.0
+gain body   -12.0
+gain texture -20.0
+gain impact -6.0
+gain fx     -6.0
+crush tick  8 3 0.3
+
+# the distortion stays (Kerem): the guitars into fuzz and amp, the accordion and the bass through the amp, the iron driven
+drive riff 0.50 2500
+amp riff  0.50 1800 0.65 60 0 3600 5 900
+amp chord 0.55 2300 0.60
+amp bass  0.85 1800 0.85  # the distortion stays (Kerem): the growls pushed harder
+drive bass 0.60 2800
+# 2026-12-06 (Kerem: "do those"): the growls move, the engine's resonant low-pass riding the composer's wobble (Spec.wobble 8:
+# a cycle every half bar at Bloom, a bar in Nave and Rot)
+glide bass 0.02
+wobble bass 150 4000
+drive perc  0.40 5000
+drive metal 0.20 4500
+comp perc -22 4 5 80 0.4
+drive sub  0.55 2500
+duck sub 0.30
+duck metal 0.15
+duck tick 0.2
+duck perc 0.25
+duck mallet 0.15
+lowcut bass 90
+feedback 0.75 0.95
+feed riff 0.6
+feed drone 0.4
+return feedback 3
+delay arp    0.75 0.40 0.25
+delay lead   1.5 0.45 0.30
+delay metal  0.75 0.55 0.35 throws
+delay perc   1.0 0.5 0.3 throws
+delay mallet 0.75 0.4 0.25
+delay impact 1.5 0.55 0.4 throws
+send lead reverb 0.55
+send metal reverb 0.50
+# 2026-12-05 (Kerem: "I don't want any abrupt note ending, all notes slowly release and sustain"): every pitched track
+# lets go slowly; the sampled ones too (the engine raises every ampeg_release in their files to at least this)
+release pad    5.0
+release harm   5.0
+release chord  4.0
+release drone  5.0
+release lead   3.5
+release arp    2.5
+release bass   2.0
+release riff   3.0
+release metal  4.0
+release mallet 3.0
+send all reverb 0.25
+shimmer 0.4
+return reverb 14
+return delay 10
+master 4.0
+drumpad -1.0
+
+# 2026-12-05 (Kerem: "still abrupt note endings, I want smoothness and long releases and sustain decays"): measured on
+# stems, the cuts were the part changes' silences (pad and lead -60 dB in half a second); here they fade over 3 s
+hush 3.0

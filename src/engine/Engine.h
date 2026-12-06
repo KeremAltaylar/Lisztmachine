@@ -49,6 +49,7 @@ struct Palette
     std::vector<PaletteEntry> parts[kMaxTracks];
     float trackGainDb[kMaxTracks] = {}; // "gain <track> dB": the balance between tracks
     float masterDb = 0;                 // "master dB": drive into the master's soft clipper
+    float hushS = 0.5f;                 // "hush s": a silence's release, -60 dB in this long (Kerem, Basilica: "smoothness and long releases")
     float returnDb[3] = {};             // "return delay|reverb|feedback dB": the shared buses' level in the mix (their sends unchanged)
     float feeds[kMaxTracks] = {};       // "feed <track> amount": into the feedback bus
     float fbBeats = 0.75f, fbAmount = 0; // "feedback beats amount": its echo time and how much comes round (over 1: it swells and holds)
@@ -271,7 +272,8 @@ std::unique_ptr<juce::AudioPluginInstance> createVstSound(const juce::String& pa
 // crossfade the libraries are built on, moved by the song's filter automation.
 bool isSfzSound(const juce::String& patch);
 juce::File findSfz(const juce::String& patch);
-std::unique_ptr<juce::AudioPluginInstance> createSfz(double sampleRate, int maxBlock, const juce::File& sfz, juce::String& error);
+// minRelease > 0: every note lets go at least this slowly (the palette's "release <track> s", as for Surge)
+std::unique_ptr<juce::AudioPluginInstance> createSfz(double sampleRate, int maxBlock, const juce::File& sfz, juce::String& error, float minRelease = 0);
 void setOfflineRendering(bool offline); // the renderer: sfizz waits for its disk streaming instead of dropping out
 
 // Lookahead peak limiter. The signal is delayed 1.5 ms so the gain is already down when

@@ -108,12 +108,14 @@ static double centroidOf(const std::vector<float>& x, size_t from, double sr)
     return den > 0 ? num / den : 0;
 }
 
+// --release <s> with --audition: a sampled sound's minimum release, as a palette's "release" line sets it
+static float gReleaseS = 0;
 // Any sound a palette can name, loaded and ready: Surge, Dexed, sfz or another VST3.
 static std::unique_ptr<juce::AudioPluginInstance> makeSound(const juce::String& patch, double sr, int block, bool pure, juce::String& err)
 {
     const bool dexed = isDexedSound(patch), sampled = isSfzSound(patch), vst = isVstSound(patch);
     setOfflineRendering(true);
-    auto s = vst ? createVstSound(patch, sr, block, err) : sampled ? createSfz(sr, block, findSfz(patch), err) : dexed ? createDexed(sr, block, err) : createSurge(sr, block, err);
+    auto s = vst ? createVstSound(patch, sr, block, err) : sampled ? createSfz(sr, block, findSfz(patch), err, gReleaseS) : dexed ? createDexed(sr, block, err) : createSurge(sr, block, err);
     if (!s) return nullptr;
     if (!sampled && !vst)
         if (auto e = dexed ? loadDexedVoice(*s, patch) : loadSurgePatch(*s, findSurgePatch(patch)); e.isNotEmpty()) { err = e; return nullptr; }
@@ -631,6 +633,7 @@ int main(int argc, char** argv)
             }
         return 0;
     }
+    if (const int k = args.indexOf("--release"); k > 0 && k + 1 < args.size()) gReleaseS = args[k + 1].getFloatValue();
     if (args[0] == "--audition") return audition(args[1], args.size() > 2 && args[2].containsOnly("0123456789") ? args[2].getIntValue() : 57, args.contains("--pure"));
 
     uint64_t seed = 1;

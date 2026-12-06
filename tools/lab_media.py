@@ -1,4 +1,4 @@
-# Media for the visual lab (visuals/lab): three existing recordings, slimmed show data, and the Doom + Hollow Wake
+# Media for the visual lab (visuals/lab): the three December songs' recordings (2026-12-05), slimmed show data, and the Doom + Hollow Wake
 # photographs letterboxed to 1024x1024 for the Magic Lantern projectors. Read-only on the songs' media.
 #   python tools/lab_media.py
 import json, os, shutil
@@ -7,7 +7,7 @@ from PIL import Image
 V = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'visuals')
 OUT = os.path.join(V, 'lab', 'media')
 os.makedirs(OUT, exist_ok=True)
-for song in ('blackgaze1', 'wake1', 'glitch2'):
+for song in ('basilica1', 'ossuary1', 'phantasmagoria1', 'mycelium1'):
     d = json.load(open(os.path.join(V, 'media', song + '.show.json')))
     lv = d['levels'][::2]                                   # 46.875 Hz is plenty for light
     cols = [0, 1, 2, 3, len(d['levelNames']) - 1]           # pad bass seq lead master

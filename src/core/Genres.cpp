@@ -355,6 +355,132 @@ const G::Spec kBleach {
     .trade = true, .wobble = 2, .flip = true,
 };
 
+// ---- 2026-12-05 (Kerem: "styles are good, make 3 new songs with them and new instruments, authentic and original, dark
+// songs"): one song for each of the Visual Lab's styles, each on the December instrument pool (tools/instruments/pool-2026-12.md).
+// Not in the concert.
+
+// Fractal Cathedral: a liturgy for a church built of bones. A French church organ (its 16' sounding an octave under the
+// written notes) holds the chords, a male voice sings without words over it, tubular bells toll on the chord tones, and
+// one distorted guitar chord a bar lets ring under all of it (sludge). Natural minor that turns phrygian at the summit
+// (the flat second over the held tonic, the organ's pedal point).
+const G::Spec kOssuary {
+    .scene = "ossuary", .title = "Ossuary",
+    .bpmLo = 68, .bpmHi = 72, .mode = &kAeolian, .tonics = { 1, 2, 11, 4, 9 },
+    .progs = { { { 0, 5, 3, 4 }, { 0, 6, 5, 4 }, { 5, 3, 0, 4 } } }, .preRoot = 4,
+    .form = { { { "Vespers", 8, .12f, "PW" }, { "Bone Choir", 12, .35f, "PRAFTGW" }, { "Nave", 16, .62f, "PRBUSATGYMW" },
+                { "Transept", 12, .38f, "PAFTMW" }, { "Ossuary", 24, 1.0f, "PRBUDCKSTGYMAFIW" },
+                { "Reliquary", 12, .60f, "PRBUSTGYW" }, { "Ash", 8, .15f, "PAW" } } },
+    .pulse = part("X...............", "X.......X.......", "X.......X......."),
+    .metal = part("1...............", "1.......3.......", "1.......3...2.......1.......5..."), // the bells, on chord tones
+    .tick = part("", "", ""),
+    .perc = part("", "........1.......", "....1.......1.2."),
+    .bass = part("x---------------", "x---------------", "x-------x-------"),
+    .chord = part("", "x-------------------------------", "x-------------------------------"),
+    .sub = part("x---------------", "x---------------", "x-------^-------"),
+    .ground = part("", "1...............", "1.......1.....2."),
+    .body = part("", "............o...", "....o.......o.o."),
+    .mallet = part("", "1...............", "1.......3......."),
+    .texture = part("x---------------", "x---------------", "x-------x-------"),
+    .arpLo = 48, .arpHi = 72, .percLo = 33, .percHi = 48, .harmLo = 55, .harmHi = 84, .metalLo = 58, .ext = 1, // the bells start at 58
+    .riff = G::RiffStyle::Sludge, .riffLo = 36, .summit = G::Summit::Pedal, .ends = false, .legato = true, .gaze = true, // the guitar's samples start at 36
+    .leadLo = 52, .leadHi = 70, .sing = true, .pedal = true, .peakMode = &kPhrygian,
+};
+
+// Magic Lantern: the ghost shows of the 1790s, lanterns behind smoke. Everything but the guitar moves in threes (twelve
+// steps to the bar) against the riff's sixteenths, a slow dance the dead keep falling out of. A button accordion through
+// the amp holds the chords, a concert harp plucks the hook low, an ocarina sings like breath in a bottle; Hungarian
+// minor (the raised fourth and seventh: two leading tones). The summit is a theme of its own, the drowned come back.
+const G::Spec kPhantasmagoria {
+    .scene = "phantasmagoria", .title = "Phantasmagoria",
+    .bpmLo = 92, .bpmHi = 96, .mode = &kHungarianMinor, .tonics = { 7, 2, 9, 4, 0 },
+    .progs = { { { 0, 3, 4, 0 }, { 5, 1, 4, 0 }, { 0, 5, 3, 4 } } }, .preRoot = 4,
+    .form = { { { "Lanternist", 8, .15f, "PAT" }, { "Smoke Screen", 16, .40f, "PADBUTGYW" },
+                { "Apparition", 24, .78f, "PKSHCBUADTGYMRW" }, { "Seance", 12, .30f, "PAFTMW" },
+                { "The Drowned Return", 32, 1.0f, "PKSHCBUADFTGYMIRW" }, { "Wick", 8, .15f, "PAT" } } },
+    .pulse = part("X...........", "X.....X.....", "X.....X..x..", 12),
+    .metal = part("", "......1.....", "...1..2...1.", 12),
+    .tick = part("", "x..x..x..x..", "x.ox.ox.ox.o", 12),
+    .perc = part("", "........1...", "..1.....1.2.", 12),
+    .bass = part("x-----------", "x-----x--5--", "x--x--x--5-8", 12),
+    .chord = part("x-----------", "x.....x..x..", "x..x..x..x..", 12), // the accordion: the dance's lean
+    .sub = part("x-----------", "x-----------", "x-----x-----x-----^-----", 12),
+    .ground = part("", "1...........", "1.....1..2..", 12),
+    .body = part("", "...o.....o..", "..oo..x..o.g..o...x..ogo", 12),
+    .mallet = part("", "1.....3.....", "1..3..2..4..", 12),
+    .texture = part("x-----------", "x-----------", "x-----x-----", 12),
+    .arpLo = 45, .arpHi = 70, .percLo = 36, .percHi = 52, .ext = 1, // a concert harp (the cithara: only 52-72, an octave up)
+    .gap = .08f, .riff = G::RiffStyle::Doom, .riffLo = 36, .summit = G::Summit::NewTheme,
+    .leadLo = 62, .leadHi = 80, .sing = true, // the ocarina (from 60; its 81 is 14 cents flat)
+};
+
+// Living Matter: something growing in the dark. A marimba's cycle of five to seven notes turns against the bar, a kalimba
+// on quintuplets (twenty steps) crosses it, struck metal answers on the chord tones, the ticks are chopped and stuttered; a
+// baritone saxophone breathes long notes over it. Melodic minor (the bright sixth and seventh: uncanny, not sad) that
+// rots to phrygian in the loudest parts. No guitar: the low hits are iron and the frame drum.
+const G::Spec kMycelium {
+    .scene = "mycelium", .title = "Mycelium",
+    .bpmLo = 116, .bpmHi = 120, .mode = &kMelodicMinor, .tonics = { 5, 0, 10, 3, 8 },
+    .progs = { { { 0, 3, 0, 4 }, { 0, 5, 3, 4 }, { 3, 4, 0, 0 } } }, .preRoot = 4,
+    .form = { { { "Spore", 8, .15f, "AMT" }, { "Hyphae", 16, .40f, "PAMTGYC" }, { "Rhizome", 32, .74f, "PKHCBUAMTGYDSW" },
+                { "Decay", 12, .35f, "PAFTMW" }, { "Fruiting Body", 40, 1.0f, "PKSHCBUADFTGYMIW" }, { "Humus", 8, .15f, "AMT" } } },
+    .pulse = part("X.......X.......", "X.....X...X.....", "X.....X...X..x.."),
+    .metal = part("", "..1.....3.....2.", "..1..2..3.1...2.", 16), // struck metal, tuned to the chord (the hang has only D minor's notes)
+    .tick = part("x...x.x...x...x.", "x.xgx.x.xgx.x.x.", "xgxxx.xgx.xxxgx2"),
+    .perc = part("", "euclid", "euclid", 13),
+    .bass = part("x---------------", "x-----x---x-----", "x--x--x---x-5---"),
+    .chord = part("", "..x.....x.......", "..x..x..x...x.x."), // the goblins' stabs
+    .sub = part("x---------------", "x-------x-------", "x-----x-x-----^-"),
+    .ground = part("", "1.......1.....2.", "1..2..1...1..2.1"),
+    .body = part("", "....o..g....o...", "..o.o..g.g..o.og"),
+    .mallet = part("1.......3...........", "1...3...2...4...3...", "1.3.2.4.1.3.2.5.4.3.", 20), // the kalimba on fives
+    .texture = part("x---------------", "x-------x-------", "x---x---x---x---"),
+    .arpRate = { 8, 16, 16 }, .arpLenLo = 5, .arpLenHi = 7, .arpDensLo = .7f, .arpDensHi = 1.0f, .arpGate = .55f,
+    .arpLo = 48, .arpHi = 76, .percLo = 33, .percHi = 50, .harmLo = 55, .harmHi = 76, .malletHi = 84, .ext = 2, .hook = false,
+    .chop = .15f, .gap = .10f, .stutter = .25f, .stutterTrack = G::Tick, .stutterDiv = 32,
+    .summit = G::Summit::Theme, .leadLo = 48, .leadHi = 69, .sing = true, // the baritone saxophone
+    .darkMode = &kPhrygian, .darkProg = { 0, 1, 0, 5 },
+};
+
+// 2026-12-05 later (Kerem: "one song like the fractals song ... combine 3 visual styles together and create one very complex
+// song and visual; the fractal tunnel is really good to host the others"; "distortive elements and aesthetics can remain"):
+// Basilica. Ossuary's cathedral is the host: its organ, its voice, its bells and its one huge guitar chord a bar. Its parts
+// open into the other two worlds and come back: the lantern (the accordion, the harp, the ocarina, the cello) in the
+// middle energies, the living matter (the marimba, the kalimba, the goblins, the baritone saxophone) in Spores and Rot,
+// all three at once in Bloom. The grid changes with the energy: sixteenths in the calm (the cathedral), twelve to the
+// bar in the middle (the lantern's dance), quintuplets, twenty, in the loudest (the organism), and the arpeggio's own
+// grid follows (8, 12, 20). Natural minor; the loud parts turn phrygian, the summit Hungarian minor (the lantern's).
+// Every sound change is an `enter` line in sounds/basilica.txt, part by part.
+G::Part tiers(G::Pat a, G::Pat b, G::Pat c) { return { { a, b, c } }; }
+const G::Spec kBasilica {
+    .scene = "basilica", .title = "Blood Night",
+    .bpmLo = 76, .bpmHi = 80, .mode = &kAeolian, .tonics = { 1, 2, 11, 4, 9 },
+    .progs = { { { 0, 5, 3, 4 }, { 0, 1, 4, 0 }, { 5, 3, 0, 4 } } }, .preRoot = 4,
+    .form = { { { "Vespers", 8, .12f, "PW" }, { "Ossuary", 16, .38f, "PRAFW*" }, { "Lantern", 16, .55f, "PADBUMW" },
+                { "Spores", 16, .48f, "PAMCBU" }, { "Nave", 24, .82f, "PRBUDCKSMAW" }, { "Seance", 40, .28f, "AM~" },
+                { "Bloom", 32, 1.0f, "PRBUDCKSMAFW*<" }, { "Rot", 16, .62f, "PRBUMAWh" }, { "Ash", 8, .15f, "PAW" } } },
+    .pulse = tiers({ "X...............", 16 }, { "X.....X.....", 12 }, { "X....X....X....X..x.", 20 }),
+    .metal = tiers({ "1.......3.......", 16 }, { "..1...2.....", 12 }, { "1....3....2..4.1..3.", 20 }),
+    .tick = tiers({ "", 16 }, { "x..x..x..xox", 12 }, { "x.xgxx.xgxx.x2xx.xgx", 20 }),
+    .perc = tiers({ "", 16 }, { "......1.....", 12 }, { "1....1...2.1....1.2.", 20 }),
+    .bass = tiers({ "x---------------", 16 }, { "x-----x--5--", 12 }, { "x---------x----5----", 20 }),
+    .chord = tiers({ "x-------------------------------", 16 }, { "x.....x..x..", 12 }, { "x..x..x...x..x..x...", 20 }),
+    .sub = tiers({ "x---------------", 16 }, { "x-----------x-----^-----", 12 }, { "x-------------------x---------^---------", 20 }),
+    .ground = tiers({ "", 16 }, { "1.....1..2..", 12 }, { "1....1..2.1....1.2.3", 20 }),
+    .body = tiers({ "", 16 }, { "...o.....o..", 12 }, { "..o.o..g.o..o.og.o..", 20 }),
+    .mallet = tiers({ "1.......3.......", 16 }, { "1..3..2..4..", 12 }, { "1.3.2.4.1.3.2.5.4.3.", 20 }),
+    .texture = tiers({ "x---------------", 16 }, { "x-----------", 12 }, { "x---------x---------", 20 }),
+    .arpRate = { 8, 12, 20 }, .arpLenLo = 5, .arpLenHi = 7, .arpDensLo = .8f, .arpDensHi = 1.0f, .arpGate = 1.0f, // each note held to the next
+    .arpLo = 48, .arpHi = 70, .percLo = 33, .percHi = 48, .harmLo = 55, .harmHi = 84, .metalLo = 58, .malletHi = 80 /* the harp (to 80) */, .ext = 2, .hook = false,
+    // 2026-12-05 (Kerem: "I don't want any abrupt note ending, all notes slowly release and sustain"): no chopped or gapped
+    // beats (they cut notes off), only the ticks stutter; every pitched track releases slowly (sounds/basilica.txt)
+    .stutter = .20f, .stutterTrack = G::Tick, .stutterDiv = 32,
+    .riff = G::RiffStyle::Sludge, .riffLo = 36, .summit = G::Summit::Pedal, .ends = false, .legato = true, .gaze = true,
+    .leadLo = 57, .leadHi = 70, .sing = true, .pedal = true, .seamless = true, .flow = true, // no stops, no silences at part changes (Kerem, 2026-12-06: "still abrupt"); the voice and the cello both to 70 (the theme reaches it at Bloom)
+    // 2026-12-06 (Kerem: "do those"): the cello's theme in Ossuary, slow and alone with the harps in Seance, whole at
+    // Bloom (* and ~ above); the key lifts a tone at Bloom; the growls wobble in the loud parts (sounds/basilica.txt)
+    .wobble = 8, .lift = 2, .peakMode = &kHungarianMinor, .darkMode = &kPhrygian, .darkProg = { 0, 1, 0, 5 },
+};
+
 bool is(const char* a, const char* b) { return std::strcmp(a, b) == 0; }
 
 } // namespace
@@ -367,7 +493,7 @@ const std::vector<const G::Spec*>& GenreComposer::all()
 
 const std::vector<const G::Spec*>& GenreComposer::extra()
 {
-    static const std::vector<const Spec*> v = { &kWake, &kBleach };
+    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica };
     return v;
 }
 
@@ -448,6 +574,8 @@ void GenreComposer::planForm()
         sections_.push_back({ t.name, bar, t.bars, t.energy, layersOf(t.layers), theme, std::strchr(t.layers, '+') != nullptr });
         drummerLeads_.push_back(std::strchr(t.layers, 'L') != nullptr);
         halfSec_.push_back(std::strchr(t.layers, 'h') != nullptr);
+        swellSec_.push_back(std::strchr(t.layers, '<') != nullptr);
+        themeSec_.push_back(std::strchr(t.layers, '*') ? 1 : std::strchr(t.layers, '~') ? 2 : 0);
         if (theme) { peakFrom_ = bar; peakTo_ = bar + t.bars; }
         for (int i = 0; i < t.bars; ++i)
         {
@@ -671,7 +799,7 @@ std::array<int, 2> GenreComposer::range(int track) const
     {
         case Pad: return { 36, 76 };
         case Pulse: return { 24, 35 };
-        case Metal: return { 48, 76 };
+        case Metal: return { spec_.metalLo, 76 };
         case Tick: return { 72, 100 };
         case Perc: return { spec_.percLo, spec_.percHi };
         case Bass: return spec_.walk ? std::array<int, 2> { 28, 64 } : std::array<int, 2> { 40, 64 };
@@ -681,7 +809,7 @@ std::array<int, 2> GenreComposer::range(int track) const
         case Harm: return { spec_.harmLo - 2, spec_.harmHi + 2 };
         case Ground: return { 28, 48 };
         case Body: return { 45, 69 };
-        case Mallet: return { 60, 88 };
+        case Mallet: return { 60, spec_.malletHi };
         case Texture: return { 48, 84 };
         case Impact: return { 30, 50 };
         case Riff: return { 24, 76 };
@@ -710,7 +838,7 @@ float GenreComposer::levelAt(int track, int bar) const
     auto& sec = sectionAt(bar);
     const int in = bar - sec.startBar, left = sec.startBar + sec.bars - bar;
     const float fade = track == Pad || track == Fx || track == Sub || track == Chord || track == Harm ? 4.0f : 2.0f;
-    const float fadeIn = spec_.build || drives(sectionOfBar_[size_t(bar)]) || active(track, bar - in - 1) || (bar == 0 && track != Pad) ? 1.0f : std::min(1.0f, (in + 1) / fade);
+    const float fadeIn = spec_.build || (drives(sectionOfBar_[size_t(bar)]) && !swellSec_[size_t(sectionOfBar_[size_t(bar)])]) || active(track, bar - in - 1) || (bar == 0 && track != Pad) ? 1.0f : std::min(1.0f, (in + 1) / fade);
     const float fadeOut = active(track, bar + left) ? 1.0f : std::min(1.0f, left / fade);
     return std::min(fadeIn, fadeOut);
 }
@@ -978,11 +1106,11 @@ void GenreComposer::emitPart(int track, const Part& part, int bar, std::vector<E
         switch (track)
         {
             case Pulse: return foldInto(24 + tonicAt(bar), 24, 35);
-            case Metal: return ladderPitch(bar, alt, 48, 76);
+            case Metal: return ladderPitch(bar, alt, spec_.metalLo, 76);
             case Tick: return alt == 1 ? 100 : ladderPitch(bar, 3 + step % 3, 72, 95); // 2: a noise tick, else tuned
             case Ground: return ladderPitch(bar, alt, 28, 48);
             case Body: return ladderPitch(bar, alt + step % 2, 45, 69); // the two hands: two pitches of the drum
-            case Mallet: return ladderPitch(bar, alt, 60, 88);
+            case Mallet: return ladderPitch(bar, alt, 60, spec_.malletHi);
             default: return ladderPitch(bar, c == 'e' ? step % 5 : alt, spec_.percLo, spec_.percHi);
         }
     };
@@ -1243,6 +1371,30 @@ void GenreComposer::emitLead(int bar, std::vector<Event>& out)
     if (spec_.quietEdges && (sectionOfBar_[size_t(bar)] == 0 || sectionOfBar_[size_t(bar)] + 1 == int(sections_.size()))) return;
     auto& sec = sectionAt(bar);
     const int64_t t0 = int64_t(bar) * kBarTicks;
+    // the lead's theme (Kerem, 2026-12-06, Basilica: a theme that comes back): four bars in the mode, from the downbeat
+    // of a part marked * and every sixteen bars in it, at half speed in a part marked ~; the soloist rests meanwhile
+    if (const int k = themeSec_[size_t(sectionOfBar_[size_t(bar)])])
+    {
+        const int in = bar - sec.startBar, at = in % 16, span = 4 * k;
+        if (at < span && in - at + span <= sec.bars)
+        {
+            struct N { int step, len, deg; };
+            static const N theme[] = { { 0, 8, 4 }, { 8, 4, 3 }, { 12, 4, 2 }, { 16, 4, 1 }, { 20, 4, 2 }, { 24, 8, 0 },
+                                       { 32, 8, 5 }, { 40, 4, 4 }, { 44, 4, 6 }, { 48, 8, 4 }, { 56, 6, 0 } }; // 5 4 3, 2 3 1, 6 5 7, 5 1
+            const int tonic = spec_.leadLo + ((tonicAt(bar) - spec_.leadLo) % 12 + 12) % 12; // the lowest tonic in the lead's register
+            for (auto& n : theme)
+            {
+                const int64_t on = int64_t(n.step) * k * kSixteenth - int64_t(at) * kBarTicks;
+                if (on < 0 || on >= kBarTicks) continue;
+                int p = tonic + degreeSemis(modeAt(bar), n.deg);
+                while (p > spec_.leadHi) p -= 12; // the top of the theme folds down where the key sits high
+                const float vel = std::min(1.0f, .62f + .3f * sec.energy);
+                out.push_back({ t0 + on, Event::NoteOn, uint8_t(spec_.lead), uint8_t(p), vel });
+                out.push_back({ t0 + on + int64_t(n.len) * k * kSixteenth - 20, Event::NoteOff, uint8_t(spec_.lead), uint8_t(p), 0 });
+            }
+            return;
+        }
+    }
     const bool theme = spec_.hook && spec_.lead != Arp && active(Arp, bar); // the hook plays: the soloist sings long notes under it
     // where it falls silent: the stop's hit, a fall's cut (its last note into the echoes), all of the hole's bar
     const Turn tn = turn_[size_t(bar)];
@@ -1261,6 +1413,7 @@ void GenreComposer::emitBoom(int bar, std::vector<Event>& out)
     // end figure (the band's hits are there)
     auto& sec = sectionAt(bar);
     if (sec.energy < .3f || bar < 4 || attackBar(bar)) return;
+    if (swellSec_[size_t(sectionOfBar_[size_t(bar)])] && bar - sec.startBar < 2) return; // a swell has no hits until it has grown
     const int64_t t0 = int64_t(bar) * kBarTicks;
     const Turn tn = turn_[size_t(bar)];
     const int64_t quiet = tn == Turn::Hole ? t0 : cuts(bar) ? t0 + leadSix_ * kSixteenth : -1;
@@ -1599,7 +1752,7 @@ void GenreComposer::planEnds()
         const int end = sec.startBar + sec.bars - 1;
         if (spec_.build && sec.bars >= 8)
             for (int k = 0; k < 3; ++k) endFig_[size_t(end - 2 + k)] = 6 + k;
-        if (nx.restoreTheme || (nx.energy >= .65f && nx.energy > sec.energy + .1f))
+        if (!spec_.seamless && (nx.restoreTheme || (nx.energy >= .65f && nx.energy > sec.energy + .1f))) // seamless: nobody leaves early
         {
             static const std::vector<std::vector<int>> slots[3] = {
                 { { Arp }, { Chord }, { Metal, Perc }, { Pad } },     // 16 bars out: a voice above
@@ -1884,7 +2037,7 @@ void GenreComposer::generateBar(int bar, std::vector<Event>& out)
     if (spec_.lead == Lead) emitLead(bar, out);
     emitBoom(bar, out);
     emitAttack(bar, out);
-    emitTurn(bar, from, out);
+    if (!spec_.seamless) emitTurn(bar, from, out);
     emitHeld(Fx, bar, out, fxHeld_, active(Fx, bar) ? foldInto(48 + tonicAt(bar), 48, 59) : -1);
     if (spec_.breaks) // the break owns its track: the end figures' and builds' hand-drum hits leave it
     {

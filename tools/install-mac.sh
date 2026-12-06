@@ -48,6 +48,7 @@ cp "$I/doom-baritone.sfz" "$I/doom-drone.sfz" "$I/wake-baritone.sfz" "$I/wake-dr
 cp "$I/dc-erhu-trio.sfz" "$LIB/lib/aliexpress-erhu_v1000/Programs/" 2>/dev/null
 cp "$I/lm-cello.sfz" "$LIB/lib/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/" 2>/dev/null
 cp "$I/noir-sax.sfz" "$I/wcc-bass-sax.sfz" "$LIB/lib/Weresax/Programs/" 2>/dev/null
+cp "$I/lisztmachine-ocarina-8va.sfz" "$LIB/lib/Ocarina SFZ+FLAC-20241002/" 2>/dev/null  # Basilica's ocarina, an octave up
 echo "   Lisztmachine's own programs copied in"
 # Bleach's breaks (2026-11-21): Kerem's KAN Amen Break Tribute pack, from his WeTransfer link (its licence: not to be
 # shared, so it is not in the repo), with the repo's list of which breaks to play (bleach.breaks) beside its loops
@@ -121,13 +122,18 @@ else echo "   Dexed: already there"; fi
 
 say "Visuals media (the code shown in the picture, the photographs, the songs' recordings)"
 # not in the repository (too large): from the newest GitHub release's visuals zip, into visuals/media
-if [ ! -f "$REPO/visuals/media/code.json" ]; then
-  url=$(curl -fsL https://api.github.com/repos/KeremAltaylar/Lisztmachine/releases/latest | grep -o '"browser_download_url": *"[^"]*visuals[^"]*\.zip"' | head -1 | sed 's/.*"\(http[^"]*\)"/\1/')
+# 2026-12-06: again whenever a newer release has come out (it brings new songs' recordings, e.g. Blood Night's)
+rel=$(curl -fsL https://api.github.com/repos/KeremAltaylar/Lisztmachine/releases/latest)
+tag=$(printf '%s' "$rel" | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+if [ ! -f "$REPO/visuals/media/code.json" ] || [ "$(cat "$REPO/visuals/media/.release" 2>/dev/null)" != "$tag" ]; then
+  url=$(printf '%s' "$rel" | grep -o '"browser_download_url": *"[^"]*visuals[^"]*\.zip"' | head -1 | sed 's/.*"\(http[^"]*\)"/\1/')
+  rm -f "$DL/visuals-media.zip"   # an older release's zip has the same local name
   if [ -n "$url" ] && get "$url" visuals-media.zip; then
     tmp=$(mktemp -d) && ditto -x -k "$DL/visuals-media.zip" "$tmp" &&
-    mkdir -p "$REPO/visuals/media" && cp -Rn "$tmp"/visuals/media/ "$REPO/visuals/media/" && echo "   visuals media: installed" || { echo "   visuals media: could not unpack"; fail=1; }
+    mkdir -p "$REPO/visuals/media" && cp -R "$tmp"/visuals/media/ "$REPO/visuals/media/" && echo "$tag" > "$REPO/visuals/media/.release" &&
+      echo "   visuals media: installed ($tag)" || { echo "   visuals media: could not unpack"; fail=1; }
   else echo "   visuals media: could not download"; fail=1; fi
-else echo "   visuals media: already there"; fi
+else echo "   visuals media: already there ($tag)"; fi
 # a song's photographs the release zip predates (2026-11-20: the three new songs): each one fetched from Wikimedia
 # Commons by its name in visuals/image-sources.json, resized there to 2048 px, one at a time (Commons limits the rate)
 python3 - "$REPO" <<'PY' || fail=1

@@ -229,6 +229,21 @@ const PIECES = {
   bleach: { name: 'Bleach', study: 'tunnel', strobeBeats: 1, media: 'media/bleach1', ranges: [[36, 86], [22, 64], [33, 62], [60, 88]],
     world: { name: 'Bleach', lo: [0.4, 0.5, 0.55], hi: [1.0, 1.0, 1.0],              // bleached white, cold cyan shadows, a violet stain
       palette: [[1, 1, 1], [0.75, 0.95, 1], [0.85, 0.3, 1], [0.9, 0.9, 0.85], [0.3, 0.85, 0.9], [1, 0.4, 0.75]] } },
+  // 2026-12-05 (Kerem: "make 3 new songs with them [the Visual Lab's styles] and new instruments ... dark songs"): until
+  // the lab's styles join this page, each borrows a study here; their own styles play on visuals/lab.
+  ossuary: { name: 'Ossuary', study: 'lumen', strobeBeats: 2, media: 'media/ossuary1', ranges: [[36, 86], [22, 64], [33, 62], [55, 84]],
+    world: { name: 'Bone', lo: [0.2, 0.18, 0.14], hi: [1.0, 0.95, 0.85],             // bone white, soot, a little old gold
+      palette: [[1, 0.95, 0.85], [0.9, 0.8, 0.6], [0.6, 0.5, 0.4], [1, 1, 1], [0.35, 0.3, 0.28], [1, 0.75, 0.45]] } },
+  phantasmagoria: { name: 'Phantasmagoria', study: 'horizon', strobeBeats: 2, media: 'media/phantasmagoria1', ranges: [[36, 86], [22, 64], [33, 64], [60, 84]],
+    world: { name: 'Lantern Smoke', lo: [0.1, 0.16, 0.2], hi: [0.85, 0.95, 1.0],    // smoke blue, lantern amber on it
+      palette: [[0.7, 0.85, 1], [1, 0.75, 0.4], [0.4, 0.55, 0.7], [1, 1, 1], [0.95, 0.5, 0.25], [0.5, 0.7, 0.8]] } },
+  // 2026-12-05 later: Basilica, the three worlds in one song; its own style (the tunnel hosting the lantern and the matter) is on visuals/lab
+  basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+    world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
+      palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
+  mycelium: { name: 'Mycelium', study: 'dust', strobeBeats: 1, media: 'media/mycelium1', ranges: [[36, 86], [22, 64], [48, 88], [48, 72]],
+    world: { name: 'Spore', lo: [0.1, 0.16, 0.08], hi: [0.9, 1.0, 0.7],              // rot green, spore yellow, a bruise of violet
+      palette: [[0.8, 1, 0.5], [1, 0.95, 0.6], [0.4, 0.6, 0.25], [1, 1, 0.9], [0.6, 0.35, 0.7], [0.95, 0.8, 0.4]] } },
   // 2026-11-03 (Kerem: "a concert song that includes all 45 minutes, so I can practice the concert non stop"):
   // the eight songs back to back from tools/concert.py; each one switches in its own study, colours and tempo.
   concert: { name: 'The whole concert', concert: true, media: 'media/concert1' },
@@ -258,6 +273,10 @@ const BODIES = {
   glitch2:       { pad: 'light', drone: 'colour', arp: 'camera', chord: 'glow', perc: 'speed', bass: 'size', ground: 'gravity', boom: 'shock' },   // the sax steers, the sub pulls
   hertz:         { pad: 'light', harm: 'colour', metal: 'camera', body: 'glow', perc: 'speed', ground: 'size', drone: 'gravity' },   // the four pulses move it, the drones light it
   bleach:        { pad: 'light', harm: 'colour', lead: 'camera', chord: 'glow', arp: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the harpsichord runs, the soprano steers
+  ossuary:       { pad: 'light', harm: 'colour', lead: 'camera', arp: 'glow', riff: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the organ lights, the voice steers
+  phantasmagoria:{ pad: 'light', harm: 'colour', lead: 'camera', chord: 'glow', arp: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the accordion glows, the ocarina steers
+  basilica:      { pad: 'light', harm: 'colour', lead: 'camera', arp: 'glow', riff: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the three worlds' voices
+  mycelium:      { pad: 'light', harm: 'colour', lead: 'camera', mallet: 'glow', arp: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the marimba drives, the kalimba glows
 };
 for (const k in BODIES) PIECES[k].body = BODIES[k];
 // Improvisation's looks (Kerem, 2026-11-14: "visuals in the same manner"), made as each generated song arrives live: for each generated song a study, a colour world and a way of moving,
@@ -2798,6 +2817,294 @@ STUDIES.push({
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
 });
 
+// 11 · Blood Night (2026-12-06, Kerem: "add this to our program as the Blood Night song"): the Visual Lab's Basilica
+// flight, ported whole. The fractal nave with its moods (a wind, a mirror, a twist, lace, a helix, breathing), then the
+// liquid hills, then the fractal city, then into the nave again, under a blood moon, lit by a blood lamp and a moon lamp
+// that change every eight bars and at every part. The shader is the lab's (visuals/lab/index.html: COMMON + CATH_GEO +
+// BASILICA), on its own uniforms; the bar downbeats and the drum pad are its kicks.
+const NAVE = (() => {
+  const PHASES = { tunnel: [0, 0, 0, 0, 0, 0, 0, 0, 1], sea: [1, 0, 0, 0, 0, 0, 0, 0, .35], wind: [0, 1, 0, .4, 0, 0, 0, 0, 2.3],
+  mirror: [0, 0, 1, 0, 0, 0, 0, 0, .8], twist: [0, 0, 0, 1, 0, 0, 0, 0, 1.5], mirrorTwist: [0, 0, 1, -.8, 0, 0, 0, 0, 1.2],
+  storm: [.5, .8, 0, .6, 0, 0, 0, 0, 1.9], breath: [0, 0, 0, 0, 1, 0, 0, 0, .6], lace: [0, 0, 0, 0, 0, 1, 0, 0, .55],
+  helix: [0, 0, 0, 0, 0, 0, 1, 0, 1.4], peristalsis: [0, 0, 0, 0, .5, 0, 0, 1, .9], mirrorLace: [0, 0, 1, 0, 0, .8, 0, 0, .7],
+  helixWind: [0, .7, 0, 0, 0, 0, 1, 0, 2], seaBreath: [.8, 0, 0, 0, 1, 0, 0, 0, .4], lacedTwist: [0, 0, 0, .8, 0, .7, 0, 0, 1.1] };
+  const MOODS = [['mirror', 'breath', 'lace', 'mirrorLace', 'twist'],
+  ['mirror', 'twist', 'wind', 'mirrorTwist', 'helix', 'peristalsis', 'lace', 'lacedTwist'],
+  ['wind', 'twist', 'mirrorTwist', 'helix', 'helixWind', 'peristalsis', 'lacedTwist']];
+  const PLACES = ['tunnel', 'fluid', 'city'], PLACE_LEN = [13, 6, 8];   // about 45 s of tunnel, 15 s of fluid, 25 s of city
+// the lamps' colours (2026-12-06, Kerem: "a bloody night, moonish"): one blood, one moon, always
+  const BLOODS = [[.95, .06, .04], [.7, .02, .1], [1, .22, .06], [.6, .0, .08]], MOONS = [[.78, .82, 1], [1, .88, .78], [.95, .55, .48], [.62, .7, .95]];
+  const WGSL = `
+struct U { res: vec2f, t: f32, kick: f32, lv: vec4f, ex: vec4f, g0: vec4f, g1: vec4f, lo: vec4f, hi: vec4f, acc: vec4f,
+  cam: vec4f, cam2: vec4f, s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f, mx: vec4f, vr: vec4f, v2: vec4f, l0: vec4f, l1: vec4f, sg: vec4f, sgT: vec4f };
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn hash3(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
+fn noise3(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3f(1, 0, 0)), w.x), mix(hash3(i + vec3f(0, 1, 0)), hash3(i + vec3f(1, 1, 0)), w.x), w.y),
+             mix(mix(hash3(i + vec3f(0, 0, 1)), hash3(i + vec3f(1, 0, 1)), w.x), mix(hash3(i + vec3f(0, 1, 1)), hash3(i + vec3f(1, 1, 1)), w.x), w.y), w.z);
+}
+fn rot2(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
+
+var<private> gF: vec3f;                               // where the last lattice() call's folds left the point
+fn path(z: f32) -> vec2f { return vec2f(sin(z * .19) * .22 + sin(z * .07) * .12, cos(z * .15) * .12); }
+fn lattice(p0: vec3f) -> vec2f {
+  var p = (fract(p0 * .5 + .5) - .5) * 2.;           // cells of [-1,1]^3, everywhere
+  var s = 1.; var trap = 9.;
+  let S = u.g0.x; let off = u.g1.xyz;
+  for (var i = 0; i < 5; i++) {
+    p = abs(p);
+    if (p.x < p.y) { p = p.yxz; }
+    if (p.x < p.z) { p = p.zyx; }
+    if (p.y < p.z) { p = p.xzy; }
+    let a = rot2(u.g0.y) * p.xy; p = vec3f(a, p.z);
+    let b = rot2(u.g0.z) * p.yz; p = vec3f(p.x, b);
+    p = p * S - off * (S - 1.);
+    if (p.z < -.5 * off.z * (S - 1.)) { p.z += off.z * (S - 1.); }
+    s *= S;
+    trap = min(trap, length(p.xz) / s * 3.);
+  }
+  gF = p;
+  let q = abs(p) - vec3f(1.);
+  return vec2f((length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.)) / s, trap);
+}
+fn de(p: vec3f) -> vec2f {
+  let k = 1.6;                                        // the lattice's scale against the nave
+  var d = lattice(p * k); d.x /= k;
+  let c = p.xy - path(p.z);
+  let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - (.34 + .06 * u.lv.y);
+  d.x = max(d.x, -nave);
+  return d;
+}
+// 2026-12-05 v4 (Kerem: "use them sequentially: at the end of the fractal tunnel the fluid terrain starts, then the terrain
+// fractal, so we are flying over a fractal city, then we enter the tunnel again; I liked the tunnel a lot, keep it"; and
+// the water cost frames). Places along the flight: 0 tunnel, 1 fluid, 2 city; u.sg = the two borders ahead (z), u.sgT the
+// three places; only the place a point is in is computed, both only within 1.5 of a border. Moods (tunnel only): u.vr =
+// wind, symmetry, twist (x unused), u.v2 = breathing, lace, helix, peristalsis; lamps u.l0/u.l1.
+fn pathB(z: f32) -> vec2f { let a = z * 1.3 + u.t * .2; return path(z) + u.v2.z * .3 * vec2f(cos(a), sin(a)); }
+fn tunnelD(p: vec3f) -> vec2f {
+  var q = p;
+  if (u.vr.y > .001) {                               // wind: only paid for while it blows
+    let wv = vec2f(noise3(q * 1.3 + vec3f(0., 0., -u.t * 1.6)), noise3(q * 1.3 + vec3f(5.2, 1.3, -u.t * 1.6))) - .5;
+    q = vec3f(q.xy + wv * .55 * u.vr.y, q.z);
+  }
+  let pc = pathB(q.z);
+  var c = rot2(u.vr.w * q.z * .9) * (q.xy - pc);
+  c.x = mix(c.x, abs(c.x) - .08, u.vr.z);
+  c *= 1. + .2 * u.v2.w * sin(q.z * 3. - u.t * 2.);
+  q = vec3f(pc + c, q.z);
+  let k = 1.6 + u.v2.y + .15 * u.v2.x * sin(u.t * .5);
+  var d = lattice(q * k); d.x /= k;
+  let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - (.34 + .06 * u.lv.y + .1 * u.v2.x * sin(u.t * .9));
+  d.x = max(d.x, -nave);
+  return d;
+}
+fn fluidD(p: vec3f) -> vec2f {                        // rolling liquid hills under the flight; trap -1 marks the water
+  let w = sin(p.x * 2.1 + u.t * .8) * .09 + sin(p.z * 1.5 - u.t * .55) * .07 + sin((p.x + p.z) * 3.3 + u.t * 1.2) * .03
+        + (noise3(vec3f(p.xz * 1.8, u.t * .25)) - .5) * .14;
+  return vec2f((p.y - (pathB(p.z).y - .4 + w)) * .6, -1.);
+}
+fn cityD(p: vec3f) -> vec2f {                         // the lattice cut at a height per cell: fractal towers, a lane kept free
+  let k = 1.6 + u.v2.y;
+  var d = lattice(p * k); d.x /= k;
+  let pc = pathB(p.z);
+  let h = hash3(vec3f(floor(p.xz * 1.6 * (k / 1.6)), 3.1));
+  var top = pc.y - .55 + h * h * 1.2;                 // many low blocks, a few towers rising past the flight
+  top = mix(min(top, pc.y - .18), top, smoothstep(.16, .4, abs(p.x - pc.x)));
+  d.x = max(d.x, (p.y - top) * .8);
+  return d;
+}
+fn placeD(ty: i32, p: vec3f) -> vec2f {
+  if (ty == 0) { return tunnelD(p); }
+  if (ty == 1) { return fluidD(p); }
+  return cityD(p);
+}
+const BW = 1.5;
+fn deB(p: vec3f) -> vec2f {
+  let t0 = i32(u.sgT.x); let t1 = i32(u.sgT.y); let t2 = i32(u.sgT.z);
+  if (p.z < u.sg.x - BW) { return placeD(t0, p); }
+  if (p.z < u.sg.x + BW) { return mix(placeD(t0, p), placeD(t1, p), smoothstep(u.sg.x - BW, u.sg.x + BW, p.z)); }
+  if (p.z < u.sg.y - BW) { return placeD(t1, p); }
+  if (p.z < u.sg.y + BW) { return mix(placeD(t1, p), placeD(t2, p), smoothstep(u.sg.y - BW, u.sg.y + BW, p.z)); }
+  return placeD(t2, p);
+}
+fn openAt(z: f32) -> f32 {                            // 0 inside the tunnel, 1 under the open sky
+  let o0 = f32(u.sgT.x > .5); let o1 = f32(u.sgT.y > .5); let o2 = f32(u.sgT.z > .5);
+  return mix(mix(o0, o1, smoothstep(u.sg.x - BW, u.sg.x + BW, z)), o2, smoothstep(u.sg.y - BW, u.sg.y + BW, z));
+}
+// 2026-12-06 (Kerem: "a bloody night, moonish; more epic and enormous lights"): a night sky with a blood horizon and a
+// great red moon, its halo and shafts; crimson mist in the nave; a vast light at the tunnel's end; pillars of light over
+// the open; the lamps big, with halos and streaks
+const MOON = vec3f(.3381, .4057, .8492);              // normalize(.35, .42, .88): ahead, up and to the right
+const MOONC = vec3f(1., .28, .18);                   // a blood moon
+fn sky(rd: vec3f) -> vec3f {
+  let md = max(dot(rd, MOON), 0.);
+  var c = mix(vec3f(.07, .004, .012), vec3f(.003, .004, .016), smoothstep(-.05, .45, rd.y));   // blood haze to night
+  c += vec3f(.55, .02, .03) * exp(-abs(rd.y - .02) * 10.) * (.35 + .4 * u.lv.x);           // the horizon burning
+  let a = atan2(dot(rd, vec3f(-MOON.z, 0., MOON.x)), rd.y - MOON.y * md);
+  let shafts = .55 + .45 * sin(a * 23. + u.t * .15) * sin(a * 9. - u.t * .1);
+  c += MOONC * (pow(md, 6.) * .12 * shafts + pow(md, 40.) * .35 + pow(md, 400.) * 1.2);    // halo, shafts, glow
+  let disc = smoothstep(.99955, .9997, md);
+  let mare = .75 + .25 * noise3(vec3f(rd.xy * 160., 1.));
+  c += (MOONC * 1.4 + vec3f(.15, .05, .03)) * disc * mare;
+  return c + u.l0.rgb * .03;
+}
+fn lampAt(i: i32) -> vec3f {
+  let z = u.cam.z;
+  if (i == 0) { let lz = z + 1.6 + fract(u.t * .05) * 2.; return vec3f(pathB(lz), lz); }
+  if (i == 1) { let lz = z + .9 + sin(u.t * .37) * .5; return vec3f(pathB(lz) + vec2f(sin(u.t * .7) * .22, cos(u.t * .53) * .14), lz); }
+  let lz = z + 3.2 + sin(u.t * .21) * .8; return vec3f(pathB(lz) + vec2f(cos(u.t * .45) * .18, -.1), lz);
+}
+fn lampCol(i: i32) -> vec3f {
+  if (i == 0) { return u.l0.rgb * u.l0.w; }
+  if (i == 1) { return u.l1.rgb * u.l1.w * (.35 + .65 * openAt(u.cam.z)); }   // the moon lamp is soft in the nave: blood rules there
+  return mix(u.l0.rgb, u.l1.rgb, .5) * (u.l0.w + u.l1.w) * .4;
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let uv = (i.uv * 2. - 1.) * vec2f(u.res.x / u.res.y, -1.);
+  let z = u.cam.z;
+  let ro = vec3f(pathB(z), z);
+  let ta = vec3f(pathB(z + 1.2) + vec2f(u.cam.x, u.cam.y), z + 1.2);
+  let f = normalize(ta - ro);
+  var r = normalize(cross(vec3f(0, 1, 0), f));
+  var up = cross(f, r);
+  let rr = rot2(u.cam.w + u.v2.z * sin(u.t * .3) * .6) * vec2f(1, 0);
+  let r2 = r * rr.x + up * rr.y; up = cross(f, r2); r = r2;
+  let rd = normalize(f * 1.15 + uv.x * r + uv.y * up);
+  let soft = 1. - .4 * max(u.vr.y, u.v2.w);
+  var t = .01; var hit = false; var steps = 0.; var glow = 0.; var trap = 0.;
+  for (var s = 0; s < 110; s++) {
+    let h = deB(ro + rd * t);
+    glow += exp(-h.x * 80.) * .005;
+    if (h.x < .0006 * t + .0003) { hit = true; trap = h.y; break; }
+    t += h.x * .9 * soft; steps += 1.;
+    if (t > 9.) { break; }
+  }
+  let oEnd = openAt(ro.z + rd.z * t);
+  let fog = exp(-t * mix(.42 - .18 * u.lv.x, .2, oEnd));
+  let mixL = mix(u.l0.rgb, u.l1.rgb, .5);
+  var col = vec3f(0.);
+  if (hit) {
+    let p = ro + rd * t;
+    let e = vec2f(.0007, -.0007);
+    let n = normalize(e.xyy * deB(p + e.xyy).x + e.yyx * deB(p + e.yyx).x + e.yxy * deB(p + e.yxy).x + e.xxx * deB(p + e.xxx).x);
+    let ao = clamp(1. - steps / 70., 0., 1.);
+    var lit = vec3f(0.);
+    for (var k = 0; k < 3; k++) {
+      let ld = lampAt(k) - p; let dist = length(ld);
+      lit += lampCol(k) * max(dot(n, ld / dist), 0.) / (1. + dist * dist * .6);
+    }
+    lit += vec3f(.6, .5, .55) * max(dot(n, MOON), 0.) * (.03 + .45 * openAt(p.z));       // the moon, cold through the red
+    if (trap < -.5) {                                 // the liquid: dark, mirroring the sky and the lamps
+      let fres = pow(1. - max(dot(n, -rd), 0.), 4.);
+      col = mixL * .03 + sky(reflect(rd, n)) * (.2 + .8 * fres) + lit * .15;
+    } else {
+      let glass = mix(u.l1.rgb, u.l0.rgb, smoothstep(.0, .3, trap));   // the bands glow in the lamps' colours
+      let band = smoothstep(.05, .0, abs(fract(trap * 6. + u.t * .1) - .5) - .45);
+      let stone = mix(vec3f(.012, .0, .004), vec3f(.3, .24, .26), ao * ao);   // dark moonlit stone, blood in its shadows
+      col = stone * (.03 + .85 * lit * (.5 + u.lv.x));
+      col += glass * band * (.4 + 1.6 * u.lv.w) * ao;
+    }
+  }
+  let mist = vec3f(.09, .004, .012) * (.7 + .8 * u.lv.x);   // the nave fills with crimson mist
+  var far = mist;
+  if (oEnd > .001) { far = mix(mist, sky(rd), oEnd); }   // the sky costs only where it can be seen
+  col = col * fog + far * (1. - fog) + u.l0.rgb * glow * (.15 + 1.2 * u.lv.x) + u.l0.rgb * glow * glow * 2. * u.lv.y;   // the walls' glow is blood
+  for (var k = 0; k < 3; k++) {                      // the lamps: big lights hanging in the air, a halo and a streak
+    let lp = lampAt(k) - ro; let h = clamp(dot(lp, rd), 0., t);
+    let v = rd * h - lp; let dd = length(v);
+    let fade = exp(-h * .25);
+    col += lampCol(k) * (.006 / (dd * dd + .002) + .06 * exp(-dd * 5.)) * fade;
+    col += lampCol(k) * .05 * exp(-abs(dot(v, up)) * 70.) * exp(-abs(dot(v, r)) * 1.2) * fade;
+  }
+  {                                                   // the vast light at the tunnel's end, breathing with the music
+    let ez = z + 7.; let lp = vec3f(pathB(ez), ez) - ro; let h = clamp(dot(lp, rd), 0., t);
+    let dd = length(rd * h - lp);
+    let e = (1. - oEnd * .7) * (.7 + 1.3 * u.lv.w);
+    col += (u.l0.rgb * .9 + vec3f(.25, .1, .1)) * (.03 / (dd * dd + .03) + .25 * exp(-dd * 1.5)) * e;
+  }
+  for (var k = 0; k < 4; k++) {                      // pillars of light over the open, from the ground into the night
+    let zb = (floor(z / 2.5) + f32(k) + 1.) * 2.5;
+    let ob = openAt(zb); if (ob < .001) { continue; }   // only over the open
+    let side = select(-1., 1., (k & 1) == 0) * (1. + .5 * hash3(vec3f(zb, 1., 2.)));
+    let P = vec2f(pathB(zb).x + side, zb);
+    let d2 = rd.xz; let o2 = ro.xz;
+    let sb = clamp(dot(P - o2, d2) / max(dot(d2, d2), 1e-4), 0., t);
+    let y = ro.y + rd.y * sb - (pathB(zb).y - .5);
+    let dist = length(o2 + d2 * sb - P);
+    let pc = select(u.l1.rgb, u.l0.rgb, (k & 1) == 0);
+    col += pc * .22 * exp(-dist * 30.) * exp(-max(y, 0.) * .35) * step(-.1, y) * ob * (.6 + .8 * sin(u.t * .7 + f32(k) * 2.) * u.lv.x + .4);
+  }
+  col += u.hi.rgb * exp(-u.kick * 6.) * .15 * fog;
+  var c = col * u.lo.w;                               // the lab's grade, so the page shows what the lab showed
+  c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
+  let l = dot(c, vec3f(.2126, .7152, .0722));
+  c = mix(c, mix(u.lo.rgb * l, u.hi.rgb, smoothstep(.05, 1., l)) * (.2 + l), u.hi.w);
+  return vec4f(c, 1.);
+}`;
+  return { PHASES, MOODS, PLACES, PLACE_LEN, BLOODS, MOONS, WGSL };
+})();
+STUDIES.push({
+  id: 'nave', name: 'Blood Night', scale: 0.5, exposure: 0.8, bloom: 0.08, feedback: 0, ownLook: true,   // it brings its own grade (the lab's): no recursion, no white balance, no colour world
+  about: 'A flight through a fractal nave that turns to wind, mirror, twist and lace, out over liquid hills and a fractal city under a blood moon, and back in. A blood lamp and a moon lamp light it, changing every eight bars.',
+  init(g) {
+    this.u = new Float32Array(84);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.pipe = g.fullscreen(NAVE.WGSL);
+    this.S = { z: 0, kick: 9, gene: [2.8, .26, .17, 1.05, .95, 1.1], target: [2.8, .26, .17, 1.05, .95, 1.1], vr: [0, 0, 0, 0, 0, 0, 0, 0, 1],
+      vrT: [0, 0, 0, 0, 0, 0, 0, 0, 1], lc: [[.95, .06, .04], [.78, .82, 1]], lcT: [[.95, .06, .04], [.78, .82, 1]], phase: 'tunnel', phaseUntil: -1,
+      lastBar: -1, lastDrift: -1, lastLight: -1, lastPart: '', pitch: .5, open: 0, padKick: 0, last: 0 };
+  },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const S = this.S, u = this.u, N = NAVE, now = performance.now() / 1000, dt = Math.min(.1, S.last ? now - S.last : 0); S.last = now;
+    const R = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+    const lv = [0, 1, 2, 3, 6].map(k => Math.pow(10, ((F.lv[k] ?? 0) * 42 - 42) / 20));   // the page's 0..1 = -54..-12 dBFS; the lab's: linear, its top at -12
+    const e = F.energy, bpm = F.show.bpm, bar = Math.floor(Math.max(0, t - F.songT) * bpm / 240), name = F.section?.name ?? '';
+    const kick = () => { S.kick = 0; S.target = [R(2.7, 3.15), R(-.35, .35), R(-.3, .3), R(.8, 1.25), R(.8, 1.25), R(.85, 1.2)]; };
+    if (bar !== S.lastBar) { if (S.lastBar >= 0 && (e >= .5 || bar % 2 === 0)) kick(); S.lastBar = bar; }
+    if (pad.kick > .6 && S.padKick <= .6) kick();     // the drummer's own hits
+    S.padKick = pad.kick;
+    S.kick += dt;
+    S.pitch += ((F.pitch[3] ?? .5) - S.pitch) * (1 - Math.exp(-dt * 2));
+    S.gene = S.gene.map((v, j) => v + (S.target[j] - v) * (1 - Math.exp(-dt * 12)));
+    S.z += dt * (.18 + .7 * lv[2] + .5 * e) * S.vr[8];
+    if (!S.seg || Math.abs(S.z - S.seg.b1) > 200) S.seg = { b1: S.z + N.PLACE_LEN[0], b2: S.z + N.PLACE_LEN[0] + N.PLACE_LEN[1], t: [0, 1, 2] };
+    if (S.z > S.seg.b1 + 2) { const q = S.seg; q.t = [q.t[1], q.t[2], (q.t[2] + 1) % 3]; q.b1 = q.b2; q.b2 = q.b1 + N.PLACE_LEN[q.t[1]]; }
+    const place = S.z < S.seg.b1 ? S.seg.t[0] : S.seg.t[1];
+    S.open += ((place !== 0 ? 1 : 0) - S.open) * (1 - Math.exp(-dt * .6));
+    if (place !== 0) { S.vrT = [0, 0, 0, 0, 0, 0, 0, 0, 1.3]; S.phase = N.PLACES[place]; S.phaseUntil = bar + 2; }
+    else if (bar >= S.phaseUntil || bar < S.phaseUntil - 64) {
+      S.phase = S.phase !== 'tunnel' ? 'tunnel' : pick(N.MOODS[e < .45 ? 0 : e < .8 ? 1 : 2]);
+      S.vrT = N.PHASES[S.phase].slice();
+      S.phaseUntil = bar + (S.phase === 'tunnel' ? 4 + (Math.random() * 3 | 0) * 2 : 6 + (Math.random() * 2 | 0) * 4);
+    }
+    if (bar % 4 === 0 && bar !== S.lastDrift) {
+      S.lastDrift = bar;
+      const lo = [2.7, -.35, -.3, .8, .8, .85], hi = [3.15, .35, .3, 1.25, 1.25, 1.2];
+      S.target = S.target.map((v, j) => Math.min(hi[j], Math.max(lo[j], v + [R(-.12, .12), R(-.1, .1), R(-.1, .1), R(-.08, .08), R(-.08, .08), R(-.08, .08)][j])));
+    }
+    S.vr = S.vr.map((v, j) => v + (S.vrT[j] - v) * (1 - Math.exp(-dt * .45)));
+    if ((bar % 8 === 0 && bar !== S.lastLight) || name !== S.lastPart) { S.lastLight = bar; S.lastPart = name; S.lcT = [pick(N.BLOODS), pick(N.MOONS)]; }
+    S.lc = S.lc.map((c, j) => c.map((v, m) => v + (S.lcT[j][m] - v) * (1 - Math.exp(-dt * .35))));
+    const sway = S.pitch - .5;
+    u.set([g.W, g.H, t, S.kick, ...lv.slice(0, 4), lv[4], e, S.pitch, now]);
+    u.set([...S.gene.slice(0, 3), 0, ...S.gene.slice(3), 0], 12);
+    u.set([.2, 0, .03, .42, .95, .82, .8, .32, 1, .2, .12, 0], 20);                  // lo + exposure, hi + grade (the lab's), accent
+    u.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12], 32);
+    u.set(S.vr.slice(0, 8), 60);
+    u.set([...S.lc[0], .8 + 1.2 * lv[0], ...S.lc[1], .6 + 1.5 * lv[3] + 1.5 * Math.exp(-S.kick * 5)], 68);
+    u.set([S.seg.b1, S.seg.b2, 0, 0, ...S.seg.t, 0], 76);
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
+});
+
 // ---------------------------------------------------------------------------------------------
 // Boot.
 // ---------------------------------------------------------------------------------------------
@@ -3332,7 +3639,7 @@ registerProcessor('master-fx', MasterFx);`;
   });
   // a hue per song, for the concert's timeline (Kerem, 2026-11-04: "show some song colors ... so I can understand the
   // songs and transitions"); neighbours far apart on the wheel, each near its world's colour
-  const HUE = { berlin: 195, stoner: 70, jungle: 250, ecstatic: 310, noir: 25, deconstructed: 130, halftime: 275, doom: 50, blackgaze: 350, wake: 85, bleach: 185, hertz: 285, glitch2: 340 };
+  const HUE = { berlin: 195, stoner: 70, jungle: 250, ecstatic: 310, noir: 25, deconstructed: 130, halftime: 275, doom: 50, blackgaze: 350, wake: 85, bleach: 185, hertz: 285, glitch2: 340, ossuary: 40, phantasmagoria: 205, mycelium: 95, basilica: 15 };
   const songCol = (k, l = 0.6, c = 0.13) => 'oklch(' + l + ' ' + c + ' ' + (HUE[songs[k].piece] ?? 75) + ')';
   const form = $('form');
   sec.forEach(s => {
@@ -4222,6 +4529,36 @@ registerProcessor('master-fx', MasterFx);`;
       [0.6, "Nobody ever slept in it. It came back stained every night.", 0, 10],
       [0.6, "When she died, they found it folded on her bed. Perfectly clean.", 0, 20],
     ],
+    ossuary: [
+      [0.1, "In 1278 an abbot came back from Jerusalem with a handful of earth from Golgotha and scattered it over a small cemetery in Bohemia.", 0, 0],
+      [0.1, "After that, everyone wanted to be buried there. Plague and war gave them their wish.", 0, 10],
+      [0.1, "In 1870 a woodcarver named Frantisek Rint was hired to put the bones in order.", 0, 20],
+      [0.1, "He made a chandelier with every bone of the human body in it. Forty thousand people hang from the ceiling of that chapel.", 0, 30],
+      [0.6, "A bell-founder cast a bell that would not ring.", 0, 0],
+      [0.6, "They hung it in the tower anyway. On the night he died, the whole village heard it.", 0, 10],
+    ],
+    phantasmagoria: [
+      [0.1, "Paris, 1798. In the ruins of a Capuchin convent, a showman named Robertson invited the public to meet the dead.", 0, 0],
+      [0.1, "He hid a magic lantern on wheels behind a screen of smoke. As it rolled closer, the ghosts grew, and seemed to walk into the crowd.", 0, 10],
+      [0.1, "Some of the audience drew swords on them.", 0, 20],
+      [0.6, "A woman paid to see her drowned husband once more.", 0, 0],
+      [0.6, "When the smoke cleared, she stayed in her seat. She said he had not finished speaking.", 0, 10],
+    ],
+    basilica: [
+      [0.1, "Paris, midnight, the second of April 1897. A hundred guests went down into the catacombs for a concert.", 0, 0],
+      [0.1, "The orchestra played among the bones: Chopin's funeral march, then the Danse Macabre.", 0, 10],
+      [0.1, "The police heard about it the next morning. By then everyone had gone home.", 0, 20],
+      [0.6, "A gardener planted moss in the cracks of a ruined chapel to hold the stones together.", 0, 0],
+      [0.6, "Forty years later the moss was the chapel. The stones had gone.", 0, 10],
+    ],
+    mycelium: [
+      [0.1, "In a forest in Oregon there is a single living thing that covers nearly ten square kilometres.", 0, 0],
+      [0.1, "It is a honey fungus, perhaps two thousand years old. Almost all of it is underground.", 0, 10],
+      [0.1, "On the surface, all you see are the trees it is slowly killing.", 0, 20],
+      [0.6, "In the rainforest a fungus gets inside an ant, and the ant starts to climb.", 0, 0],
+      [0.6, "At noon it bites into the underside of a leaf and holds on. It never lets go.", 0, 10],
+      [0.6, "A few days later, a stalk grows out of its head and rains spores on the ants below.", 0, 20],
+    ],
     blackgaze: [
       [0.12, "Up north, one winter refused to end.", 0, 0],
       [0.12, "People played music to the dark, night after night, to keep it company.", 0, 10],
@@ -4324,12 +4661,12 @@ registerProcessor('master-fx', MasterFx);`;
     device.queue.writeBuffer(postIn, 0, Udata);
     device.queue.writeBuffer(mixU, 0, M);
     const b = next ?? study;
-    const W = piece.world, wb = whiteBalance(dt), ae = autoExposure(dt);
+    const W = piece.world, wb = b.ownLook ? [1, 1, 1] : whiteBalance(dt), ae = autoExposure(dt);   // a night keeps its colour cast
     const on = bodyNow[8], warm = bodyNow[5], hot = W.palette[2];
     const hi = W.hi.map((x, k) => x + (hot[k] - x) * warm), lo = W.lo.map((x, k) => x + (hot[k] * 0.6 - x) * warm * 0.5);
-    device.queue.writeBuffer(postU, 0, new Float32Array([on ? (bodyNow[11] ? 0.55 + 0.7 * bodyNow[0] + 0.25 * bodyNow[9] : 0.35 + 1.15 * bodyNow[0] + 0.4 * bodyNow[9]) * ae : ae,   // the whole-frame studies are bright already: a narrower range
+    device.queue.writeBuffer(postU, 0, new Float32Array([b.ownLook ? ae : on ? (bodyNow[11] ? 0.55 + 0.7 * bodyNow[0] + 0.25 * bodyNow[9] : 0.35 + 1.15 * bodyNow[0] + 0.4 * bodyNow[9]) * ae : ae,   // the whole-frame studies are bright already: a narrower range
       study.bloom + (b.bloom - study.bloom) * blend + (bodyNow[11] ? 0.15 : 0.3) * bodyNow[10], 0.05, 1,
-      ...wb, 0, ...lo, 0.85 * LOOK.colour / 100 + 0.5 * warm, ...hi, 0, ...padNote()]));
+      ...wb, 0, ...lo, b.ownLook ? 0 : 0.85 * LOOK.colour / 100 + 0.5 * warm, ...hi, 0, ...padNote()]));
     fbi = 1 - fbi;
     g.draw(enc, pMix, mixGroup(study, b, fbi), g.fbViews[fbi]);
     g.draw(enc, pOuter, outerBG[fbi], g.fboViews[fbi]);

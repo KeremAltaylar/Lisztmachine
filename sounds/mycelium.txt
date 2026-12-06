@@ -1,0 +1,66 @@
+# Lisztmachine sound palette: Mycelium (2026-12-05, Living Matter). The December pool: Terkelsen's marimba (the
+# cycle), a kalimba (quintuplets), the engine's struck metal (the chord tones), SynthGoblins stabs, SynthSciFi
+# pads, synth strings for the choir layer, MTG's baritone saxophone as the soloist, a fingered Rickenbacker bass.
+# Pitch held at the test note, --pure: marimba 9 c, kalimba -5 c, hang 5 c, goblins 1 c, scifi 1 c 18 %, strings 1 c 10 %,
+# baritone sax -3 c 5 %, bass 1 c 15 %. No guitar: the low hits are the iron (perc), the logs and the frame drum.
+#   part   gain   bright  patch
+arp       6.0    1000  sfz/Terkelsen.Marimba-master/Terkelsen's Marimba.sfz
+mallet    6.0    1000  sfz/Kalimba-SFZ-20190723/Kalimba-20190723.sfz
+metal     0.0    1000  internal/metal  # the hang has only D minor's notes
+chord     5.0    1000  sfz/SynthGoblins SFZ+FLAC-20200612/SynthGoblins 20200612.sfz
+pad       5.8    1000  sfz/SynthSciFi SFZ+FLAC-20200517/SynthSciFi 20200517.sfz
+harm      4.0    1000  sfz/SynthStrings1 SFZ+FLAC-20200528/SynthStrings1 20200528.sfz
+lead     24.0    1000  sfz/MTG.SoloSax-master/MTG Solo Saxophones/MTG Baritone Sax.sfz
+bass     13.0     900  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Fingered2.sfz
+drone     0.0       0  internal/none
+riff      0.0       0  internal/none
+tick      0.0    6000  internal/click
+perc      0.0    1000  internal/deep
+ground    0.0    1000  internal/modal-log
+body      0.0    1000  internal/modal-wood
+texture   0.0    1000  internal/modal-crackle
+impact    0.0    1000  internal/modal-plate
+gain metal -10.0
+gain mallet  4.0  # the kalimba at -43
+gain tick    4.0
+gain perc   -3.0
+gain ground -20.0
+gain body   -12.0
+gain texture -25.0
+crush tick  8 3 0.3
+amp bass  0.75 1800 0.80
+amp chord 0.60 2500 0.70
+drive perc  0.50 4000
+delay arp  0.75 0.40 0.25
+delay lead 1.5 0.50 0.35
+send lead reverb 0.50
+master 4.0
+drumpad -1.0
+
+# Shared mix lines (from Hollow Wake and Bleach)
+pulse    0.0      60  internal/none
+sub      0.0      60  internal/808
+fx      -5.7     286  FX/Unsettler
+boom    -3.0    1000  internal/boom
+drive sub  0.55 2500
+duck sub 0.30
+lowcut bass 90
+drive perc  0.30 6000
+comp perc -22 4 5 80 0.4
+duck metal 0.15
+duck tick 0.2
+duck perc 0.25
+delay metal 0.75 0.55 0.35 throws
+delay perc  1.0 0.5 0.3 throws
+duck mallet 0.15
+delay mallet 0.75 0.4 0.25
+delay impact 1.5 0.55 0.4 throws
+release pad   4.0
+release harm  4.0
+release chord 3.0
+send all reverb 0.25
+shimmer 0.4
+return reverb 14
+return delay 10
+gain fx     -6.0
+gain impact -6.0
