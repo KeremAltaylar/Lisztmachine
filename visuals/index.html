@@ -241,10 +241,10 @@ const PIECES = {
   basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
-  gorgon: { name: 'Gorgon Diablo', study: 'naga', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
+  gorgon: { name: 'Gorgon Diablo', study: 'column', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
-  naga: { name: 'Naga Diablo', study: 'naga', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  naga: { name: 'Naga Diablo', study: 'column', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],                 // a single dark red (Kerem, 2026-12-06)
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
   mycelium: { name: 'Mycelium', study: 'dust', strobeBeats: 1, media: 'media/mycelium1', ranges: [[36, 86], [22, 64], [48, 88], [48, 72]],
@@ -2965,7 +2965,7 @@ fn mark(k: i32) -> f32 { let v = u.m[k / 4]; let j = k % 4; return select(select
   return vec4f(ramp(max(l, 0.)) * u.e2.y, 1.);
 }`;
 STUDIES.push({
-  id: 'naga', name: 'Fire Rite', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
+  id: 'fire', name: 'Fire Rite', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
   about: 'A night rite: a fire in a circle of dust, five dancers circling it a step for every footstep, black against the flames, their shadows sweeping the ground, their footprints left in the dust. The bell lights the twelve marks of the circle; the drums feed the fire.',
   init(g) {
     this.u = new Float32Array(28);
@@ -2998,6 +2998,151 @@ STUDIES.push({
     const steps = Math.max(0, ns - 1 + glide * glide * (3 - 2 * glide));                     // each step eased in
     u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
     u.set(env.slice(0, 4), 4); u.set(env.slice(4, 8), 8); u.set([env[8], .8, steps, 0], 12);
+    u.set(marks, 16);
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
+});
+// Light Rite (Kerem, 2026-12-06: "for the visuals check Tonoptik, its visual style is good"; "do this but keep the
+// flickering"): the Diablo songs in Tonoptik's language, none of its works copied: black, haze, a few thin lines of
+// light, white and grey for what is built, red only for what burns. A column of red light stands where the fire was.
+// Each footstep fires four beams from the dark into it, strobing, and the strongest flare the haze white-red; the five
+// dancers are grey point clouds circling it a step a footstep, coming apart into dust between steps; the bell ticks
+// the twelve pulses round a thin ellipse; the dundunba and sangban light a wire cage round the circle; the shaker and
+// the stick are grain in the haze; the djembe cracks the column.
+const COLUMN_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, m: array<vec4f, 3> };
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn h1(x: f32) -> f32 { return fract(sin(x * 91.7) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f);
+  return mix(mix(h2(i), h2(i + vec2f(1., 0.)), w.x), mix(h2(i + vec2f(0., 1.)), h2(i + vec2f(1., 1.)), w.x), w.y);
+}
+fn fbm(p0: vec2f) -> f32 { var p = p0; var a = .5; var s = 0.; for (var k = 0; k < 4; k++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
+fn seg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
+fn mark(k: i32) -> f32 { let v = u.m[k / 4]; let j = k % 4; return select(select(select(v.w, v.z, j == 2), v.y, j == 1), v.x, j == 0); }
+fn dancer(p: vec2f, ph: f32, k: f32) -> f32 {          // a figure in units of its height, feet at 0, arms raised
+  let lift = sin(ph * 3.1416); let sway = sin(ph * 3.1416 + k) * .03;
+  let hip = vec2f(sway * .5, .47 + lift * .02); let neck = vec2f(sway, .8);
+  var d = seg(p, hip, neck) - .07;
+  d = min(d, length(p - neck - vec2f(sway * .3, .085)) - .05);
+  d = min(d, seg(p, hip + vec2f(-.03, 0.), vec2f(-.07 - lift * .03, lift * .1)) - .038);
+  d = min(d, seg(p, hip + vec2f(.03, 0.), vec2f(.06, 0.)) - .038);
+  let up = .82 + .14 * sin(ph * 3.1416 + k * 1.7);
+  d = min(d, seg(p, neck - vec2f(.05, .02), vec2f(-.2 - sway, up + .1)) - .022);
+  return min(d, seg(p, neck + vec2f(.05, -.02), vec2f(.19 - sway, up + .14)) - .022);
+}
+const C = vec2f(0., -.27);                               // the circle's centre on the ground
+const RX = .62; const RY = .13;                          // the ellipse: the circle seen from a little above
+fn onRing(a: f32, s: f32) -> vec2f { return C + vec2f(cos(a) * RX, sin(a) * RY) * s; }
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let asp = u.res.x / u.res.y;
+  let q = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
+  let t = u.t; let steps = u.e2.z;
+  let foot = u.e0.x;                                     // the footstep: already flickered on the CPU
+  var w = 0.; var r = 0.;                                // white-grey (what is built) and red (what burns)
+  // the haze, lit by the column and the beams
+  let haze = fbm(vec2f(q.x * 2.4 + t * .03, q.y * 3. - t * .05)) * .9 + .1;
+  // the column of light: red, a white-hot core, cracked by the djembe
+  let cx = abs(q.x) + (noise(vec2f(q.y * 40., t * 30.)) - .5) * .012 * u.e1.y;
+  let inCol = smoothstep(.48, .42, abs(q.y - .03));
+  let colI = (.55 + .35 * u.energy + .9 * u.e0.y + .7 * u.e1.y) * inCol;
+  r += colI * (exp(-cx * 260.) * 1.4 + exp(-cx * 18.) * .35 * haze);
+  w += colI * exp(-cx * 900.) * .9;
+  // four beams from the dark into the column, where the foot falls; their height walks with the steps
+  let hitY = -.1 + .3 * fract(floor(steps) * .618);
+  for (var k = 0; k < 4; k++) {
+    let fk = f32(k);
+    let src = vec2f(select(-1., 1., k % 2 == 1) * asp * .52, select(-.42, .44, k >= 2));
+    let d = seg(q, src, vec2f(0., hitY));
+    let b = foot * (.85 + .15 * h1(fk + floor(steps)));
+    w += b * (exp(-d * 1400.) * 1.3 + exp(-d * 90.) * .18 * haze);
+    r += b * exp(-d * 30.) * .12 * haze;
+  }
+  // the strongest steps: the haze flares, white into red
+  let flare = max(foot - .55, 0.) * 2.2;
+  w += flare * haze * .55; r += flare * haze * .8;
+  // the circle: a thin grey ellipse; twelve ticks, the pulses, red where the bell falls
+  let e = (q - C) / vec2f(RX, RY);
+  let ed = abs(length(e) - 1.) * RY;
+  w += exp(-ed * 700.) * .22;
+  for (var k = 0; k < select(0, 12, ed < .03); k++) {
+    let a = f32(k) / 12. * 6.2832 - 1.5708;
+    let tp = onRing(a, 1.);
+    let dd = seg(q, tp - vec2f(0., .012), tp + vec2f(0., .012));
+    w += exp(-dd * 900.) * .35; r += exp(-dd * 300.) * 2.2 * mark(k);
+  }
+  // the cage: posts and a crown round the circle, lit by the dundunba and the sangban
+  let cage = .015 + .6 * u.e0.y + .45 * u.e0.z;
+  for (var k = 0; k < 8; k++) {
+    let a = f32(k) / 8. * 6.2832 + .2;
+    let b0 = onRing(a, 1.18);
+    let dd = seg(q, b0, b0 + vec2f(0., .5));
+    w += exp(-dd * 1100.) * cage * (.5 + .5 * smoothstep(-.2, 1., sin(a)));
+  }
+  let top = (q - C - vec2f(0., .5)) / vec2f(RX * 1.18, RY * 1.18);
+  w += exp(-abs(length(top) - 1.) * RY * 1.18 * 900.) * cage * .6;
+  // the dancers: grey point clouds, coming apart into dust between steps
+  let cell = floor(i.p.xy / 2.);
+  let cc = (cell * 2. + 1.) / u.res.y;
+  let qc = vec2f(cc.x - .5 * asp, .5 - cc.y);
+  let since = fract(steps);
+  for (var k = 0; k < 5; k++) {
+    let a = f32(k) * 1.2566 + steps * .1;
+    let base = onRing(a, .78);
+    let hgt = .3 * (1. - .35 * sin(a));                   // nearer (lower on the ellipse) is bigger
+    if (abs(qc.x - base.x) > .3 * hgt || qc.y < base.y - .1 || qc.y > base.y + 1.4 * hgt) { continue; }
+    let jit = vec2f(h2(cell + f32(k)) - .5, h2(cell * 1.3 + f32(k)) - .2) * (.02 + .5 * since * since) * hgt;
+    let d = dancer((qc - base + jit) / hgt, since, f32(k));
+    if (d < 0. && h2(cell * .77 + f32(k) * 3.) < .6 - .3 * since) {
+      let lit = .25 + .75 * exp(-abs(base.x) * 2.5);      // lit from the column
+      w += .75 * lit * smoothstep(1., .35, length(i.p.xy - (cell * 2. + 1.)));
+    }
+  }
+  // grain in the haze: the shaker and the stick
+  let gr = h2(i.p.xy + fract(t * 61.) * 97.);
+  w += (u.e1.z * .12 + u.e1.w * .35) * haze * step(.985, gr);
+  w += u.e2.x * .25 * exp(-abs(q.y + .45) * 60.) * haze;  // the wood: a knock along the ground
+  let vig = 1. - .55 * dot(i.uv - .5, i.uv - .5) * 2.;
+  var col = (vec3f(w) * vec3f(1., .93, .92) + r * vec3f(.9, .03, .025)) * vig;
+  col = col / (1. + col * .35);
+  return vec4f(col * u.e2.y, 1.);
+}`;
+STUDIES.push({
+  id: 'column', name: 'Light Rite', scale: 0.75, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
+  about: 'Black, haze, a column of red light. Each footstep fires four beams into it, strobing; grey point-cloud dancers circle it a step a footstep and come apart between steps; the bell ticks the twelve pulses round a thin ellipse; a wire cage lights with the low drums.',
+  init(g) {
+    this.u = new Float32Array(28);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.pipe = g.fullscreen(COLUMN_WGSL);
+    this.frameN = 0;
+  },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const u = this.u, N = F.notes ?? [];
+    const TR = [11, 12, 4, 2, 3, 13, 14, 15, 9], DIE = [9, 6, 6, 12, 3, 7, 20, 16, 10];
+    if (this.N !== N) { this.N = N; this.steps = N.filter(n => n[5] === 11).map(n => [n[0]]); }
+    const last = TR.map(() => null), marks = new Array(12).fill(0), spb = 60 / F.show.bpm;
+    for (let i = lowerBound(N, t + 1e-6) - 1; i >= 0 && t - N[i][0] < 2.5; i--) {
+      const n = N[i], k = TR.indexOf(n[5]);
+      if (k < 0) continue;
+      if (!last[k]) last[k] = n;
+      if (k === 4) { const m = Math.round((((n[0] - F.songT) / spb) % 4) * 3) % 12; marks[m] = Math.max(marks[m], n[4] * Math.exp(-(t - n[0]) * DIE[4])); }
+    }
+    this.frameN++;
+    const env = last.map((n, k) => n ? n[4] * Math.exp(-(t - n[0]) * DIE[k]) : 0);
+    if (last[0] && t - last[0][0] < 0.16) env[0] *= [1, .15, .9, .1, .7][this.frameN % 5];   // the footstep strobes
+    const ns = lowerBound(this.steps, t + 1e-6);
+    const lastStep = ns > 0 ? this.steps[ns - 1][0] : -9, glide = Math.min(1, (t - lastStep) * 1.2);
+    const steps = Math.max(0, ns - 1 + glide);                // whole part: steps taken; fraction: how far apart the dust has drifted
+    u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
+    u.set(env.slice(0, 4), 4); u.set(env.slice(4, 8), 8); u.set([env[8], .9, Math.min(steps, ns - 1 + .999), 0], 12);
     u.set(marks, 16);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
