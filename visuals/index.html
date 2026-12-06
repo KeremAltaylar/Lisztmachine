@@ -3368,13 +3368,13 @@ STUDIES.push({
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
 });
-// Laser Vault (Kerem, 2026-12-06, Gorgon Diablo: "not random shapes: they establish a 3D abstract architecture with depth,
-// perspective, feedbacks and recursion; I want more flickering, very very more"): one ordered structure, raymarched in
-// true perspective. Space is a lattice of cells edged in laser beams; each cell holds eight smaller cells, each of those
-// eight smaller still (three levels of recursion), all axis-true, so the lines read as a building, not as shapes. The
-// camera walks down the axis a cell a footstep. Flicker: each level of the recursion switches on and off by itself
-// every frame (more as the song rises), the whole image blinks, the footstep strobes on alternate frames, and the
-// strongest steps invert it to red-white light with black beams. The page's recursion (feedback) echoes it again.
+// Laser Vault (Kerem, 2026-12-06, Gorgon Diablo): a 3D laser architecture, raymarched in true perspective: a lattice of
+// cells edged in beams, each holding eight smaller, each of those eight smaller (recursion), axis-true so it reads as a
+// building. His calls: "not random shapes"; "flickering synced to the notes, the big one with the main kick"; "I want
+// black as well, the kick triggers the light, no white, big lights but slow dissolving". So it is black until a kick:
+// the kick strobes the whole building on in three 32nd notes and floods it red, then the light dissolves slowly, the
+// beams breaking away piece by piece, the finest level first, back to black. The camera lunges a cell on each kick.
+// The dundunba and sangban relight the middle level and the kenkeni, bell and djembe the finest, briefly. Reds only.
 const VAULT_WGSL = /* wgsl */`
 struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, m: array<vec4f, 3> };
 @group(0) @binding(0) var<uniform> u: U;
@@ -3383,8 +3383,8 @@ struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
   var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
   o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
 }
-fn h1(x: f32) -> f32 { return fract(sin(x * 91.7) * 43758.5453); }
 fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn h3(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
 fn rot(v: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(c * v.x - s * v.y, s * v.x + c * v.y); }
 fn frame(p: vec3f, b: vec3f, e: f32) -> f32 {           // the edges of a box: beams
   let p1 = abs(p) - b; let q = abs(p1 + e) - e;
@@ -3406,43 +3406,42 @@ fn levels(p: vec3f) -> vec3f {                           // the distance to each
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let asp = u.res.x / u.res.y;
   let sc = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
-  let t = u.t; let steps = u.e2.z; let flick = u.e2.w; let fr = floor(t * 60.);
-  let foot = u.e0.x;
-  // each level lights only on its drums' notes (gates from the CPU, timed in 32nd notes of the tempo)
-  let gate = vec3f(.1 + 2.4 * u.e0.x, .05 + 1.7 * u.e0.y, .04 + 1.9 * u.e0.z);
+  let t = u.t; let steps = u.e2.z;
+  let light = u.e0.xyz;                                  // each level's light: the kick, dissolving (from the CPU)
   let ro = vec3f(sin(t * .11) * .35, cos(t * .09) * .3, steps * CELL.z);
   var rd = normalize(vec3f(sc * 1.1, 1.));
-  let rl = sin(t * .05) * .25;
-  rd = vec3f(rot(rd.xy, rl), rd.z);
+  rd = vec3f(rot(rd.xy, sin(t * .05) * .25), rd.z);
   rd = vec3f(rd.x, rot(rd.yz, sin(t * .07) * .12));
   var tt = .05; var g = vec3f(0.);
-  for (var k = 0; k < 72; k++) {
-    let p = ro + rd * tt;
-    let d = levels(p);
-    let m = min(d.x, min(d.y, d.z));
-    let fog = exp(-tt * .09);
-    g += exp(-d * vec3f(90., 110., 140.)) * fog;
-    tt += max(m * .8, .01);
-    if (tt > 34.) { break; }
+  if (max(light.x, max(light.y, light.z)) > .004) {      // black: nothing to march
+    for (var k = 0; k < 72; k++) {
+      let p = ro + rd * tt;
+      let d = levels(p);
+      let m = min(d.x, min(d.y, d.z));
+      // the dissolve: each piece of beam holds on until the light falls below its own threshold
+      let n = vec3f(h3(floor(p * 2.)), h3(floor(p * 3.1) + 17.), h3(floor(p * 4.3) + 41.));
+      let keep = smoothstep(n * .9, n * .9 + .08, light);
+      g += exp(-d * vec3f(90., 110., 140.)) * exp(-tt * .09) * keep;
+      tt += max(m * .8, .01);
+      if (tt > 34.) { break; }
+    }
   }
-  g *= gate * vec3f(.10, .09, .08);
-  let lit = 1.;
-  var col = (g.x * vec3f(.9, .02, .01) + g.y * vec3f(1., .12, .06) + g.z * vec3f(1., .8, .72)) * lit;
-  col += foot * vec3f(.3, .007, .005);                    // the main kick floods the frame red
-  let sp = step(.9992, h2(floor(i.p.xy / 2.) + fr));
-  col += sp * (u.e1.z * .6 + u.e1.w * 1.6) * vec3f(1., .8, .75);
-  col = col / (1. + col * .5);
-  if (u.e0.w > .5) { col = vec3f(1., .16, .1) * (1. - min(col * 2.5, vec3f(1.)).x) + vec3f(.5, .4, .38) * (1. - col.x); }  // the strongest steps invert
+  g *= light * vec3f(.09, .08, .07);
+  var col = g.x * vec3f(.6, .0, .0) + g.y * vec3f(1., .03, .015) + g.z * vec3f(1., .07, .02);   // reds only: dark, red, hot red
+  col += u.e0.w * vec3f(.3, .0, .0);                    // the kick floods the frame red
+  let sp = step(.9993, h2(floor(i.p.xy / 2.) + floor(t * 60.)));
+  col += sp * (u.e1.z + u.e1.w) * vec3f(.9, .05, .02);
+  col = col / (1. + col * .45);
+  col = vec3f(col.r, min(col.g, col.r * .09), min(col.b, col.r * .05));   // never toward white
   return vec4f(col * u.e2.y, 1.);
 }`;
 STUDIES.push({
-  id: 'vault', name: 'Laser Vault', scale: 0.6, exposure: 1.0, bloom: 0.14, feedback: 1.03, ownLook: true,
-  about: 'A lattice of cells edged in laser beams, each holding smaller cells, each of those smaller still, flown through in true perspective a cell a footstep. Every flicker is a note: the main kick strobes the whole frame in 32nds and the strongest invert it; the low drums blink the middle level, the bell, kenkeni and djembe the finest.',
+  id: 'vault', name: 'Laser Vault', scale: 0.6, exposure: 1.0, bloom: 0.1, feedback: 0.9, ownLook: true,   // echoes on the kick, but the frame drains back to black
+  about: 'Black until the kick: each kick strobes a 3D lattice of laser cells (cells within cells) on, floods it red, and lets it dissolve slowly back to black, the finest beams first. The other drums briefly relight their own level. Reds only.',
   init(g) {
     this.u = new Float32Array(28);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.pipe = g.fullscreen(VAULT_WGSL);
-    this.frameN = 0;
   },
   resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
   cpu(g, F, t, D, pad) {
@@ -3456,19 +3455,21 @@ STUDIES.push({
     }
     const spb = 60 / F.show.bpm, s32 = spb / 8;
     const age = k => last[k] ? t - last[k][0] : 9, vel = k => last[k] ? last[k][4] : 0;
-    const pulse = (k, len) => age(k) < len ? vel(k) : 0;                       // on for the note's first len seconds
-    const strobe = (k, len) => age(k) < len && (age(k) / s32) % 1 < .5 ? vel(k) * Math.exp(-age(k) * 3) : 0;  // on/off in 32nds
-    // the main kick: the biggest, a 32nd-note strobe over half a beat; the ghost kicks: one small 32nd
-    const kick = Math.max(strobe(0, spb * .5), .3 * pulse(6, s32));
-    const l1 = Math.max(pulse(1, s32), pulse(2, s32 * .75));                    // dundunba, sangban: the middle level
-    const l2 = Math.max(pulse(3, s32 * .5), pulse(4, s32 * .5), pulse(5, s32 * .75));   // kenkeni, bell, djembe: the fine level
-    const invert = vel(0) > .75 && age(0) < s32 * .5 ? 1 : 0;                  // the strongest kicks: the first 32nd inverts
+    const pulse = (k, len) => age(k) < len ? vel(k) * (1 - age(k) / len) : 0;
+    // the kick: three 32nds of strobe, then a slow dissolve, the finest level going first
+    const a = age(0), v = vel(0), on = a < 3 * s32;
+    const strobe = on ? ((a / s32) % 1 < .55 ? 1 : 0) : 1;
+    const fade = tau => a < 9 ? v * Math.exp(-Math.max(0, a - 3 * s32) / tau) : 0;
+    const l0 = fade(spb * .7) * strobe;
+    const l1 = Math.max(fade(spb * .5) * strobe, .55 * pulse(1, spb * .5), .45 * pulse(2, spb * .4));
+    const l2 = Math.max(fade(spb * .3) * strobe, .5 * pulse(3, spb * .3), .5 * pulse(4, spb * .3), .5 * pulse(5, spb * .35));
+    const flood = on ? v * strobe * (1 - a / (3 * s32)) : 0;
     const ns = lowerBound(this.steps, t + 1e-6);
     const lastStep = ns > 0 ? this.steps[ns - 1][0] : -9, glide = 1 - Math.pow(1 - Math.min(1, (t - lastStep) * 3.5), 3);
-    const steps = Math.max(0, ns - 1 + glide);                // a cell a footstep, lunging
+    const steps = Math.max(0, ns - 1 + glide);                // a cell a kick, lunging
     u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
-    u.set([kick, l1, l2, invert], 4);
-    u.set([0, 0, pulse(7, s32 * .5), Math.max(pulse(8, s32 * .5), .4 * pulse(6, s32 * .5))], 8);   // sparks: the stick, the wood
+    u.set([l0, l1, l2, flood], 4);
+    u.set([0, 0, pulse(7, s32), pulse(8, s32)], 8);          // sparks: the stick, the wood
     u.set([0, .9, steps, 0], 12);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
