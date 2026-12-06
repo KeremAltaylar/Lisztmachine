@@ -516,6 +516,7 @@ const SceneInfo* genreSceneInfo(const std::string& scene)
         songs.push_back("glitch2"); // its noir version, renderer only
         songs.push_back("glitch"); // the glitch study (GlitchComposer, Composer.cpp): the genre tracks, renderer only
         songs.push_back("hertz"); // Low Hertz (PulseComposer, Composer.cpp): the genre tracks, its own composer
+        songs.push_back("naga"); // Naga Diablo (NagaComposer, Composer.cpp): the genre tracks, its own score
         for (auto* s : songs)
             v.push_back({ s, 20, { "pad", "pulse", "metal", "tick", "perc", "bass", "sub", "arp", "chord", "fx", "harm",
                                           "ground", "body", "mallet", "texture", "impact", "riff", "drone", "lead", "boom" },

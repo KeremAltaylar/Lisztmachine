@@ -1550,6 +1550,147 @@ private:
     std::vector<MotifNote> motif_;
     std::string spine_ = std::string(32, '.');
 };
+// Naga Diablo (Kerem, 2026-12-06: kicks only, "deep mountain suby kick hits", then "a very groovy footstep style",
+// "establish African style rhythms", "8ths, sixteenths with lower volumes", "very low volume stick hits and wood hits",
+// "some part endings triple-feel low kick attacks"; then "name this Naga Diablo, add it to the app, no changes needed").
+// The score of the approved render (footsteps-africa-3.mp3) played on its own samples (tools/instruments/naga: the kick
+// tuned to five drums, a whispered shaker, stick and wood; each voice chokes only itself). 12/8 at 100 bpm, the pulses
+// long-short-medium; a Kuku section in 4/4 with swung sixteenths; part changes by a unison call, four of them closed
+// by three low attacks across the last two beats.
+class NagaComposer : public Composer
+{
+public:
+    explicit NagaComposer(uint64_t seed) : Composer(seed)
+    {
+        bpm_ = 100;
+        add("Walk in", 12, .25f); add("Kenkeni", 16, .45f); add("Ensemble", 16, .70f); add("Three over four", 12, .75f);
+        add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
+    }
+    void generateBar(int bar, std::vector<Event>& out) override
+    {
+        using P = std::vector<std::pair<double, float>>;
+        enum V { Dance, Dun, San, Ken, Bell, Djembe, Ghost, Stick, Wood, kV };
+        static constexpr int kTrack[kV] = { GenreComposer::Ground, GenreComposer::Body, GenreComposer::Perc, GenreComposer::Metal,
+                                            GenreComposer::Tick, GenreComposer::Mallet, GenreComposer::Texture, GenreComposer::Impact, GenreComposer::Fx };
+        const int64_t t0 = int64_t(bar) * kBarTicks;
+        for (int v = 0; v < kV; ++v) out.push_back({ t0, Event::Level, uint8_t(kTrack[v]), 0, 1.0f });
+        auto hitAt = [&](double beats, int v, float vel) {
+            const auto at = int64_t(std::llround(beats * kPPQ));
+            const float g = std::clamp(vel * float(1 + (rng_.uniform() * .1 - .05)), .01f, 1.0f);
+            out.push_back({ at, Event::NoteOn, uint8_t(kTrack[v]), 60, g });
+            out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(kTrack[v]), 60, 0 }); // one-shots: the off only frees the key
+        };
+        auto at12 = [&](double p) { // 12/8; a half pulse lies halfway to the next
+            static constexpr double lilt[4] = { 0, .35, .68, 1 };
+            const int q = int(p); const double a = lilt[q % 3], b = lilt[q % 3 + 1];
+            return bar * 4.0 + q / 3 + a + (p - q) * (b - a);
+        };
+        auto at16 = [&](double s) { static constexpr double sw[4] = { 0, .28, .5, .78 }; const int q = int(s); return bar * 4.0 + q / 4 + sw[q % 4]; };
+        auto play = [&](int v, const P& pat, float vel = 1, bool four = false) { for (auto& [p, g] : pat) hitAt(four ? at16(p) : at12(p), v, g * vel); };
+        static const P bell = { {0,1},{2,.7f},{4,.8f},{5,.7f},{7,.8f},{9,.7f},{11,.7f} }, bell2 = { {0,1},{2,.7f},{4,.8f},{7,.8f},{9,.7f} },
+            ken = { {2,.8f},{5,.6f},{8,.8f},{11,.6f} }, san = { {0,.9f},{3,.6f},{4,.8f},{9,.6f},{10,.8f} }, san3 = { {0,.9f},{4,.8f},{8,.8f} },
+            dunA = { {0,1},{6,.7f},{7,.8f} }, dunB = { {0,1},{9,.7f},{10,.8f} }, dance = { {0,1},{6,.85f} },
+            brk = { {0,1},{2,1},{3,1},{5,1},{6,1} },
+            dj1 = { {0,.6f},{2,.25f},{3,1},{4,.3f},{5,.6f},{6,.6f},{8,.25f},{9,1},{10,.3f},{11,.6f} },
+            dj2 = { {0,1},{1,.25f},{2,.6f},{3,.6f},{5,.25f},{6,1},{7,.25f},{8,.6f},{9,.6f},{10.5,.3f},{11,.25f} },
+            ghost = [] { P g; for (int p = 0; p < 12; ++p) g.push_back({ p, p % 3 == 0 ? .55f : p % 3 == 2 ? .3f : .22f }); return g; }(),
+            stick = { {.5,.5f},{1,.3f},{3.5,.4f},{5,.6f},{6.5,.5f},{8,.35f},{9.5,.45f},{11,.6f} },
+            stickB = { {.5,.4f},{2.5,.5f},{3,.3f},{5,.6f},{6.5,.5f},{7.5,.3f},{9.5,.45f},{10,.3f},{11,.6f} },
+            wood = { {1,.7f},{4,1},{7,.7f},{10,.9f} }, woodB = { {1,.7f},{3,.5f},{7,.7f},{8,.5f},{10,.9f} },
+            pickups = { {2.5,.18f},{5.5,.15f},{8.5,.2f},{11.5,.22f} };
+        static const P b4 = { {0,1},{2,.7f},{3,.8f},{6,.8f},{8,1},{10,.7f},{11,.8f},{14,.8f} }, k4 = { {2,.8f},{6,.7f},{10,.8f},{14,.7f} },
+            s4 = { {0,.9f},{3,.7f},{6,.8f},{10,.7f},{12,.8f} }, dA4 = { {0,1},{6,.7f},{8,.8f} }, dB4 = { {0,1},{8,.7f},{11,.8f},{13,.7f} },
+            d4 = { {0,1},{8,.85f} }, dj4 = { {0,1},{1,.2f},{2,.6f},{3,.6f},{5,.25f},{6,.6f},{7,.6f},{8,1},{9,.2f},{10,.6f},{11,.6f},{13,.25f},{14,.6f},{15,.6f} },
+            g4 = [] { P g; for (int s = 0; s < 16; ++s) g.push_back({ s, s % 4 == 0 ? .5f : s % 2 == 0 ? .3f : .18f }); return g; }(),
+            st4 = { {1,.5f},{3,.6f},{5,.4f},{7,.6f},{9,.5f},{11,.6f},{13,.4f},{15,.6f} }, w4 = { {0,1},{3,.8f},{6,.9f},{10,.8f},{12,.9f} };
+        static const std::vector<P> solo = { { {1,.6f},{3,.8f},{4,.7f} }, { {7,.7f},{8,.8f},{10,.6f} }, { {2,.7f},{5,.8f},{9,.7f},{11,.6f} },
+            { {3,.8f},{6,.7f},{10,.8f} }, { {0,.8f},{1.5,.3f},{2,.6f},{3,.9f},{4.5,.3f},{5,.6f} }, { {6,.9f},{7.5,.3f},{8,.6f},{9,.9f},{10.5,.3f},{11,.7f} } };
+        static const std::vector<P> djSolo = { { {0,1},{.5,.3f},{1,.6f},{2,1},{3,.3f},{4,1} }, { {6,1},{7,1},{7.5,.3f},{8,.6f},{9,.3f},{10,1},{11,.6f} },
+            { {1,.3f},{2,1},{3,.3f},{4,1},{5,1},{5.5,.35f} }, { {3,1},{4,.3f},{5,1},{8,1},{9,.3f},{11,1},{11.5,.35f} } };
+        const auto& sec = sectionAt(bar);
+        const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
+        if (callBar)
+        {
+            const bool trip = bar == 27 || bar == 55 || bar == 71 || bar == 99;
+            const P call = trip ? P(brk.begin(), brk.begin() + 4) : brk;
+            for (int v : { Dance, Dun, San, Ken, Bell, Djembe }) play(v, call, .9f);
+            if (trip) for (int k = 0; k < 3; ++k) { const float g = std::array<float, 3> { .85f, .92f, 1.0f }[size_t(k)];
+                hitAt(bar * 4.0 + 2 + k * 2.0 / 3, Dance, g); hitAt(bar * 4.0 + 2 + k * 2.0 / 3, Dun, g * .7f); }
+            play(Ghost, P(ghost.begin() + 7, ghost.end()), .6f); // the shaker carries the silence after the call
+            return;
+        }
+        const P& dun = bar % 2 == 0 ? dunA : dunB;
+        if (bar < 12)
+        {
+            play(Dance, dance);
+            if (bar >= 4) play(Bell, bell, std::min(1.0f, (bar - 3) / 4.0f));
+            if (bar >= 8) play(Ghost, ghost, (bar - 7) / 4.0f);
+        }
+        else if (bar < 28)
+        {
+            play(Dance, dance); play(Bell, bell); play(Ken, ken); play(Ghost, ghost);
+            if (bar >= 16) { play(Djembe, dj1); play(Stick, bar % 2 == 0 ? stick : stickB); }
+            if (bar >= 20) play(Dun, dun);
+        }
+        else if (bar < 44)
+        {
+            play(Dance, dance); play(Bell, bell); play(Ken, ken); play(San, san); play(Ghost, ghost);
+            play(Dun, dun); play(Djembe, bar >= 36 ? dj2 : dj1);
+            if (bar >= 32) play(Ghost, pickups);
+            play(Stick, bar % 2 == 0 ? stick : stickB); play(Wood, bar % 4 < 2 ? wood : woodB);
+        }
+        else if (bar < 56)
+        {
+            play(Dance, dance); play(Bell, bell2); play(Dun, dunA); play(Ghost, ghost); play(Djembe, dj1);
+            play(Stick, stickB); play(Wood, wood, .8f);
+            play(San, san3); play(Ken, bar >= 50 ? san3 : ken);
+        }
+        else if (bar < 72)
+        {
+            play(Dance, d4, 1, true); play(Bell, b4, 1, true); play(Ken, k4, 1, true); play(Ghost, g4, 1, true);
+            if (bar >= 58) play(Djembe, dj4, 1, true);
+            play(Stick, st4, 1, true);
+            if (bar >= 62) play(Wood, w4, 1, true);
+            if (bar >= 60) play(Dun, bar % 2 == 0 ? dA4 : dB4, 1, true);
+            if (bar >= 64) play(San, s4, 1, true);
+        }
+        else if (bar < 80)
+        {
+            play(Dance, dance); play(Bell, bell2, .8f); play(Ghost, ghost); play(Ghost, pickups);
+            if (bar % 2 == 0) play(Dun, { {0, 1} });
+            if (bar >= 76) play(Djembe, dj1, .7f);
+            play(Stick, stick, .8f);
+        }
+        else if (bar < 100)
+        {
+            play(Dance, dance); play(Bell, bell); play(Ken, ken); play(Ghost, ghost); play(Ghost, pickups);
+            play(Dun, dun); play(Stick, bar % 2 == 0 ? stick : stickB); play(Wood, bar % 4 < 2 ? wood : woodB);
+            play(San, bar % 4 < 2 ? san : solo[size_t(rng_.range(0, int(solo.size()) - 1))]);
+            play(Djembe, bar % 4 >= 2 && bar >= 88 ? djSolo[size_t(rng_.range(0, int(djSolo.size()) - 1))] : dj2);
+        }
+        else if (bar < 104)
+        {
+            if (bar < 102) { play(Bell, bell, (103 - bar) / 3.0f); play(Ghost, ghost, (103 - bar) / 4.0f); }
+            if (bar < 103) play(Dance, dance); else play(Dance, { {0, 1} }); // the last step, left ringing
+        }
+        if (bar + 1 == totalBars()) for (int v = 0; v < kV; ++v) out.push_back({ t0 + kBarTicks, Event::Level, uint8_t(kTrack[v]), 0, 0.0f });
+    }
+    std::string describe() const override
+    {
+        const int s = int(std::lround(totalBars() * 240.0 / bpm_));
+        char b[96];
+        std::snprintf(b, sizeof b, "Naga Diablo · 12/8 and 4/4 · 100 bpm · %d bars · %d:%02d", totalBars(), s / 60, s % 60);
+        return b;
+    }
+
+private:
+    void add(const char* name, int bars, float energy)
+    {
+        const int start = totalBars();
+        sections_.push_back({ name, start, bars, energy, 0u, false });
+        for (int b = 0; b < bars; ++b) { sectionOfBar_.push_back(int(sections_.size()) - 1); energyOfBar_.push_back(energy); }
+    }
+};
 // A genre song with its own copy of the table (the composer keeps a reference to it): the concert's stretched Seed.
 struct SpecHolder { GenreComposer::Spec spec; };
 class StretchedSeed : private SpecHolder, public GenreComposer
@@ -1565,6 +1706,7 @@ std::unique_ptr<Composer> makeComposer(const std::string& scene, uint64_t seed, 
     if (int k; improvScene(scene, k)) c = std::make_unique<GenreComposer>(improvSong(seed, k).spec, seed * 7919 + uint64_t(k) + 1);
     else if (scene == "hertz") c = std::make_unique<PulseComposer>(seed, bridge); // composes its own bridge
     else if (scene == "glitch") c = std::make_unique<GlitchComposer>(seed); // 2026-12-01: renderer only, not in the concert or the app
+    else if (scene == "naga") c = std::make_unique<NagaComposer>(seed); // 2026-12-06: its own score, kicks only
     else if (scene == "glitch2") c = std::make_unique<GlitchComposer>(seed, true); // its noir version: dark, sexy, intriguing
     else if (auto* g = GenreComposer::find(scene))
     {
