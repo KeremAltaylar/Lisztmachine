@@ -208,8 +208,8 @@ inline double bridgeLanding(const Composer& c)
 // 2026-11-21: a song in Doom's style (Lantern Wake and Hollow Saint as one), playable on its own, not in the concert yet
 // 2026-12-01: Glitch Noir (GlitchComposer, noir: Kerem's "dark, sexy and intriguing" song on the glitch grooves), in the app,
 // not in the concert; working title until Kerem names it
-inline const char* kNewScenes[] = { "wake", "bleach", "hertz", "glitch2", "ossuary", "phantasmagoria", "mycelium", "basilica", "naga" };
-inline const char* kNewTitles[] = { "Hollow Wake", "Bleach", "Low Hertz", "Glitch Noir", "Ossuary", "Phantasmagoria", "Mycelium", "Blood Night", "Naga Diablo" };
+inline const char* kNewScenes[] = { "wake", "bleach", "hertz", "glitch2", "ossuary", "phantasmagoria", "mycelium", "basilica", "naga", "gorgon" };
+inline const char* kNewTitles[] = { "Hollow Wake", "Bleach", "Low Hertz", "Glitch Noir", "Ossuary", "Phantasmagoria", "Mycelium", "Blood Night", "Naga Diablo", "Gorgon Diablo" };
 
 // Berlin-school scene: drone pad, sequenced bass, polymetric upper sequence and a
 // motif-based lead, over a slow modal progression shaped by a 10-minute energy arc.

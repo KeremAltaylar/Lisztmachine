@@ -1560,9 +1560,11 @@ private:
 class NagaComposer : public Composer
 {
 public:
-    explicit NagaComposer(uint64_t seed) : Composer(seed)
+    // Gorgon Diablo (Kerem, 2026-12-06: "a similar song but 1/3 faster, different kick samples, the style the same"):
+    // this score at 133 bpm on its own harder kick (tools/instruments/gorgon), its own lead phrases
+    NagaComposer(uint64_t seed, bool gorgon) : Composer(seed + (gorgon ? 7717 : 0)), gorgon_(gorgon)
     {
-        bpm_ = 100;
+        bpm_ = gorgon ? 133 : 100;
         add("Walk in", 12, .25f); add("Kenkeni", 16, .45f); add("Ensemble", 16, .70f); add("Three over four", 12, .75f);
         add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
     }
@@ -1679,11 +1681,12 @@ public:
     {
         const int s = int(std::lround(totalBars() * 240.0 / bpm_));
         char b[96];
-        std::snprintf(b, sizeof b, "Naga Diablo · 12/8 and 4/4 · 100 bpm · %d bars · %d:%02d", totalBars(), s / 60, s % 60);
+        std::snprintf(b, sizeof b, "%s · 12/8 and 4/4 · %d bpm · %d bars · %d:%02d", gorgon_ ? "Gorgon Diablo" : "Naga Diablo", int(bpm_), totalBars(), s / 60, s % 60);
         return b;
     }
 
 private:
+    bool gorgon_ = false;
     void add(const char* name, int bars, float energy)
     {
         const int start = totalBars();
@@ -1706,7 +1709,8 @@ std::unique_ptr<Composer> makeComposer(const std::string& scene, uint64_t seed, 
     if (int k; improvScene(scene, k)) c = std::make_unique<GenreComposer>(improvSong(seed, k).spec, seed * 7919 + uint64_t(k) + 1);
     else if (scene == "hertz") c = std::make_unique<PulseComposer>(seed, bridge); // composes its own bridge
     else if (scene == "glitch") c = std::make_unique<GlitchComposer>(seed); // 2026-12-01: renderer only, not in the concert or the app
-    else if (scene == "naga") c = std::make_unique<NagaComposer>(seed); // 2026-12-06: its own score, kicks only
+    else if (scene == "naga") c = std::make_unique<NagaComposer>(seed, false); // 2026-12-06: its own score, kicks only
+    else if (scene == "gorgon") c = std::make_unique<NagaComposer>(seed, true); // the same score faster, its own kick
     else if (scene == "glitch2") c = std::make_unique<GlitchComposer>(seed, true); // its noir version: dark, sexy, intriguing
     else if (auto* g = GenreComposer::find(scene))
     {

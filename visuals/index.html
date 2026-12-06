@@ -241,6 +241,9 @@ const PIECES = {
   basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
+  gorgon: { name: 'Gorgon Diablo', study: 'naga', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
+    world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],
+      palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
   naga: { name: 'Naga Diablo', study: 'naga', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],                 // a single dark red (Kerem, 2026-12-06)
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
@@ -2962,7 +2965,7 @@ fn mark(k: i32) -> f32 { let v = u.m[k / 4]; let j = k % 4; return select(select
   return vec4f(ramp(max(l, 0.)) * u.e2.y, 1.);
 }`;
 STUDIES.push({
-  id: 'naga', name: 'Naga Diablo', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
+  id: 'naga', name: 'Fire Rite', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
   about: 'A night rite: a fire in a circle of dust, five dancers circling it a step for every footstep, black against the flames, their shadows sweeping the ground, their footprints left in the dust. The bell lights the twelve marks of the circle; the drums feed the fire.',
   init(g) {
     this.u = new Float32Array(28);

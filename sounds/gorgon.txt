@@ -1,0 +1,31 @@
+# Lisztmachine sound palette: Gorgon Diablo (2026-12-06, Kerem: Naga Diablo a third faster, "different kick samples, style the same").
+# Composed by NagaComposer (Composer.cpp). Every voice is its own sample (tools/instruments/gorgon, installed to
+# ~/liszt-instruments/lib/gorgon), its level already in the sample, as in the approved render: so every gain is 0,
+# nothing sent to the echoes or the reverb, no drive, no ducking.
+# part   gain   bright  patch
+ground   0.0    1000  sfz/gorgon/gorgon-dance.sfz      # the footsteps (the kick, deep)
+body     0.0    1000  sfz/gorgon/gorgon-dundunba.sfz
+perc     0.0    1000  sfz/gorgon/gorgon-sangban.sfz
+metal    0.0    1000  sfz/gorgon/gorgon-kenkeni.sfz
+tick     0.0    1000  sfz/gorgon/gorgon-bell.sfz       # the timeline: the kick tuned up to a knock
+mallet   0.0    1000  sfz/gorgon/gorgon-djembe.sfz
+texture  0.0    1000  sfz/gorgon/gorgon-ghost.sfz      # the shaker
+impact   0.0    1000  sfz/gorgon/gorgon-stick.sfz
+fx       0.0    1000  sfz/gorgon/gorgon-wood.sfz
+
+# not used
+pad      0.0      60  internal/none
+pulse    0.0      60  internal/none
+bass     0.0      60  internal/none
+sub      0.0      60  internal/none
+arp      0.0      60  internal/none
+chord    0.0      60  internal/none
+harm     0.0      60  internal/none
+riff     0.0      60  internal/none
+drone    0.0      60  internal/none
+lead     0.0      60  internal/none
+boom     0.0      60  internal/none
+
+send all reverb 0
+send all delay 0
+master 23      # the approved render's glue: the summed hits pushed into the master's soft clip
