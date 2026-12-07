@@ -100,17 +100,19 @@ nav button[aria-pressed="true"] { color: var(--ember); }
     <h1>Lisztmachine</h1>
     <p class="meta" id="meta">Choose a piece</p>
     <div class="pieces" id="pieces">
+      <!-- 2026-12-07 (Kerem): the songs kept in the app -->
       <button class="go" id="piece-berlin" data-piece="berlin" disabled>Berlin</button>
+      <button class="go" id="piece-ecstatic" data-piece="ecstatic" disabled>Ecstatic Arpeggios</button>
+      <button class="go" id="piece-basilica" data-piece="basilica" disabled>Blood Night</button>
+      <button class="go" id="piece-doom" data-piece="doom" disabled>Doom</button>
+      <button class="go" id="piece-gorgon" data-piece="gorgon" disabled>Gorgon Diablo</button>
+      <button class="go" id="piece-naga" data-piece="naga" disabled>Naga Diablo</button>
+      <button class="go" id="piece-wake" data-piece="wake" disabled>Hollow Wake</button>
+      <button class="go" id="piece-noir" data-piece="noir" disabled>Noir</button>
+      <button class="go" id="piece-ossuary" data-piece="ossuary" disabled>Ossuary</button>
       <button class="go" id="piece-stoner" data-piece="stoner" disabled>Working Class Curse</button>
       <button class="go" id="piece-jungle" data-piece="jungle" disabled>Liquid</button>
-      <button class="go" id="piece-ecstatic" data-piece="ecstatic" disabled>Ecstatic Arpeggios</button>
-      <button class="go" id="piece-noir" data-piece="noir" disabled>Noir</button>
-      <button class="go" id="piece-deconstructed" data-piece="deconstructed" disabled>Deconstructed Club</button>
-      <button class="go" id="piece-halftime" data-piece="halftime" disabled>Halftime</button>
-      <button class="go" id="piece-doom" data-piece="doom" disabled>Doom</button>
-      <button class="go" id="piece-blackgaze" data-piece="blackgaze" disabled>Blackgaze</button>
-      <button class="go" id="piece-wake" data-piece="wake" disabled>Hollow Wake</button>
-      <button class="go" id="piece-bleach" data-piece="bleach" disabled>Bleach</button>
+      <button class="go" id="piece-hertz" data-piece="hertz" disabled>Low Hertz</button>
       <button class="go" id="piece-concert" data-piece="concert" disabled>The whole concert</button>
       <button class="go" id="piece-live" data-piece="live" disabled>Live from the app</button>
     </div>
@@ -171,7 +173,7 @@ nav button[aria-pressed="true"] { color: var(--ember); }
 // A colour world per piece: the shadows lean to lo, the light to hi, and the director's cuts recolour
 // the light from its palette.
 const PIECES = {
-  berlin: { name: 'Berlin', study: 'dust', media: 'media/seed1', ranges: [[48, 76], [28, 52], [52, 81], [60, 88]],
+  berlin: { name: 'Berlin', study: 'dust', media: 'media/berlin-v21', ranges: [[48, 76], [28, 52], [52, 81], [60, 88]],
     world: { name: 'Sodium Night', lo: [0.2, 0.55, 1.0], hi: [0.92, 0.97, 1.0],  // cold teal night, steel white, sodium accents
       palette: [[0.3, 0.9, 1], [0.5, 0.65, 1], [1, 0.55, 0.15], [0.9, 0.95, 1], [0.2, 1, 0.8], [1, 0.3, 0.55]] },
     // 2026-11-10 (Kerem: "one voice affects a visual parameter, another voice another ... audio and visual a whole
@@ -180,13 +182,13 @@ const PIECES = {
     body: { pad: 'light', sub: 'gravity', bass: 'size', seq: 'speed', solo: 'camera', guitar: 'colour', boom: 'shock', lead: 'glow' } },
   // The genre songs (named for their genre until Kerem names them). Ranges by role from the
   // composer's registers: harmony pad and chords, bass kick sub and bass, rhythm snare hats perc, melody the arpeggio.
-  jungle: { name: 'Liquid', study: 'tunnel', strobeBeats: 1, media: 'media/jungle1', ranges: [[36, 86], [22, 64], [42, 62], [60, 86]],
+  jungle: { name: 'Liquid', study: 'tunnel', strobeBeats: 1, media: 'media/jungle-v21', ranges: [[36, 86], [22, 64], [42, 62], [60, 86]],
     world: { name: 'Deep Rain', lo: [0.1, 0.45, 1.0], hi: [0.85, 1.0, 0.95],     // midnight blue, rain-white light
       palette: [[0.2, 0.8, 1], [0.9, 1, 1], [0.35, 0.4, 1], [0.1, 1, 0.75], [1, 1, 1], [1, 0.4, 0.25]] } },
-  ecstatic: { name: 'Ecstatic Arpeggios', study: 'form', strobeBeats: 1, media: 'media/ecstatic1', ranges: [[36, 86], [22, 64], [42, 62], [60, 96]],
+  ecstatic: { name: 'Ecstatic Arpeggios', study: 'form', strobeBeats: 1, media: 'media/ecstatic-v21', ranges: [[36, 86], [22, 64], [42, 62], [60, 96]],
     world: { name: 'Continuum', lo: [0.12, 0.16, 0.55], hi: [0.78, 0.84, 0.95],   // night-blue shadows, pale silver light: melancholic
       palette: [[0.6, 0.7, 1], [0.85, 0.9, 1], [0.35, 0.3, 0.8], [1, 1, 1], [0.5, 0.85, 0.95], [0.75, 0.45, 0.9]] } },
-  noir: { name: 'Noir', study: 'dust', strobeBeats: 1, media: 'media/noir1', ranges: [[36, 86], [22, 64], [36, 62], [60, 86]],
+  noir: { name: 'Noir', study: 'dust', strobeBeats: 1, media: 'media/noir-v21', ranges: [[36, 86], [22, 64], [36, 62], [60, 86]],
     world: { name: 'Black Rain', lo: [0.35, 0.38, 0.45], hi: [0.95, 0.95, 1.0],    // silver rain on black, one red light
       palette: [[1, 1, 1], [0.7, 0.75, 0.85], [0.9, 0.05, 0.08], [0.85, 0.9, 1], [0.4, 0.45, 0.55], [1, 0.2, 0.2]] } },
   deconstructed: { name: 'Deconstructed Club', study: 'interference', strobeBeats: 1, media: 'media/deconstructed1', ranges: [[36, 86], [22, 64], [42, 90], [60, 86]],
@@ -197,7 +199,7 @@ const PIECES = {
       palette: [[0.5, 0.4, 1], [0.95, 0.9, 1], [1, 0.25, 0.4], [0.3, 0.8, 1], [1, 1, 1], [0.8, 0.3, 1]] } },
   // 2026-11-25 (Kerem: "instead of Halftime a drone ... low hertz pulses ... an ambient sound-artish song"): Low Hertz,
   // the interference study (its moire is pulses beating against each other), an ultraviolet world
-  hertz: { name: 'Low Hertz', study: 'interference', strobeBeats: 4, ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  hertz: { name: 'Low Hertz', study: 'interference', strobeBeats: 4, media: 'media/hertz-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Ultraviolet', lo: [0.12, 0.05, 0.35], hi: [0.85, 0.8, 1.0],      // a violet dark, pale cold light
       palette: [[0.55, 0.4, 1], [0.8, 0.85, 1], [0.35, 0.2, 0.9], [1, 1, 1], [0.6, 0.9, 1], [0.75, 0.5, 1]] } },
   // 2026-12-01 (Kerem: "a new visual theme ... every small hit ... makes something appear and then it disappears ... dark
@@ -206,11 +208,11 @@ const PIECES = {
     world: { name: 'Velvet', lo: [0.3, 0.02, 0.08], hi: [1.0, 0.76, 0.64],          // wine-black shadows, skin and gold light
       palette: [[1, 0.42, 0.55], [1, 0.7, 0.36], [0.85, 0.04, 0.12], [1, 0.88, 0.7], [0.55, 0.38, 0.48], [1, 0.12, 0.42]] } },
   // 2026-11-04: fast stoner and Stetson saxophones; the one study no other song has
-  stoner: { name: 'Working Class Curse', study: 'mill', strobeBeats: 1, media: 'media/stoner1', ranges: [[36, 86], [22, 64], [33, 62], [40, 82]],
+  stoner: { name: 'Working Class Curse', study: 'mill', strobeBeats: 1, media: 'media/stoner-v21', ranges: [[36, 86], [22, 64], [33, 62], [40, 82]],
     images: [1, 2, 3, 4, 5, 6, 7, 8].map(k => `media/img/stoner/${k}.jpg`),   // 2026-11-05: Library of Congress FSA/OWI photographs, public domain (two blast furnaces added 2026-11-25)
     world: { name: 'Rust', lo: [0.45, 0.22, 0.05], hi: [1.0, 0.82, 0.5],           // oil black, rust, sodium amber over the yard
       palette: [[1, 0.6, 0.15], [0.85, 0.35, 0.08], [1, 0.85, 0.5], [1, 0.95, 0.85], [0.4, 0.15, 0.05], [0.95, 0.7, 0.3]] } },
-  doom: { name: 'Doom', study: 'lumen', strobeBeats: 2, media: 'media/doom1', ranges: [[36, 86], [22, 64], [33, 62], [55, 80]],
+  doom: { name: 'Doom', study: 'lumen', strobeBeats: 2, media: 'media/doom-v21', ranges: [[36, 86], [22, 64], [33, 62], [55, 80]],
     world: { name: 'Pyre', lo: [0.35, 0.03, 0.02], hi: [1.0, 0.55, 0.25],          // coal-black and blood shadows, fire through smoke
       palette: [[1, 0.35, 0.08], [0.9, 0.1, 0.05], [1, 0.7, 0.35], [1, 0.95, 0.85], [0.5, 0.05, 0.1], [1, 0.5, 0.15]] } },
   blackgaze: { name: 'Blackgaze', study: 'score', strobeBeats: 1, hits: 'affect',
@@ -220,7 +222,7 @@ const PIECES = {
   // 2026-11-20 (Kerem: songs in Doom's sound, "the visual style should change for the new songs but the spooky images
   // and the live visuals interact with them in terms of light is good"); 2026-11-21 Lantern Wake and Hollow Saint as
   // one song: its own study and colour world, both songs' photographs and engravings, lit by the music as Doom's are.
-  wake: { name: 'Hollow Wake', study: 'form', strobeBeats: 2, media: 'media/wake1', ranges: [[36, 86], [22, 64], [33, 62], [55, 80]],
+  wake: { name: 'Hollow Wake', study: 'form', strobeBeats: 2, media: 'media/wake-v21', ranges: [[36, 86], [22, 64], [33, 62], [55, 80]],
     world: { name: 'Candle', lo: [0.22, 0.12, 0.06], hi: [1.0, 0.86, 0.62],         // tallow-black shadows, candlelight on bone
       palette: [[1, 0.8, 0.45], [1, 0.93, 0.8], [0.75, 0.4, 0.15], [1, 1, 0.95], [0.45, 0.2, 0.08], [1, 0.65, 0.3]] } },
   // 2026-11-21 (Kerem: "like Ruby My Dear, Igorrr or Culprate"): breakcore under baroque; the tunnel at full speed,
@@ -231,14 +233,14 @@ const PIECES = {
       palette: [[1, 1, 1], [0.75, 0.95, 1], [0.85, 0.3, 1], [0.9, 0.9, 0.85], [0.3, 0.85, 0.9], [1, 0.4, 0.75]] } },
   // 2026-12-05 (Kerem: "make 3 new songs with them [the Visual Lab's styles] and new instruments ... dark songs"): until
   // the lab's styles join this page, each borrows a study here; their own styles play on visuals/lab.
-  ossuary: { name: 'Ossuary', study: 'lumen', strobeBeats: 2, media: 'media/ossuary1', ranges: [[36, 86], [22, 64], [33, 62], [55, 84]],
+  ossuary: { name: 'Ossuary', study: 'lumen', strobeBeats: 2, media: 'media/ossuary-v21', ranges: [[36, 86], [22, 64], [33, 62], [55, 84]],
     world: { name: 'Bone', lo: [0.2, 0.18, 0.14], hi: [1.0, 0.95, 0.85],             // bone white, soot, a little old gold
       palette: [[1, 0.95, 0.85], [0.9, 0.8, 0.6], [0.6, 0.5, 0.4], [1, 1, 1], [0.35, 0.3, 0.28], [1, 0.75, 0.45]] } },
   phantasmagoria: { name: 'Phantasmagoria', study: 'horizon', strobeBeats: 2, media: 'media/phantasmagoria1', ranges: [[36, 86], [22, 64], [33, 64], [60, 84]],
     world: { name: 'Lantern Smoke', lo: [0.1, 0.16, 0.2], hi: [0.85, 0.95, 1.0],    // smoke blue, lantern amber on it
       palette: [[0.7, 0.85, 1], [1, 0.75, 0.4], [0.4, 0.55, 0.7], [1, 1, 1], [0.95, 0.5, 0.25], [0.5, 0.7, 0.8]] } },
   // 2026-12-05 later: Basilica, the three worlds in one song; its own style (the tunnel hosting the lantern and the matter) is on visuals/lab
-  basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
   gorgon: { name: 'Gorgon Diablo', study: 'vault', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)

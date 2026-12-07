@@ -64,7 +64,9 @@ enter Bloom lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigca
 enter Bloom riff    12.0  1000  sfz/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz
 
 # Rot
-enter Rot bass     1.0  1500  3rd/Cybersoda/Basses/Growl  # the hardest bass: Culprate's growl
+# 2026-12-07 (Kerem: "last 2 minutes synth can be removed"): the Growl synth bass out of Rot (it was the loudest
+# track there, -10 dB); the Rickenbacker as in Seance carries the bass to the end
+enter Rot bass    14.0  1000  sfz/Project16Rickenbacker4001-master/Fingered and Picked/Fingered1.sfz
 enter Rot pad      5.8  1000  sfz/SynthSciFi SFZ+FLAC-20200517/SynthSciFi 20200517.sfz
 enter Rot chord    5.0  1000  sfz/SynthGoblins SFZ+FLAC-20200612/SynthGoblins 20200612.sfz
 enter Rot lead   16.0  1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz

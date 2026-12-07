@@ -141,8 +141,10 @@ void BerlinComposer::makeBassPattern()
     for (int i = 0; i < 16; ++i)
     {
         auto& s = bass_[size_t(i)];
+        // 2026-12-07 (Kerem: the bass's "di di dit da di dit dat" out, change what it plays): no sixteenths,
+        // beats and a few off-beat eighths, each note held to the next (emitSequence), a slow legato line
         bool beat = i % 4 == 0, eighth = i % 2 == 0;
-        s.on = i == 0 || rng_.chance(beat ? .95 : eighth ? .8 : .55);
+        s.on = i == 0 || (eighth && rng_.chance(beat ? .8 : .25));
         s.deg = i == 0 ? 0 : beat ? beatDegs[size_t(rng_.weighted(beatW))] : offDegs[size_t(rng_.weighted(offW))];
         s.accent = i == 0 || (beat && rng_.chance(.3));
         s.gate = float(.45 + .35 * rng_.uniform());
@@ -206,6 +208,7 @@ void BerlinComposer::mutate(std::vector<Step>& p, double chance, bool isBass)
 {
     if (!rng_.chance(chance)) return;
     int i = rng_.range(1, int(p.size()) - 1); // step 0 is the spine and never moves
+    if (isBass) i = rng_.range(1, int(p.size()) / 2 - 1) * 2; // the bass stays on eighths
     auto& s = p[size_t(i)];
     if (rng_.chance(.4))
         s.on = !s.on;
@@ -404,7 +407,13 @@ void BerlinComposer::emitSequence(int track, int bar, std::vector<Event>& out)
         const bool downbeat = i == 0 && track == Seq && bigStart(bar); // a big part's first downbeat always sounds
         if (!downbeat && (!s.on || s.rank >= limit)) continue;
         const int64_t t = int64_t(bar) * kBarTicks + i * kSixteenth;
-        const int64_t off = t + int64_t((downbeat && !s.on ? .9f : s.gate) * kSixteenth);
+        int64_t off = t + int64_t((downbeat && !s.on ? .9f : s.gate) * kSixteenth);
+        if (track == Bass) // legato: held to the next note that sounds, or the bar's end
+        {
+            int n = i + 1;
+            while (n < stop && (!pat[size_t(n)].on || pat[size_t(n)].rank >= limit)) ++n;
+            off = int64_t(bar) * kBarTicks + n * kSixteenth - 20;
+        }
         float vel = std::clamp(float(.5 + .35 * e + (s.accent ? .15 : 0) + .06 * (rng_.uniform() - .5) + (i == 0 && bigStart(bar) ? .35 : 0)), .05f, 1.0f);
         int p = stepPitch(track, bar, s.deg);
         out.push_back({ t, Event::NoteOn, uint8_t(track), uint8_t(p), vel });

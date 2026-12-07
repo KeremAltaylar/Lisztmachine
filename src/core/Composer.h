@@ -210,6 +210,14 @@ inline double bridgeLanding(const Composer& c)
 // not in the concert; working title until Kerem names it
 inline const char* kNewScenes[] = { "wake", "bleach", "hertz", "glitch2", "ossuary", "phantasmagoria", "mycelium", "basilica", "naga", "gorgon" };
 inline const char* kNewTitles[] = { "Hollow Wake", "Bleach", "Low Hertz", "Glitch Noir", "Ossuary", "Phantasmagoria", "Mycelium", "Blood Night", "Naga Diablo", "Gorgon Diablo" };
+// 2026-12-07 (Kerem: "the ones I want to keep in the app"): the app's menu lists only these songs (the others stay
+// playable from the renderer); the concert is unchanged
+inline bool inApp(const std::string& s)
+{
+    for (const char* k : { "berlin", "ecstatic", "basilica", "doom", "gorgon", "naga", "wake", "noir", "ossuary", "stoner", "jungle", "hertz" })
+        if (s == k) return true;
+    return false;
+}
 
 // Berlin-school scene: drone pad, sequenced bass, polymetric upper sequence and a
 // motif-based lead, over a slow modal progression shaped by a 10-minute energy arc.

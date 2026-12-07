@@ -54,14 +54,17 @@ public:
 
         // the song: every scene the composer knows, the last one chosen first
         scene = props.getUserSettings()->getValue("scene", "berlin").toStdString();
+        if (!inApp(scene) && scene != "improv" && scene != "concert") scene = "berlin";
         for (int i = 0; i < int(std::size(kScenes)); ++i)
         {
+            if (!inApp(kScenes[i])) continue;
             sceneBox.addItem(kSceneTitles[i], i + 1);
             if (scene == kScenes[i]) sceneBox.setSelectedId(i + 1, juce::dontSendNotification);
         }
         sceneBox.addSeparator(); // 2026-11-20: the new songs, on their own (not in the concert yet)
         for (int i = 0; i < int(std::size(kNewScenes)); ++i)
         {
+            if (!inApp(kNewScenes[i])) continue;
             sceneBox.addItem(kNewTitles[i], kNewId + i);
             if (scene == kNewScenes[i]) sceneBox.setSelectedId(kNewId + i, juce::dontSendNotification);
         }
@@ -871,8 +874,8 @@ private:
                        + ",\"inputs\":" + juce::String(numInputs.load()) + ",\"inDev\":" + juce::JSON::toString(inputName) + ",\"version\":\"" LISZT_COMMIT "\",\"padSound\":" + juce::JSON::toString(engine ? engine->padInfo() : juce::String())
                        + ",\"buffer\":" + juce::String(loadedBlock) + ",\"xruns\":" + juce::String(deviceManager.getXRunCount())
                        + ",\"error\":" + juce::JSON::toString(error) + ",\"scenes\":[";
-        for (int i = 0; i < int(std::size(kScenes)); ++i) j << "[\"" << kScenes[i] << "\"," << juce::JSON::toString(juce::String::fromUTF8(kSceneTitles[i])) << "],";
-        for (int i = 0; i < int(std::size(kNewScenes)); ++i) j << "[\"" << kNewScenes[i] << "\"," << juce::JSON::toString(juce::String::fromUTF8(kNewTitles[i])) << "],";
+        for (int i = 0; i < int(std::size(kScenes)); ++i) if (inApp(kScenes[i])) j << "[\"" << kScenes[i] << "\"," << juce::JSON::toString(juce::String::fromUTF8(kSceneTitles[i])) << "],";
+        for (int i = 0; i < int(std::size(kNewScenes)); ++i) if (inApp(kNewScenes[i])) j << "[\"" << kNewScenes[i] << "\"," << juce::JSON::toString(juce::String::fromUTF8(kNewTitles[i])) << "],";
         j << "[\"improv\",\"Improvisation\"],[\"concert\",\"The whole concert\"]]}";
         live.state(j);
     }

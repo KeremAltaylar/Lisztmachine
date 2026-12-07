@@ -85,7 +85,7 @@ chord    -2.1     828  vst/fb7999/CHORUSED E.PIANO|OSC1 Octave=0.5|OSC2 Octave=0
 pad       0.1    1892  vst/deputy/Pad: No Safe Ground
 harm     -2.0    1549  vst/deputy/Poly: Alto Aaah  # not Resonarium: its resonators burst 13 dB on some notes
 arp     -19.5     752  vst/js80p/Ambient Pluck
-bass     -1.0     231  vst/JC303/|Cutoff=0.3|Resonance=0.3|EnvMod=0.25|Decay=0.7|Drive=0
+bass     -1.0     231  vst/JC303/|Cutoff=0.3|Resonance=0.3|EnvMod=0.25|Decay=0.7|Drive=0.7
 lowcut chord 150
 send chord reverb 0.35
 send pad reverb 0.40
@@ -107,3 +107,20 @@ drumpad 1.5
 # wobble (Spec.wobble 4), darker than Bleach's (150-4000)
 glide bass 0.02
 wobble bass 120 2500
+
+# 2026-12-07 (Kerem: "I want Liquid to sound hard, distortive and low heavy"): the 303 driven (Drive .7) and
+# through its own drive and amp, the 808 sub louder and dirtier, the bass's low cut down so its weight stays,
+# the riff and the percussion harder. Later lines override the ones above.
+drive bass  0.85 2500
+amp bass    0.75 1200 0.65
+lowcut bass 40
+gain bass    3.0
+gain sub     3.0
+drive sub   0.95 2000
+drive riff  0.75 3500
+amp riff    0.60 2000 0.50
+drive perc  0.65 4500
+drive metal 0.60 3500
+drive chord 0.40 3000
+lowcut chord 200
+lowcut pad   200
