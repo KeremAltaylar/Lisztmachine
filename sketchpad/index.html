@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lisztmachine Sketch Pad</title>
+<meta name="claude:search" content="A sketch pad for Lisztmachine's songs: a drum grid and a piano roll where each part of a song can be read, rewritten and played back, with a strip for asking Claude to continue, improve, vary or harmonise what was written. Dark green studio look, like a sequencer or a DAW's MIDI editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Courier+Prime&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a studio tool, quiet and exact; the music is the colour.
+   IDEA: a sequencer's edit window: one part of one song at a time, every instrument a lane.
+   PICTURE: the grid or the roll itself, filling the screen; the playhead the only thing that moves.
+   COLOUR and TYPE: the studio tokens (Design System/Tokens.md): green-biased darks, one accent for Send; Cormorant, Newsreader, Courier Prime.
+   LAYOUT: top bar, then 9 columns of editor and 3 of Ask Claude; everything on one screen. */
+:root{--sunk:oklch(18% 0.012 162);--ground:oklch(24% 0.014 162);--panel:oklch(28% 0.015 162);--raised:oklch(33% 0.016 162);--hair:oklch(36% 0.016 162);
+--ink:oklch(92.5% 0.006 150);--dim:oklch(78% 0.011 150);--faint:oklch(71% 0.013 150);--accent:oklch(83% 0.040 138);--lamp:oklch(88% 0.085 140);
+--t-xs:.78rem;--t-sm:.85rem;--t-base:1rem;--t-lg:1.5rem;--s-1:.25rem;--s-2:.5rem;--s-3:.75rem;--s-4:1rem;--d-fast:180ms;--ease:cubic-bezier(.77,0,.18,1);
+color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sunk);color:var(--ink);font:var(--t-base)/1.45 Newsreader,Georgia,serif}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.app{height:100dvh;display:grid;grid-template-rows:auto auto 1fr auto;gap:var(--s-3);padding:var(--s-4)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-5,1.5rem);padding:var(--s-2) var(--s-4);background:var(--ground);border:1px solid var(--hair);border-radius:8px}
+h1{margin:0;font:600 1.75rem/1.1 'Cormorant Garamond',serif}
+.meta{display:flex;gap:var(--s-4);font:var(--t-sm) 'Courier Prime',monospace;font-variant-numeric:tabular-nums}
+.meta b{font-weight:400;color:var(--faint)}
+.lab{font-size:var(--t-xs);color:var(--faint)}
+select,input[type=number],input[type=text]{background:var(--panel);border:1px solid var(--hair);border-radius:4px;padding:6px 8px;font-size:16px}
+.btn{min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--hair);background:var(--raised);transition:background var(--d-fast) var(--ease)}
+.btn:hover{background:var(--hair)}
+.btn[aria-pressed=true]{border-color:var(--lamp)}
+.round{width:44px;height:44px;border-radius:22px;padding:0;display:grid;place-items:center}
+.right{margin-left:auto;display:flex;gap:var(--s-2);align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.chip{min-height:34px;padding:0 10px;border-radius:6px;border:1px solid var(--hair);background:var(--panel);font-size:var(--t-sm);display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed=true]{border-color:var(--lamp);background:var(--raised)}
+.chip small{font:var(--t-xs) 'Courier Prime',monospace;color:var(--dim)}
+.chip.edited::after{content:'';width:6px;height:6px;border-radius:3px;background:var(--lamp)}
+.main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--s-3);min-height:0}
+.ed{grid-column:span 9;display:grid;grid-template-rows:auto auto auto 1fr;gap:var(--s-2);min-height:0}
+.ask{grid-column:span 3;display:flex;flex-direction:column;gap:var(--s-2);background:var(--ground);border:1px solid var(--hair);border-radius:8px;padding:var(--s-4);min-height:0}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{min-height:40px;padding:0 18px;border-radius:6px 6px 0 0;border:1px solid var(--hair);border-bottom:0;background:var(--sunk);color:var(--dim)}
+.tab[aria-selected=true]{background:var(--ground);color:var(--ink)}
+.row{display:grid;grid-template-columns:182px 1fr;gap:var(--s-2);align-items:center}
+.chords{display:grid;gap:2px}
+.chord{height:34px;border-radius:4px;border:1px solid var(--hair);background:var(--panel);display:flex;justify-content:space-between;align-items:center;padding:0 8px;font:var(--t-sm) 'Courier Prime',monospace}
+.chord span{color:var(--faint)}
+.stage{position:relative;background:var(--ground);border:1px solid var(--hair);border-radius:8px;padding:var(--s-3);min-height:0;display:flex;flex-direction:column;gap:4px}
+.lane{display:grid;grid-template-columns:170px 1fr;gap:var(--s-2);align-items:stretch;flex:1;min-height:18px;max-height:56px}
+.lname{display:flex;align-items:center;gap:6px;text-align:left;background:none;border:0;padding:0 4px;border-radius:4px;white-space:nowrap;overflow:hidden}
+.lname span{font-size:var(--t-sm)}
+.lname small{font-size:var(--t-xs);color:var(--faint);overflow:hidden;text-overflow:ellipsis}
+.lname[aria-pressed=true]{opacity:.45}
+.cells{display:grid;gap:1px}
+.cell{border:0;padding:0;border-radius:2px;background:var(--sunk)}
+.cell.beat{background:var(--panel)}.cell.bar{background:var(--raised)}
+.cell.on{background:var(--lamp)}.cell.soft{background:color-mix(in oklch,var(--lamp) 55%,var(--panel))}
+.cell:hover{outline:1px solid var(--dim)}
+.roll{position:relative;flex:1;display:grid;grid-template-columns:170px 1fr;gap:var(--s-2);min-height:0}
+.keys{display:flex;flex-direction:column}
+.keys div{flex:1;display:flex;align-items:center;padding-left:8px;font:var(--t-xs) 'Courier Prime',monospace;color:var(--dim);border-bottom:1px solid var(--sunk)}
+.cv{position:relative;min-height:0}.cv canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.head{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);pointer-events:none;display:none}
+.add{min-height:34px;border:1px dashed var(--hair);border-radius:6px;background:none;color:var(--dim)}
+h2{margin:0;font:600 1.5rem/1.1 'Cormorant Garamond',serif}
+textarea{resize:none;background:var(--panel);border:1px solid var(--hair);border-radius:4px;padding:8px;font-size:16px}
+.send{min-height:44px;border:0;border-radius:6px;background:var(--accent);color:var(--sunk);font-weight:500}
+.send:disabled{opacity:.5;cursor:default}
+.note{margin:0;font-size:var(--t-sm);color:var(--dim)}
+.takes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:0}
+.take{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--hair)}
+.take div{display:flex;flex-direction:column}.take small{font-size:var(--t-xs);color:var(--faint)}
+.take .acts{flex-direction:row;gap:4px}
+.foot{display:flex;flex-wrap:wrap;gap:var(--s-4);font-size:var(--t-xs);color:var(--faint)}
+.foot span:last-child{margin-left:auto;font-family:'Courier Prime',monospace}
+.msg{display:grid;place-items:center;flex:1;color:var(--dim);text-align:center;padding:var(--s-4)}
+.err{color:oklch(80% 0.09 60)}
+.pages{display:flex;gap:4px}
+.lanes-pick{display:flex;flex-wrap:wrap;gap:4px}
+dialog{background:var(--ground);color:var(--ink);border:1px solid var(--hair);border-radius:8px;padding:var(--s-4);max-width:420px}
+dialog::backdrop{background:oklch(10% 0.01 162 / .6)}
+@media (max-height:820px){.foot{display:none}.app{gap:var(--s-2);padding:var(--s-2) var(--s-3)}.ask{padding:var(--s-3)}h1{font-size:1.5rem}.asks .chip{min-height:38px}}
+.app>*{min-height:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:900px){.ed,.ask{grid-column:span 12}.app{height:auto;min-height:100dvh}.stage{min-height:420px}.ask{order:-1}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <h1>Sketch Pad</h1>
+    <label class="lab" style="display:flex;flex-direction:column;gap:2px">Song <select id="song" aria-label="Song"></select></label>
+    <div class="meta" id="meta"></div>
+    <div class="right">
+      <button class="btn round" id="play" aria-label="Play the part"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg></button>
+      <button class="btn round" id="stop" aria-label="Stop"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" fill="currentColor"/></svg></button>
+      <button class="btn" id="undo" disabled>Undo</button>
+      <button class="btn" id="revert">Back to the song's notes</button>
+    </div>
+  </header>
+  <nav class="row" aria-label="Song parts"><span class="lab">Part</span><div class="chips" id="parts"></div></nav>
+  <div class="main">
+    <section class="ed" aria-label="Editor">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="row" id="pickrow"><span class="lab" id="picklab">Lane</span><div class="lanes-pick" id="pick"></div></div>
+      <div class="row" id="chordrow"><span class="lab">Chords <small>(heard in the harmony)</small></span><div class="chords" id="chords"></div></div>
+      <div class="stage" id="stage"><div class="msg">Loading the songs…</div></div>
+    </section>
+    <aside class="ask" aria-label="Ask Claude">
+      <h2>Ask Claude</h2>
+      <div class="chips" id="asks"></div>
+      <label class="lab" style="display:flex;flex-direction:column;gap:4px">Your note
+        <textarea id="text" rows="2" placeholder="What should change, or where it should go next"></textarea></label>
+      <button class="send" id="send">Send to Claude</button>
+      <p class="note" id="status">Your edits stay in this browser until you send them.</p>
+      <h3 class="lab" style="margin:0;font-weight:400">Takes for this song</h3>
+      <ol class="takes" id="takes"><li class="note">No takes yet. Send a part and Claude's answers appear here.</li></ol>
+    </aside>
+  </div>
+  <footer class="foot"><span>Rhythm: click a cell to add or remove a hit. Roll: click to add a note, drag to move it, drag its end to lengthen, shift-drag up or down for velocity, double-click to delete.</span><span>Light preview sounds here; takes come back rendered with the song's instruments.</span></footer>
+</div>
+<dialog id="addDlg"><form method="dialog" style="display:flex;flex-direction:column;gap:12px">
+  <h2>Add an instrument</h2>
+  <label class="lab" style="display:flex;flex-direction:column;gap:4px">Which instrument, and what for?<input type="text" id="addText" placeholder="e.g. a hang drum answering the choir"></label>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" value="cancel">Cancel</button><button class="send" style="padding:0 16px" value="ok" id="addOk">Ask Claude to add it</button></div>
+</form></dialog>
+<script src="pad.js"></script>
+</body>
+</html>
