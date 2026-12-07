@@ -79,12 +79,12 @@ lowcut bass 90
 # The percussion section (modal: struck and shaken objects, tuned to the chords)
 ground   0.0    1000  internal/modal-log
 body     0.0    1000  internal/modal-skin
-mallet   0.0    1000  internal/modal-bowl
+mallet   0.0    1000  sfz/Hang-D-minor SFZ+FLAC-20220330/wake-hang.sfz  # 2026-12-07 (Kerem: "add hang drum to hollow wake"): was internal/modal-bowl
 texture  0.0    1000  internal/modal-chain
 impact   0.0    1000  internal/modal-plate
 gain ground  -21.6
 gain body    -12.5
-gain mallet  -29.9
+gain mallet  13.0  # the hang (2026-12-07): hits a median 13 dB under the mix around them, peaks level with the arpeggio; the bowl sat at -29.9
 gain texture -19.2
 gain impact -4.0
 comp body -24 3 8 90 0.35

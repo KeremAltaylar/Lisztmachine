@@ -48,6 +48,7 @@ cp "$I/doom-baritone.sfz" "$I/doom-drone.sfz" "$I/wake-baritone.sfz" "$I/wake-dr
 cp "$I/dc-erhu-trio.sfz" "$LIB/lib/aliexpress-erhu_v1000/Programs/" 2>/dev/null
 cp "$I/lm-cello.sfz" "$LIB/lib/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/" 2>/dev/null
 cp "$I/noir-sax.sfz" "$I/wcc-bass-sax.sfz" "$LIB/lib/Weresax/Programs/" 2>/dev/null
+cp "$I/wake-hang.sfz" "$LIB/lib/Hang-D-minor SFZ+FLAC-20220330/" 2>/dev/null  # Hollow Wake's hang, every key
 cp "$I/lisztmachine-ocarina-8va.sfz" "$LIB/lib/Ocarina SFZ+FLAC-20241002/" 2>/dev/null  # Basilica's ocarina, an octave up
 mkdir -p "$LIB/lib/naga" && cp "$I"/naga/* "$LIB/lib/naga/"  # Naga Diablo: its own kick, stick and wood samples (2026-12-06)
 mkdir -p "$LIB/lib/gorgon" && cp "$I"/gorgon/* "$LIB/lib/gorgon/"  # Gorgon Diablo: its harder kick (2026-12-06)
