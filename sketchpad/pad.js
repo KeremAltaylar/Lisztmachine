@@ -91,7 +91,7 @@ function render() {
   $('tabs').innerHTML = GROUPS.map(([g, n]) => `<button class="tab" role="tab" data-g="${g}" aria-selected="${g === S.tab}">${n}</button>`).join('');
   $('chords').style.gridTemplateColumns = `repeat(${w.bars},minmax(0,1fr))`;
   $('chords').innerHTML = chordNames(w).map((c, i) => `<div class="chord"><span>${S.page * 8 + i + 1}</span>${esc(c)}</div>`).join('');
-  $('asks').innerHTML = ['Continue', 'Improve', 'Vary', 'Harmonise'].map((a) => `<button class="chip" data-ask="${a}" aria-pressed="${a === S.ask}" style="flex:1 1 45%;justify-content:center;min-height:44px">${a}</button>`).join('');
+  $('asks').innerHTML = ['Continue', 'Improve', 'Vary', 'Harmonise'].map((a) => `<button class="chip" data-ask="${a}" aria-pressed="${a === S.ask}" style="flex:1 1 45%;justify-content:center">${a}</button>`).join('');
   if (S.tab === 'rhythm') renderGrid(w); else renderRoll(w);
   renderTakes();
 }
@@ -237,11 +237,40 @@ function chordsOnly() { $('chords').innerHTML = chordNames(win()).map((c, i) => 
 
 // ------------------------------------------------------------------ preview audio (a lookahead scheduler; sounds are stand-ins)
 let ctx = null, out = null, bufs = {}, timer = 0, t0 = 0, cursor = 0, playing = false, voices = 0;
+// The song's effects, from its palette: a reverb send per lane (send all / send <part>) and the tempo-synced delays
+// (delay <part> beats feedback mix; 'throws' lanes send half). ponytail: no shimmer, and a generated room, not the engine's reverb.
+let verb = null, buses = {}, busSong = '', fxOn = localStorage.getItem('pad:fx') !== 'off';
+function room(sec) {
+  const n = Math.round(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { lp += .35 * (Math.random() * 2 - 1 - lp); d[i] = lp * Math.exp(-5 * i / n) * Math.min(1, i / (ctx.sampleRate * .012)); } }
+  return b;
+}
+function bus(l) {
+  if (busSong !== S.song.id) { dropBuses(); busSong = S.song.id; }
+  if (buses[l.id]) return buses[l.id].g;
+  const fx = S.song.fx || { reverb: { '*': .2 }, delay: {} }, g = ctx.createGain(), sends = [], nodes = [g];
+  g.connect(out);
+  const rv = fx.reverb[l.id] ?? fx.reverb['*'] ?? 0;
+  if (rv) { const s = ctx.createGain(); s.gain.value = fxOn ? rv : 0; g.connect(s).connect(verb); sends.push([s, rv]); }
+  const D = fx.delay[l.id];
+  if (D) {
+    const s = ctx.createGain(), dl = ctx.createDelay(4), fb = ctx.createGain(), amt = D[2] * (D[3] ? .5 : 1);
+    s.gain.value = fxOn ? amt : 0; dl.delayTime.value = D[0] * 60 / S.song.bpm; fb.gain.value = Math.min(.9, D[1]);
+    g.connect(s).connect(dl); dl.connect(fb).connect(dl); dl.connect(out); sends.push([s, amt]); nodes.push(dl, fb);
+  }
+  buses[l.id] = { g, sends, nodes }; return g;
+}
+function dropBuses() { for (const k in buses) for (const n of buses[k].nodes) n.disconnect(); buses = {}; }
+function setFx(on) {
+  fxOn = on; localStorage.setItem('pad:fx', on ? 'on' : 'off'); $('fx').setAttribute('aria-pressed', on);
+  if (ctx) for (const k in buses) for (const [s, v] of buses[k].sends) s.gain.setTargetAtTime(on ? v : 0, ctx.currentTime, .03);
+}
 async function ensureAudio() {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12;
     out = ctx.createGain(); out.gain.value = .8; out.connect(lim).connect(ctx.destination);
+    verb = ctx.createConvolver(); verb.buffer = room(3.2); const wet = ctx.createGain(); wet.gain.value = 1.75; // measured: puts the reverb about 9.5 dB under the dry mix, as in the engine verb.connect(wet).connect(out);
     for (const k of new Set(Object.values(HIT))) fetch(`hits/${k}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((d) => { bufs[k] = d; }).catch(() => {});
   }
   if (ctx.state !== 'running') await ctx.resume();
@@ -252,17 +281,17 @@ function voice(l, n, when) {
   if (l.group === 'rhythm') {
     const b = bufs[HIT[l.id] || 'rim']; if (!b) return;
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = Math.pow(vel, 1.5) * .9;
-    s.connect(g).connect(out); s.start(when); voices++; s.onended = () => voices--; return;
+    s.connect(g).connect(bus(l)); s.start(when); voices++; live.add(s); s.onended = () => { voices--; live.delete(s); }; return;
   }
   const P = { bass: ['sawtooth', 380, .004, .12, .32], harmony: ['triangle', 1500, .08, .5, .1], melody: ['triangle', 3200, .01, .25, .2] }[l.group];
   const f = 440 * Math.pow(2, (n[2] - 69) / 12), g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = P[1];
   const oscs = (l.group === 'harmony' ? [-6, 6] : [0]).map((c) => { const o = ctx.createOscillator(); o.type = P[0]; o.frequency.value = f; o.detune.value = c; o.connect(lp); return o; });
-  lp.connect(g).connect(out);
+  lp.connect(g).connect(bus(l));
   const peak = P[4] * (.4 + .6 * vel), end = when + dur;
   g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak, when + P[2]);
   g.gain.setValueAtTime(peak, Math.max(when + P[2], end)); g.gain.setTargetAtTime(0, Math.max(when + P[2], end), P[3] / 5);
-  for (const o of oscs) { o.start(when); o.stop(end + P[3] * 1.2); }
-  voices++; oscs[0].onended = () => voices--;
+  for (const o of oscs) { o.start(when); o.stop(end + P[3] * 1.2); live.add(o); o.onended = () => live.delete(o); }
+  voices++; oscs[0].addEventListener('ended', () => voices--);
 }
 function tick() {
   const w = win(), spb = 60 / S.song.bpm, len = w.to - w.from;
@@ -279,7 +308,14 @@ async function play() {
   await ensureAudio(); stop(); playing = true; cursor = 0; t0 = ctx.currentTime + .08;
   timer = setInterval(tick, 25); tick(); requestAnimationFrame(head);
 }
-function stop() { playing = false; clearInterval(timer); const h = $('head'); if (h) h.style.display = 'none'; }
+const live = new Set(); // every scheduled source, so Stop silences notes still held or not yet started
+function stop() {
+  playing = false; clearInterval(timer); const h = $('head'); if (h) h.style.display = 'none';
+  if (!ctx || !live.size) return;
+  const now = ctx.currentTime, gone = [...live]; live.clear();
+  out.gain.cancelScheduledValues(now); out.gain.setTargetAtTime(0, now, .015);
+  setTimeout(() => { for (const s of gone) try { s.stop(); } catch (e) {} dropBuses(); out.gain.setTargetAtTime(.8, ctx.currentTime, .01); }, 90);
+}
 function head() {
   if (!playing) return; const h = $('head'); const w = win(), spb = 60 / S.song.bpm, len = w.to - w.from;
   const tgt = document.querySelector('#stage .cells, #stage canvas');
@@ -308,7 +344,7 @@ function subscribeTakes() {
 }
 function renderTakes() {
   if (!S.takes.length) { $('takes').innerHTML = '<li class="note">No takes yet. Send a part and Claude\'s answers appear here.</li>'; return; }
-  $('takes').innerHTML = S.takes.map((t, i) => `<li class="take"><div><span>${esc(t.name || 'Take ' + (i + 1))}</span><small>${esc(t.meta || '')}</small></div>
+  $('takes').innerHTML = S.takes.map((t, i) => `<li class="take" title="${esc(t.meta || '')}"><div><span>${esc(t.name || 'Take ' + (i + 1))}</span><small>${esc(t.meta || '')}</small></div>
     <div class="acts">${/^takes\/[\w.-]+\.mp3$/.test(t.audio || '') ? `<button class="btn" data-listen="${i}" aria-label="Listen to the rendered take">Listen</button>` : ''}<button class="btn" data-open="${i}">Open</button></div></li>`).join('');
 }
 let audioEl = null;
@@ -359,9 +395,11 @@ $('pick').onclick = (e) => { const b = e.target.closest('button'); if (!b) retur
 $('stage').onclick = (e) => { if (e.target.closest('.cell')) gridClick(e); const m = e.target.closest('[data-mute]'); if (m) { const id = m.dataset.mute; S.muted.has(id) ? S.muted.delete(id) : S.muted.add(id); m.setAttribute('aria-pressed', S.muted.has(id)); } };
 $('asks').onclick = (e) => { const b = e.target.closest('[data-ask]'); if (b) { S.ask = b.dataset.ask; render(); } };
 $('takes').onclick = takeAction;
+$('fx').onclick = () => setFx(!fxOn); $('fx').setAttribute('aria-pressed', fxOn);
 $('play').onclick = play; $('stop').onclick = stop; $('send').onclick = send;
 $('undo').onclick = () => { const u = S.undo.pop(); if (!u) return; lane(u[0]).notes = u[1]; S.sel = null; changed(u[0]); $('undo').disabled = !S.undo.length; render(); };
 $('revert').onclick = () => { stop(); try { localStorage.removeItem('pad:' + S.song.id); } catch (e) {} openSong(S.song.id); $('status').textContent = 'Back to the song\'s own notes.'; };
 $('addOk').onclick = addInstrument;
 boot(); connect();
+window.padProbe = () => ({ ctx, out, buses, verb }); // for measuring the preview from the console
 }

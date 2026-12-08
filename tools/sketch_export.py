@@ -34,6 +34,16 @@ def sound_names(scene):
         out[t[0]] = n.replace('_', ' ').replace('-', ' ')
     return out
 
+def effects(scene):
+    """the palette's reverb sends and delays, for the pad's preview: reverb {part or '*': send}, delay {part: [beats, feedback, mix, throws]}"""
+    fx = {'reverb': {}, 'delay': {}, 'shimmer': 0}
+    for line in open(os.path.join(ROOT, 'sounds', scene + '.txt'), encoding='utf-8'):
+        t = re.sub(r'#.*', '', line).split()
+        if len(t) == 4 and t[0] == 'send' and t[2] == 'reverb': fx['reverb']['*' if t[1] == 'all' else t[1]] = float(t[3])
+        elif len(t) >= 5 and t[0] == 'delay': fx['delay'][t[1]] = [float(t[2]), float(t[3]), float(t[4]), int('throws' in t)]
+        elif len(t) == 2 and t[0] == 'shimmer': fx['shimmer'] = float(t[1])
+    return fx
+
 def export(scene, title, d):
     mid = os.path.join(d, scene + '1.mid'); sec = os.path.join(d, scene + '1.sections.txt')
     m = mido.MidiFile(mid); tpb = m.ticks_per_beat
@@ -60,7 +70,7 @@ def export(scene, title, d):
             for n in notes: pcs[n[2] % 12] += n[1]
         lanes.append({'id': name, 'label': NAMES.get(name, name.title()), 'sound': {'none': 'silent'}.get(snd.get(name, ''), snd.get(name, '')), 'group': g, 'notes': notes})
     scale = sorted(p for p, _ in pcs.most_common(7))
-    song = {'id': scene, 'title': title, 'bpm': bpm, 'scale': scale, 'parts': parts, 'lanes': lanes}
+    song = {'id': scene, 'title': title, 'bpm': bpm, 'scale': scale, 'parts': parts, 'lanes': lanes, 'fx': effects(scene)}
     out = os.path.join(ROOT, 'sketchpad', 'songs', scene + '.json')
     json.dump(song, open(out, 'w', encoding='utf-8'), separators=(',', ':'))
     return {'id': scene, 'title': title, 'bpm': bpm, 'bars': parts[-1]['bar'] + parts[-1]['bars'], 'parts': len(parts),
