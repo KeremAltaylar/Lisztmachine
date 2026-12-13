@@ -482,6 +482,39 @@ const G::Spec kBasilica {
     .wobble = 8, .lift = 2, .peakMode = &kHungarianMinor, .darkMode = &kPhrygian, .darkProg = { 0, 1, 0, 5 },
 };
 
+// ---- 2026-12-13 (Kerem: "if I don't play there is only one pad in the song, so when I play these start to build up";
+// a new song, the others untouched). Summoning (working title): the composer writes the whole band all the way through
+// (every layer in every part, no stops or silences at part changes), and the engine lets through only what his
+// drumming has opened (sounds/summon.txt "live" lines, Follow.h): the pad alone when he is silent, the band gathering
+// layer by layer as he plays, the machine's percussion stepping back where he plays dense. Its sounds are Hollow
+// Wake's for now. A Swans-like slow crescendo: one minor progression returning, i VI III VII, the drone guitar
+// re-picking, the choir and the cello singing long notes over it. Moderate tempo, so he can drive it or hold it.
+const G::Spec kSummon {
+    .scene = "summon", .title = "Summoning",
+    .bpmLo = 104, .bpmHi = 108, .mode = &kAeolian, .tonics = { 4, 9, 2, 11, 7 },
+    .progs = { { { 0, 5, 2, 6 }, { 3, 0, 5, 4 }, { 0, 6, 5, 4 } } }, .preRoot = 4,
+    .form = { { { "Ember", 16, .55f, "PSHCBUADFGYMTIRW" }, { "Kindling", 16, .70f, "PSHCBUADFGYMTIRW" },
+                { "Coal", 16, .80f, "PSHCBUADFGYMTIRW" }, { "Furnace", 16, .95f, "PSHCBUADFGYMTIRW" },
+                { "Ash", 16, .65f, "PSHCBUADFGYMTIRW" }, { "Slag", 16, .85f, "PSHCBUADFGYMTIRW" },
+                { "Pyre", 24, 1.0f, "PSHCBUADFGYMTIRW*" }, { "Cinders", 16, .60f, "PSHCBUADFGYMTIRW" } } },
+    .pulse = part("", "", ""), // no ghost kick: his real kick ducks the mix (Engine::liveHit)
+    .metal = part("", "......1.......2.", "..1...1...2...1."),
+    .tick = part("", "..2.......2.....", "..2...2...2...2."),
+    .perc = part("", "....1.......1...", "....1..1....1.2."),
+    .bass = part("x---------------", "x-------x-------", "x-----x-x-------"),
+    .chord = part("x-------------------------------", "x-----------------------------..", "x-----------------------------.."),
+    // a breath before each new note: held into the next one the 808 slides and never strikes again, and fades away
+    .sub = part("x-------------..", "x-----..x-----..", "x-----x-^-----.."),
+    .ground = part("1...............", "1.....1...1.....", "1.....1...1...2."),
+    .body = part("", "....o.......o...", "..o...o...o.o..o"),
+    .mallet = part("1.......3.......", "1...3...2...4...", "1.3.2.4.1.3.2.5."),
+    .texture = part("x---------------", "x---------------", "x-------x-------"),
+    .arpRate = { 8, 16, 16 }, .arpLenLo = 5, .arpLenHi = 7, .arpDensLo = .8f, .arpDensHi = 1.0f, .arpGate = .9f,
+    .arpLo = 55, .arpHi = 79, .percLo = 33, .percHi = 48, .malletHi = 79 /* the hang (wake-hang.sfz: 52-79) */, .ext = 1, .hook = false,
+    .riff = G::RiffStyle::Drone, .riffLo = 31, .summit = G::Summit::Pedal, .ends = false, .legato = true, .gaze = true,
+    .leadLo = 57, .leadHi = 74, .sing = true, .pedal = true, .seamless = true, .flow = true,
+};
+
 bool is(const char* a, const char* b) { return std::strcmp(a, b) == 0; }
 
 } // namespace
@@ -494,7 +527,7 @@ const std::vector<const G::Spec*>& GenreComposer::all()
 
 const std::vector<const G::Spec*>& GenreComposer::extra()
 {
-    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica };
+    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica, &kSummon };
     return v;
 }
 

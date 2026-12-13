@@ -599,6 +599,14 @@ private:
         if (pi >= 0 && pi < numIn && in[pi] != nullptr) pad2.process(in[pi], n, loadedRate > 0 ? loadedRate : 48000.0);
         if (padTest.exchange(false) && engine) engine->padHit(0.8f);
         const juce::SpinLock::ScopedLockType sl(audioLock); // held by the message thread only to swap the engines
+        // Follow (a song with "live" lines, 2026-12-13): his kick and the drum pad build the song; the page's lock holds it
+        if (engine && engine->follows())
+        {
+            engine->followLock = followLock.load();
+            if (const int h = onset.hits.load(); h != kickSeen) { kickSeen = h; engine->liveHit(onset.lastPeak.load(), true); }
+            if (const int h = pad2.hits.load(); h != padSeenLive) { padSeenLive = h; engine->liveHit(0, false); }
+        }
+        else { kickSeen = onset.hits.load(); padSeenLive = pad2.hits.load(); }
         // the drum pad on input 2: a note on the playing song's pad synth, as hard as the hit (the page's mapping, 30 dB of range)
         if (const int h = pad2.hits.load(); h != pad2Seen)
         {
@@ -835,6 +843,7 @@ private:
             props.getUserSettings()->setValue(kick ? "kickIn" : "padIn", v);
             allInputs();
         }
+        else if (c.startsWith("follow/")) followLock = juce::jlimit(-1, 5, c.fromFirstOccurrenceOf("follow/", false, false).getIntValue()); // the lock switch
         else if (c == "padtest") padTest = true; // one note on the drum pad's synth, as a hit would play it
         else if (c.startsWith("pad2thr/")) // the drum pad's threshold (the page's { } keys)
         {
@@ -949,7 +958,12 @@ private:
         for (int r = 0; r < 4; ++r) j << juce::String(std::sqrt(role[r]), 5) << ",";
         j << juce::String(std::sqrt(bus[0]), 5) << "," << juce::String(std::sqrt(bus[1]), 5) << "," << juce::String(master, 5)
           << "],\"in\":" << juce::String(onset.meterOut.load(), 5) << ",\"in2\":" << juce::String(pad2.meterOut.load(), 5)
-          << ",\"hits2\":" << pad2.hits.load() << "}";
+          << ",\"hits2\":" << pad2.hits.load();
+        if (engine->follows()) // Follow: the level, the last bar's hits, their two-bar average, dense, the lock
+            j << ",\"follow\":{\"level\":" << engine->followLevel.load() << ",\"hits\":" << engine->followHits.load()
+              << ",\"avg\":" << juce::String(engine->followAvg.load(), 1) << ",\"dense\":" << (engine->followDense.load() ? "true" : "false")
+              << ",\"lock\":" << followLock.load() << "}";
+        j << "}";
         live.post("lv", j);
     }
 
@@ -999,7 +1013,8 @@ private:
             meterOut = meter;
         }
     } onset, pad2; // input 1 the kick (the visuals), input 2 the drum pad (a note)
-    int hitsSent = 0, pad2Seen = 0, padSent = 0;
+    int hitsSent = 0, pad2Seen = 0, padSent = 0, kickSeen = 0, padSeenLive = 0;
+    std::atomic<int> followLock { -1 }; // the page's lock switch: -1 the song follows his drums, 0..5 holds that level
     std::atomic<int> padStruck { 0 }, padNote { 60 }; // drum-pad notes played (audio thread), the last one
     double padDb = 0; // the drum pad's level, dB (-60: off)
     std::atomic<int> kickIn { 0 }, padIn { 1 }, numInputs { 0 }; // the kick's and the drum pad's input (0 = input 1), how many there are

@@ -302,6 +302,9 @@ static float feedbackBus = -1;                 // --feedback-bus 0..0.8: the fee
 static bool gRaw = false;                      // --raw: without the mix stage (ducking, low cuts, width, glue)
 static double gBridge = 0;                      // --bridge <s>: the song after its concert bridge (Bridge, Composer.cpp)
 static double gDrumSolo = 0;                   // --drum-solo <s>: the concert's opening Solo before the song (testing the drum pad in it)
+// --drummer "bars:kicks,...": a stand-in for Kerem at the kit (Follow songs): that many bars with that many kicks a bar,
+// evenly spaced, one stretch after another (0 kicks: silent); the kick reaches the engine as his input-1 hits do
+static juce::String gDrummer;
 static double gPadEvery = 0;                   // --pad-every <beats>: a drum-pad hit that often (testing the pad's sound)
 static int gBlock = 512;                       // --block <samples>
 static bool gSerial = false;                    // --serial: every track on one thread (the parallel tracks checked against it)
@@ -500,8 +503,28 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
         stemBuf.clear();
         if (gPadEvery > 0 && int64_t(double(done + block) * c->bpm() / 60.0 / sr / gPadEvery) > int64_t(double(done) * c->bpm() / 60.0 / sr / gPadEvery))
             engine.padHit(0.8f);
+        if (gDrummer.isNotEmpty())
+        {
+            static std::vector<double> kicks; // in beats
+            if (kicks.empty())
+            {
+                int bar0 = 0;
+                for (auto& part : juce::StringArray::fromTokens(gDrummer, ",", ""))
+                {
+                    const int nb = part.upToFirstOccurrenceOf(":", false, false).getIntValue(), k = part.fromFirstOccurrenceOf(":", false, false).getIntValue();
+                    for (int b = 0; b < nb; ++b) for (int i = 0; i < k; ++i) kicks.push_back(4.0 * (bar0 + b) + 4.0 * i / k);
+                    bar0 += nb;
+                }
+                kicks.push_back(1e12);
+            }
+            static size_t ki = 0;
+            const double b1 = double(done + block) * c->bpm() / 60.0 / sr;
+            for (; kicks[ki] < b1; ++ki) engine.liveHit(0.25f, true);
+        }
         const auto tb = juce::Time::getMillisecondCounterHiRes();
         engine.render(buf.getArrayOfWritePointers(), 2, block);
+        if (gDrummer.isNotEmpty() && done % (int64_t(sr) / block * block) < block) // once a second: the level the song plays at
+            std::cout << "follow " << juce::String(double(done) / sr, 1) << " s: level " << engine.followLevel.load() << (engine.followDense.load() ? " dense" : "") << "\n";
         if (gPadEvery > 0 && engine.padStruck.exchange(0) > 0) std::cout << "drum pad note " << engine.padStruckNote.load() << " at " << juce::String(double(done) / sr, 2) << " s" << std::endl;
         blockMs.push_back({ juce::Time::getMillisecondCounterHiRes() - tb, double(done) / sr }); // a spike here is a crackle live
         writer->writeFromAudioSampleBuffer(buf, 0, block);
@@ -574,6 +597,7 @@ int main(int argc, char** argv)
     gSerial = args.contains("--serial");
     gStems = args.contains("--stems");
     if (int i = args.indexOf("--pad-every"); i >= 0) gPadEvery = args[i + 1].getDoubleValue();
+    if (int i = args.indexOf("--drummer"); i >= 0) gDrummer = args[i + 1];
     if (int i = args.indexOf("--drum-solo"); i >= 0) gDrumSolo = args[i + 1].getDoubleValue();
     if (int i = args.indexOf("--bridge"); i >= 0) gBridge = args[i + 1].getDoubleValue();
     if (int i = args.indexOf("--block"); i >= 0) gBlock = juce::jlimit(32, 4096, args[i + 1].getIntValue());

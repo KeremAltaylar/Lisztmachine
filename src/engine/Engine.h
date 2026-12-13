@@ -1,5 +1,6 @@
 #pragma once
 #include "Composer.h"
+#include "Follow.h"
 #include <cmath>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -78,6 +79,15 @@ struct Palette
     float releaseS[kMaxTracks] = {};    // "release <track> seconds": a Surge sound's amp envelope lets go at least this slowly
     float sends[kMaxTracks][2];         // "send <track>|all delay|reverb amount": over the scene's sends; -1 keeps them
     float shimmer = 0;                  // "shimmer amount": the reverb also fed an octave up
+    // Follow (2026-12-13): the song builds as Kerem plays. "live <track> <level> [inMs]": the track sounds from that level
+    // up (0 the pad alone .. 5 the whole band), opening on the bar line over inMs (5 unless said); "livethin <track>...":
+    // those step back while his drums are dense; "livefollow up2 up3 up4 up5 denseOn denseOff rise": Follow's thresholds
+    // (kicks a bar). No "live" line: the song does not follow (every other song).
+    int liveLevel[kMaxTracks] = {};
+    float liveInMs[kMaxTracks] = {};
+    uint32_t liveThin = 0;
+    bool follows = false;
+    Follow follow;
     juce::String padPatch;              // "drumpad gainDb Category/Patch": the Surge sound the drum pad (input 2) plays;
     float padGainDb = 0;
     bool padGainSet = false;            // a 'drumpad' line set the level (with or without a patch)                // none: one of the song's own keys, bells or plucks (Engine::load)
@@ -486,6 +496,14 @@ public:
     // climb the chord. 2026-11-20 (Kerem: "shorter notes, not plucks, short but decay sustained ... a little different
     // than the songs synths so they are noticeable"): its own struck voice in every song, ringing out. Any thread.
     void padHit(float velocity) { padHit_ = juce::jlimit(0.05f, 1.0f, velocity); }
+    // Follow (palette "live" lines): a hit Kerem played, on the audio thread before render(). The kick also ducks the
+    // mix as the composer's ghost kick does in other songs; the drum pad only counts as playing.
+    void liveHit(float peak, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, peak * 4)); ++liveHits_; }
+    bool follows() const { return palette_.follows; }
+    std::atomic<int> followLock { -1 };   // -1: the song follows his drums; 0..5: it holds that level (the lock switch)
+    std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last bar's hits (for the page)
+    std::atomic<float> followAvg { 0 };
+    std::atomic<bool> followDense { false };
     std::atomic<int> padStruck { 0 };      // notes struck since the app last read it (exchange(0)), the last one's note
     std::atomic<int> padStruckNote { 60 };
     juce::String padInfo() const { return pad_.patch.isEmpty() ? juce::String("no sound") : pad_.patch + pad_.info + (pad_.plugin ? "" : " (not loaded)"); } // which sound, and anything its envelope refused
@@ -604,7 +622,12 @@ private:
         std::vector<float> gains;     // this block's gain curve (each track its own: the tracks render in parallel)
         bool out = false;             // this block's sound is in `mix`, ready to be summed
         float cost = 0;               // how long it takes, smoothed (the heaviest are started first)
+        float liveG = 1, liveTo = 1, liveNext = 1; // Follow's gate: now, its target, the target from this block's bar line
     };
+    int liveHits_ = 0;   // hits in the bar so far (audio thread)
+    float liveKick_ = 0; // a kick waiting to duck the next block
+    int liveAt_ = -1;    // this block's bar line (a sample in it), -1: none
+    Follow follow_;
     juce::String loadInto(Slot& slot, int track, int entry);
     void guarded(const std::function<void()>& f) { if (onMessageThread) onMessageThread(f); else f(); }
     void changeSound(int track, int at);

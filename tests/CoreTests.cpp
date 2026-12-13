@@ -2,6 +2,7 @@
 #include "Composer.h"
 #include "Genres.h"
 #include "Improv.h"
+#include "Follow.h"
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
@@ -301,6 +302,31 @@ int main()
         CHECK(bridgePulses == 0, "hertz: %d pulses in its bridge", bridgePulses);
     }
     seed = 0;
+
+    {   // Follow (Summoning): silent = the pad alone; playing builds a level per `rise` bars up to the kick density's
+        // ceiling; one silent bar holds, four reach 0; dense switches with hysteresis
+        Follow f;
+        int lv = 0;
+        for (int b = 0; b < 4; ++b) lv = f.bar(0);
+        CHECK(lv == 0, "follow: silent bars gave level %d", lv);
+        lv = f.bar(8);
+        CHECK(lv == 1, "follow: the first played bar gave %d, not 1 at once", lv);
+        for (int b = 0; b < 12; ++b) lv = f.bar(8);
+        CHECK(lv == 5 && f.dense, "follow: steady eighths reached %d (dense %d), not 5 and dense", lv, int(f.dense));
+        lv = f.bar(6);
+        CHECK(f.dense, "follow: dense let go at avg %.1f, above its off threshold", f.avg);
+        lv = f.bar(0);
+        CHECK(lv == 5, "follow: one silent bar dropped to %d (should hold)", lv);
+        lv = f.bar(0); lv = f.bar(0); lv = f.bar(0);
+        CHECK(lv == 0, "follow: four silent bars left level %d", lv);
+        f.reset();
+        for (int b = 0; b < 20; ++b) lv = f.bar(2);
+        CHECK(lv == 2, "follow: two kicks a bar settled at %d, not 2", lv);
+        Follow g;
+        for (int b = 0; b < 20; ++b) g.bar(4);
+        CHECK(g.level == 3 && !g.dense, "follow: four kicks a bar settled at %d dense %d", g.level, int(g.dense));
+        CHECK(GenreComposer::find("summon") != nullptr, "follow: no Summoning spec");
+    }
 
     std::printf("%s (%d failures)\n", failures ? "FAILED" : "all checks passed", failures);
     std::printf("e.g. seed 1: %s\n", BerlinComposer(1).describe().c_str());

@@ -71,6 +71,13 @@ nav button[aria-pressed="true"] { color: var(--ember); }
 .pad button:hover { border-color: var(--ember); color: var(--ember); }
 .pad button[aria-pressed="true"] { border-color: var(--ember); color: var(--ember); }
 .pad select { font: inherit; color: var(--ink); background: var(--void); border: 1px solid var(--rule); padding: 3px 6px; max-width: 46vw; }
+/* Follow (Summoning, 2026-12-13): which levels his drums have opened, the kicks a bar, the lock */
+.follow { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.follow[hidden] { display: none; }
+.follow .lv { display: inline-flex; gap: 3px; }
+.follow .lv i { width: 10px; height: 10px; border: 1px solid var(--rule); }
+.follow .lv i.on { background: var(--ember); border-color: var(--ember); }
+.follow .lead { color: var(--ember); }
 .amt { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .amt input { width: 140px; accent-color: var(--ember); }
 .cam .amt input { width: 110px; }
@@ -364,7 +371,28 @@ function liveLink(waiting) {
     const test = Object.assign(document.createElement('button'), { textContent: 'Test pad sound', title: 'One note on the pad synth of this song, as a hit plays it' });
     test.onclick = () => cmd('padtest');
     const padName = Object.assign(document.createElement('span'), { className: 'padname' });
-    bar.append(sel, play, click, main, earMusic.box, earClick.box, kickIn.box, padIn.box, padVol.box, test, padName, note);
+    // Follow (a song that builds as he plays, e.g. Summoning): the level his drums have opened (0 the pad alone .. 5 the
+    // whole band), his kicks a bar, whether the machine's percussion has stepped back for him; the lock holds a level
+    const fol = Object.assign(document.createElement('span'), { className: 'follow', hidden: true });
+    const folNames = ['Pad', 'Low', 'Bass', 'Motion', 'Band', 'Full'];
+    const folLv = Object.assign(document.createElement('span'), { className: 'lv', title: 'Levels your drums have opened: ' + folNames.join(', ') });
+    folNames.forEach(n => folLv.append(Object.assign(document.createElement('i'), { title: n })));
+    const folText = document.createElement('span'), folLead = Object.assign(document.createElement('span'), { className: 'lead' });
+    const folLock = document.createElement('select');
+    folLock.setAttribute('aria-label', 'Follow or hold');
+    folLock.add(new Option('Follows your drums', -1));
+    folNames.forEach((n, i) => folLock.add(new Option('Hold: ' + n, i)));
+    folLock.onchange = () => cmd('follow/' + folLock.value);
+    fol.append('Follow ', folLv, folText, folLead, folLock);
+    L.onFollow = f => {
+      fol.hidden = !f;
+      if (!f) return;
+      [...folLv.children].forEach((x, i) => x.classList.toggle('on', i <= f.level));
+      folText.textContent = folNames[f.level] + ' · ' + f.hits + ' kicks/bar';
+      folLead.textContent = f.dense ? 'Your drums lead' : '';
+      if (document.activeElement !== folLock) folLock.value = f.lock;
+    };
+    bar.append(sel, play, click, main, earMusic.box, earClick.box, kickIn.box, padIn.box, padVol.box, test, padName, fol, note);
     L.padTest = () => cmd('padtest');
     L.pad2 = k => { if (L.app?.pad2Thr != null) cmd('pad2thr/' + Math.max(0.001, Math.min(0.5, L.app.pad2Thr * k)).toFixed(5)); };
     sel.onchange = () => cmd('scene/' + sel.value);
@@ -422,6 +450,7 @@ function liveLink(waiting) {
       lv[i] = m.v;
       L.levels++;
       if (m.in != null) L.onMeter?.(m.in, m);
+      L.onFollow?.(m.follow);
     });
     es.addEventListener('stop', () => { L.stopped = true; });
     // the kick on the interface's input 1, detected by the app (2026-11-15): the drum-pad effect without a browser input

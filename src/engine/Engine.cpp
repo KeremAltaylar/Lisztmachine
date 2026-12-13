@@ -956,6 +956,11 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     for (auto& w : wobbleHz) w[0] = w[1] = 0;
     for (auto& t : sends) t[0] = t[1] = -1;
     shimmer = 0;
+    for (auto& l : liveLevel) l = 0;
+    for (auto& l : liveInMs) l = 5;
+    liveThin = 0;
+    follows = false;
+    follow = {};
     padPatch = {};
     padGainDb = 0;
     padGainSet = false;
@@ -1015,6 +1020,33 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             padGainDb = tokens[1] == "off" ? -200.0f : tokens[1].getFloatValue();
             padGainSet = true;
             padPatch = line.trim().fromFirstOccurrenceOf(" ", false, false).trim().fromFirstOccurrenceOf(" ", false, false).trim();
+            continue;
+        }
+        if (tokens[0] == "live" && tokens.size() >= 3)
+        {
+            const int t = info->trackOf(tokens[1].toStdString());
+            if (t < 0) return where + "no track '" + tokens[1] + "' in the " + juce::String(scene) + " scene";
+            liveLevel[t] = juce::jlimit(0, 5, tokens[2].getIntValue());
+            if (tokens.size() >= 4) liveInMs[t] = juce::jlimit(1.0f, 4000.0f, tokens[3].getFloatValue());
+            follows = true;
+            continue;
+        }
+        if (tokens[0] == "livethin")
+        {
+            for (int k = 1; k < tokens.size(); ++k)
+            {
+                const int t = info->trackOf(tokens[k].toStdString());
+                if (t < 0) return where + "no track '" + tokens[k] + "' in the " + juce::String(scene) + " scene";
+                liveThin |= 1u << t;
+            }
+            continue;
+        }
+        if (tokens[0] == "livefollow" && tokens.size() >= 8)
+        {
+            for (int k = 0; k < 4; ++k) follow.up[size_t(k)] = tokens[k + 1].getFloatValue();
+            follow.denseOn = tokens[5].getFloatValue();
+            follow.denseOff = tokens[6].getFloatValue();
+            follow.rise = juce::jmax(1, tokens[7].getIntValue());
             continue;
         }
         if (tokens[0] == "shimmer" && tokens.size() >= 2) { shimmer = juce::jlimit(0.0f, 0.9f, tokens[1].getFloatValue()); continue; }
@@ -1635,6 +1667,16 @@ void Engine::start(uint64_t seed, int startBar, bool play)
         guarded([&] { if (auto e = loadInto(t.slots[0], i, entry); e.isNotEmpty()) DBG(e); });
         t.slots[0].state = Live;
     }
+    // Follow: the song opens at its lowest level (the pad alone), or the locked one
+    follow_ = palette_.follow;
+    follow_.reset();
+    liveHits_ = 0; liveKick_ = 0; liveAt_ = -1;
+    {
+        const int lock = followLock.load(), lv = lock >= 0 ? lock : 0;
+        followLevel = lv; followHits = 0; followAvg = 0; followDense = false;
+        for (int i = 0; i < numTracks_; ++i)
+            tracks_[i].liveG = tracks_[i].liveTo = tracks_[i].liveNext = !palette_.follows || palette_.liveLevel[i] <= lv ? 1.0f : 0.0f;
+    }
     changesMade = 0;
     missedChanges = 0;
     limiter.reset();
@@ -1829,6 +1871,28 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         noMidi_.clear();
     };
 
+    // Follow: at a bar line in this block, his last bar's hits set the level of the one starting (or the lock holds it);
+    // each track's gate takes its new target from that sample on (renderTrack)
+    liveAt_ = -1;
+    if (palette_.follows && playing)
+    {
+        const int64_t bl = sampleOf((int64_t(double(end - 1) / samplesPerTick_) / kBarTicks) * kBarTicks);
+        if (bl >= pos_ && bl < end && bl > 0)
+        {
+            const int lock = followLock.load();
+            int lv = follow_.bar(liveHits_);
+            followHits = liveHits_;
+            liveHits_ = 0;
+            if (lock >= 0) lv = lock;
+            const bool dense = lock < 0 && follow_.dense;
+            followLevel = lv; followAvg = follow_.avg; followDense = dense;
+            liveAt_ = int(bl - pos_);
+            for (int i = 0; i < numTracks_; ++i)
+                tracks_[i].liveNext = palette_.liveLevel[i] <= lv && !(dense && ((palette_.liveThin >> i) & 1)) ? 1.0f : 0.0f;
+        }
+        if (liveKick_ > 0) { kickHits_.push_back({ 0, liveKick_ }); liveKick_ = 0; } // his real kick ducks the mix
+    }
+
     // The kick's duck, as a gain curve for this chunk: struck by the kick's own notes (exact to
     // the sample, and there even when the kick track is soloed out), down in 2 ms, back over
     // about a quarter beat.
@@ -1955,6 +2019,19 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         const bool kept = (hushKeep_ >> i) & 1, preEcho = hushTails_ && t.hasEcho && !kept;
         const float floor = hushSoft_ ? 0.2f : 0.45f;
         for (int n = 0; n < len; ++n) t.gains[size_t(n)] = t.gain.getNextValue() * (kept ? floor + (1 - floor) * hushCurve_[size_t(n)] : preEcho ? ringCurve_[size_t(n)] : hushCurve_[size_t(n)]);
+        if (palette_.follows) // Follow's gate: opens over the track's inMs from the bar line, closes over about half a beat (exponential)
+        {
+            const float in = float(1.0 - std::exp(-1.0 / (palette_.liveInMs[i] / 1000.0 / 3.0 * sampleRate_))),
+                        outC = float(1.0 - std::exp(-1.0 / (0.5 * 60.0 / composer_->bpm() / 3.0 * sampleRate_)));
+            for (int n = 0; n < len; ++n)
+            {
+                if (n == liveAt_) t.liveTo = t.liveNext;
+                t.liveG += (t.liveTo - t.liveG) * (t.liveTo > t.liveG ? in : outC);
+                if (t.liveTo == 0 && t.liveG < 1e-4f) t.liveG = 0;
+                if (t.liveTo == 1 && t.liveG > 0.9999f) t.liveG = 1;
+                t.gains[size_t(n)] *= t.liveG;
+            }
+        }
         auto echo = [&](float* l, float* r) {
             if (preEcho) { juce::FloatVectorOperations::multiply(l, hushCurve_.data(), len); juce::FloatVectorOperations::multiply(r, hushCurve_.data(), len); }
             t.echo.process(l, r, len);
