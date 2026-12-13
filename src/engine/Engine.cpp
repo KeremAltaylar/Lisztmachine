@@ -2319,7 +2319,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             juce::FloatVectorOperations::addWithMultiply(pa[c], pad_.buf.getReadPointer(juce::jmin(c, pad_.buf.getNumChannels() - 1)),
                                                          pad_.gain * padLevel.load(), len);
     // The kick bass: his kick strikes a driven 808 on the root heard now (the bass's lowest held note, else the chord's
-    // lowest pitch class), folded into E1..D#2; it lets go after three quarters of a beat, a new kick restarts it
+    // root the song's harmony has now), folded into E1..D#2; it lets go after three quarters of a beat, a new kick restarts it
     if (palette_.kickBassDb > -100 && numChannels > 1)
     {
         if (kickVel > 0)
@@ -2328,6 +2328,9 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             for (int i = 0; i < numTracks_ && root < 0; ++i)
                 if (palette_.info->role[i] == 1 && !tracks_[i].internal) // ponytail: the first bass track, not the lowest of all
                     for (int p = 0; p < 128; ++p) if (tracks_[i].held[p] > 0) { root = p; break; }
+            if (root < 0) // no bass playing (Summoning, the pad alone): the root the song's harmony has now
+                if (auto* g = dynamic_cast<const GenreComposer*>(composer_.get()))
+                    root = g->bassPcAt(juce::jlimit(0, g->totalBars() - 1, int(int64_t(double(pos_) / samplesPerTick_) / kBarTicks)));
             if (root < 0) for (int pc = 0; pc < 12; ++pc) if (padMask_ & (1 << pc)) { root = pc; break; }
             if (root >= 0)
             {

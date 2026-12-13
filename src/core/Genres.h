@@ -141,6 +141,7 @@ public:
     const Mode& modeAt(int bar) const { return spec_.peakMode && atPeak(bar) ? *spec_.peakMode : dark(bar) ? *spec_.darkMode : *spec_.mode; }
     bool dark(int bar) const { return spec_.darkMode && sectionAt(bar).energy >= .75f; }
     int rootAt(int bar) const { return rootOfBar_[size_t(bar)]; }
+    int bassPcAt(int bar) const { return lowPitch(bar, 0, 0, 127, 0) % 12; } // the bass's root, as a pitch class (the kick bass)
     int tradeTurn(int bar) const; // 0: both play; 1: the soloist sings, the arpeggio rests; 2: the arpeggio answers
     bool flipBar(int bar) const;  // a bar of the harpsichord and the choir alone
     const std::array<int, 4>& homeProgression() const { return home_; }

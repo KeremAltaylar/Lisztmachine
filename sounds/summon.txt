@@ -160,34 +160,13 @@ lead     21.0    1812  sfz/Virtual-Playing-Orchestra3/Vocals/choir-MIXED-sustain
 # the drum pad (input 2): its own voice at this song's level, 5 dB under the summit's mix (2026-11-22)
 drumpad -0.6
 
-# ---- Follow (2026-12-13, Kerem: "if I don't play there is only one pad, when I play these start to build up";
-# then: "immediate actions for sound is more good for me ... it should be more immediate")
-# live <track> <level> [ms to open]: the track sounds from that level up. Level 0 = he is silent (the pad alone).
-# His first hit opens level 1 at once; then each beat climbs a level (`rise`) up to what his last bar's hits allow,
-# and when he stops it falls on the beat: the pad alone within a bar. Every change after the first lands on a beat.
+# ---- Live (2026-12-13, Kerem: "just pad synth, kick sub bass trembling like this one is not bad, and pad. don't add
+# anything"): the song is the pad alone; his kick (input 1) plays the bass, the drum pad (input 2) its notes.
+# "live pad 0" keeps his inputs reaching the engine (the Follow path); nothing else opens.
 live pad      0
-live harm     1  80
-live texture  1  80
-live bass     2  20
-live ground   2
-live drone    2  40
-live sub      3  20
-live arp      3  20
-live body     3
-live mallet   3
-live chord    4  40
-live riff     4  10
-live metal    4
-live lead     4  60
-live perc     5
-live tick     5
-live impact   5
-live fx       5  60
-live boom     5
-live pulse    5
-# where his drums are dense, the machine's own percussion steps back (the low ground and impacts stay)
-livethin tick perc metal body mallet
-# hits in the last bar (rolling, beat by beat) for levels 2 3 4 5, dense on, dense off, beats per level climbed
-livefollow 1.5 3 4.5 6 7 5 1
 # his kick (input 1) strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
 kickbass -4 0.8 2500
+# the choir, its soloist and the low hits are written whatever the sections' layers say: silent here
+gain harm   -200
+gain lead   -200
+gain boom   -200

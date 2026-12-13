@@ -178,11 +178,12 @@ int main()
                 for (auto& x : ev) booms += x.type == Event::NoteOn && x.track == G::Boom;
                 CHECK(booms > c.totalBars() / 4 && booms < c.totalBars() * 2, "%s: %d low hits in %d bars", spec->scene, booms, c.totalBars());
             }
-            CHECK(slides > 10, "%s: the 808 never slides (%d)", spec->scene, slides);
+            const bool padOnly = std::string(spec->scene) == "summon"; // the pad alone: his kick and pad play the rest
+            if (!padOnly) CHECK(slides > 10, "%s: the 808 never slides (%d)", spec->scene, slides);
             CHECK(notes[G::Harm] > 20, "%s: the choir never sings", spec->scene);
             // the fills throw their last hit into the echo
             const auto throws = std::count_if(ev.begin(), ev.end(), [](auto& x) { return x.type == Event::Throw && x.value > 0; });
-            CHECK(throws > c.totalBars() / 16, "%s: %d echo throws in %d bars", spec->scene, int(throws), c.totalBars()); // one a 16-bar phrase
+            if (!padOnly) CHECK(throws > c.totalBars() / 16, "%s: %d echo throws in %d bars", spec->scene, int(throws), c.totalBars()); // one a 16-bar phrase
             // the summit plays the home progression, four bars a chord (a new theme brings its own, a dark summit the storms')
             for (auto& s : c.sections())
                 if (s.restoreTheme && spec->summit != G::Summit::NewTheme)
