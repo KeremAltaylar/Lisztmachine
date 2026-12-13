@@ -961,6 +961,8 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     liveThin = 0;
     follows = false;
     follow = {};
+    kickBassDb = -200;
+    kickBassDrive = { 0.8f, 2500 };
     padPatch = {};
     padGainDb = 0;
     padGainSet = false;
@@ -1039,6 +1041,13 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
                 if (t < 0) return where + "no track '" + tokens[k] + "' in the " + juce::String(scene) + " scene";
                 liveThin |= 1u << t;
             }
+            continue;
+        }
+        if (tokens[0] == "kickbass" && tokens.size() >= 2)
+        {
+            kickBassDb = tokens[1].getFloatValue();
+            if (tokens.size() >= 3) kickBassDrive.amount = juce::jlimit(0.0f, 1.0f, tokens[2].getFloatValue());
+            if (tokens.size() >= 4) kickBassDrive.toneHz = juce::jlimit(200.0f, 20000.0f, tokens[3].getFloatValue());
             continue;
         }
         if (tokens[0] == "livefollow" && tokens.size() >= 8)
@@ -1353,6 +1362,10 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     fbBuf_.setSize(2, maxBlock);
     fbBus_.prepare(sampleRate);
     reverbBus_.setSize(busChannels(*reverb_), maxBlock);
+
+    kickBass_.prepare(sampleRate, InternalSynth::Bass808);
+    kickDrive_.prepare(sampleRate, palette.kickBassDrive);
+    for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
 
     // The drum pad's sound: the palette's 'drumpad' line, else the pad's own voice, the same struck glass in every
     // song, so it stands apart from the song's synths (2026-11-20; measured in tune, pitch spread 6 cents)
@@ -1670,7 +1683,8 @@ void Engine::start(uint64_t seed, int startBar, bool play)
     // Follow: the song opens at its lowest level (the pad alone), or the locked one
     follow_ = palette_.follow;
     follow_.reset();
-    liveHits_ = 0; liveKick_ = 0; liveAt_ = -1;
+    liveHits_ = 0; liveNew_ = 0; liveKick_ = 0; liveAt_ = -1;
+    kickBass_.allOff(); kickBassNote_ = -1;
     {
         const int lock = followLock.load(), lv = lock >= 0 ? lock : 0;
         followLevel = lv; followHits = 0; followAvg = 0; followDense = false;
@@ -1871,26 +1885,33 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         noMidi_.clear();
     };
 
-    // Follow: at a bar line in this block, his last bar's hits set the level of the one starting (or the lock holds it);
-    // each track's gate takes its new target from that sample on (renderTrack)
+    // Follow: at a beat line in this block, his last beat's hits step the level of the rolling bar (or the lock holds
+    // it); the first hit out of silence opens level 1 at once. Each track's gate takes its new target from that sample
+    // on (renderTrack)
     liveAt_ = -1;
+    float kickVel = 0; // his kick in this block: the kick bass strikes
     if (palette_.follows && playing)
     {
-        const int64_t bl = sampleOf((int64_t(double(end - 1) / samplesPerTick_) / kBarTicks) * kBarTicks);
-        if (bl >= pos_ && bl < end && bl > 0)
-        {
-            const int lock = followLock.load();
-            int lv = follow_.bar(liveHits_);
-            followHits = liveHits_;
-            liveHits_ = 0;
+        const int lock = followLock.load();
+        const auto apply = [&](int lv, int at) {
             if (lock >= 0) lv = lock;
             const bool dense = lock < 0 && follow_.dense;
             followLevel = lv; followAvg = follow_.avg; followDense = dense;
-            liveAt_ = int(bl - pos_);
+            liveAt_ = at;
             for (int i = 0; i < numTracks_; ++i)
                 tracks_[i].liveNext = palette_.liveLevel[i] <= lv && !(dense && ((palette_.liveThin >> i) & 1)) ? 1.0f : 0.0f;
+        };
+        if (liveNew_ > 0 && follow_.level == 0 && lock < 0) { follow_.level = 1; apply(1, 0); }
+        const int64_t bt = sampleOf((int64_t(double(end - 1) / samplesPerTick_) / kPPQ) * kPPQ);
+        if (bt >= pos_ && bt < end && bt > 0)
+        {
+            const int lv = follow_.beat(liveHits_);
+            followHits = liveHits_;
+            liveHits_ = 0;
+            apply(lv, int(bt - pos_));
         }
-        if (liveKick_ > 0) { kickHits_.push_back({ 0, liveKick_ }); liveKick_ = 0; } // his real kick ducks the mix
+        if (liveKick_ > 0) { kickHits_.push_back({ 0, liveKick_ }); kickVel = liveKick_; liveKick_ = 0; } // his real kick ducks the mix
+        liveNew_ = 0;
     }
 
     // The kick's duck, as a gain curve for this chunk: struck by the kick's own notes (exact to
@@ -2297,6 +2318,42 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         for (int c = 0; c < numChannels; ++c)
             juce::FloatVectorOperations::addWithMultiply(pa[c], pad_.buf.getReadPointer(juce::jmin(c, pad_.buf.getNumChannels() - 1)),
                                                          pad_.gain * padLevel.load(), len);
+    // The kick bass: his kick strikes a driven 808 on the root heard now (the bass's lowest held note, else the chord's
+    // lowest pitch class), folded into E1..D#2; it lets go after three quarters of a beat, a new kick restarts it
+    if (palette_.kickBassDb > -100 && numChannels > 1)
+    {
+        if (kickVel > 0)
+        {
+            int root = -1;
+            for (int i = 0; i < numTracks_ && root < 0; ++i)
+                if (palette_.info->role[i] == 1 && !tracks_[i].internal) // ponytail: the first bass track, not the lowest of all
+                    for (int p = 0; p < 128; ++p) if (tracks_[i].held[p] > 0) { root = p; break; }
+            if (root < 0) for (int pc = 0; pc < 12; ++pc) if (padMask_ & (1 << pc)) { root = pc; break; }
+            if (root >= 0)
+            {
+                const int note = 28 + ((root % 12) - 4 + 12) % 12; // E1 (28) .. D#2 (39)
+                if (kickBassNote_ >= 0) kickBassMidi_.addEvent(juce::MidiMessage::noteOff(1, kickBassNote_), 0); // a new strike, not a slide
+                kickBassMidi_.addEvent(juce::MidiMessage::noteOn(1, note, kickVel), 0);
+                kickBassNote_ = note;
+                kickBassLeft_ = int64_t(0.75 * kPPQ * samplesPerTick_);
+            }
+        }
+        else if (kickBassNote_ >= 0 && (kickBassLeft_ -= len) <= 0)
+        {
+            kickBassMidi_.addEvent(juce::MidiMessage::noteOff(1, kickBassNote_), 0);
+            kickBassNote_ = -1;
+        }
+        float* kb[2] = { kickBassBuf_[0].data(), kickBassBuf_[1].data() };
+        for (auto* b : kb) std::fill(b, b + len, 0.0f);
+        kickBass_.render(kickBassMidi_, kb[0], kb[1], len);
+        kickBassMidi_.clear();
+        const float g = juce::Decibels::decibelsToGain(palette_.kickBassDb);
+        for (int c = 0; c < 2; ++c)
+        {
+            if (kickDrive_.on()) for (int n = 0; n < len; ++n) kb[c][n] = kickDrive_.process(kb[c][n], c);
+            juce::FloatVectorOperations::addWithMultiply(pa[c], kb[c], g, len);
+        }
+    }
     if (mixStage && numChannels > 1) glue.process(pa[0], pa[1], len);
     if (numChannels > 1) guard.process(pa[0], pa[1], len);
     float pre = 0;

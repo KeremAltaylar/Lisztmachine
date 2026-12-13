@@ -87,6 +87,10 @@ struct Palette
     float liveInMs[kMaxTracks] = {};
     uint32_t liveThin = 0;
     bool follows = false;
+    // "kickbass <dB> [drive 0..1] [toneHz]" (Kerem, 2026-12-13: "kick should trigger a good distorted bass sound ... immediate
+    // actions"): his kick (input 1) strikes a driven 808 on the chord's root, the moment it lands
+    float kickBassDb = -200;
+    DriveSpec kickBassDrive { 0.8f, 2500 };
     Follow follow;
     juce::String padPatch;              // "drumpad gainDb Category/Patch": the Surge sound the drum pad (input 2) plays;
     float padGainDb = 0;
@@ -498,10 +502,10 @@ public:
     void padHit(float velocity) { padHit_ = juce::jlimit(0.05f, 1.0f, velocity); }
     // Follow (palette "live" lines): a hit Kerem played, on the audio thread before render(). The kick also ducks the
     // mix as the composer's ghost kick does in other songs; the drum pad only counts as playing.
-    void liveHit(float peak, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, peak * 4)); ++liveHits_; }
+    void liveHit(float peak, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, peak * 4)); ++liveHits_; ++liveNew_; }
     bool follows() const { return palette_.follows; }
     std::atomic<int> followLock { -1 };   // -1: the song follows his drums; 0..5: it holds that level (the lock switch)
-    std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last bar's hits (for the page)
+    std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last beat's hits (for the page)
     std::atomic<float> followAvg { 0 };
     std::atomic<bool> followDense { false };
     std::atomic<int> padStruck { 0 };      // notes struck since the app last read it (exchange(0)), the last one's note
@@ -624,7 +628,14 @@ private:
         float cost = 0;               // how long it takes, smoothed (the heaviest are started first)
         float liveG = 1, liveTo = 1, liveNext = 1; // Follow's gate: now, its target, the target from this block's bar line
     };
-    int liveHits_ = 0;   // hits in the bar so far (audio thread)
+    int liveHits_ = 0;   // hits in the beat so far (audio thread)
+    int liveNew_ = 0;    // hits since the last block (audio thread): the first out of silence opens level 1 at once
+    InternalSynth kickBass_;
+    Drive kickDrive_;
+    juce::MidiBuffer kickBassMidi_;
+    std::vector<float> kickBassBuf_[2];
+    int kickBassNote_ = -1;
+    int64_t kickBassLeft_ = 0;
     float liveKick_ = 0; // a kick waiting to duck the next block
     int liveAt_ = -1;    // this block's bar line (a sample in it), -1: none
     Follow follow_;

@@ -303,28 +303,28 @@ int main()
     }
     seed = 0;
 
-    {   // Follow (Summoning): silent = the pad alone; playing builds a level per `rise` bars up to the kick density's
-        // ceiling; one silent bar holds, four reach 0; dense switches with hysteresis
+    {   // Follow (Summoning), beat by beat over a rolling bar: silent = the pad alone; a level a beat up to the kick
+        // density's ceiling; one missed kick holds; stopping reaches 0 within a bar; dense switches with hysteresis
         Follow f;
         int lv = 0;
-        for (int b = 0; b < 4; ++b) lv = f.bar(0);
-        CHECK(lv == 0, "follow: silent bars gave level %d", lv);
-        lv = f.bar(8);
-        CHECK(lv == 1, "follow: the first played bar gave %d, not 1 at once", lv);
-        for (int b = 0; b < 12; ++b) lv = f.bar(8);
-        CHECK(lv == 5 && f.dense, "follow: steady eighths reached %d (dense %d), not 5 and dense", lv, int(f.dense));
-        lv = f.bar(6);
-        CHECK(f.dense, "follow: dense let go at avg %.1f, above its off threshold", f.avg);
-        lv = f.bar(0);
-        CHECK(lv == 5, "follow: one silent bar dropped to %d (should hold)", lv);
-        lv = f.bar(0); lv = f.bar(0); lv = f.bar(0);
-        CHECK(lv == 0, "follow: four silent bars left level %d", lv);
+        for (int b = 0; b < 8; ++b) lv = f.beat(0);
+        CHECK(lv == 0, "follow: silent beats gave level %d", lv);
+        lv = f.beat(2);
+        CHECK(lv == 1, "follow: the first played beat gave %d, not 1", lv);
+        for (int b = 0; b < 4; ++b) lv = f.beat(2);
+        CHECK(lv == 5 && f.dense, "follow: eighths for a bar reached %d (dense %d), not 5 and dense", lv, int(f.dense));
+        lv = f.beat(1); lv = f.beat(1);
+        CHECK(f.dense, "follow: dense let go at %.0f hits, above its off threshold", f.avg);
         f.reset();
-        for (int b = 0; b < 20; ++b) lv = f.bar(2);
+        for (int b = 0; b < 8; ++b) lv = f.beat(1);
+        CHECK(lv == 3 && !f.dense, "follow: four on the floor settled at %d dense %d, not 3", lv, int(f.dense));
+        lv = f.beat(0);
+        CHECK(lv == 3, "follow: one missed kick dropped to %d (should hold)", lv);
+        for (int b = 0; b < 4; ++b) lv = f.beat(0);
+        CHECK(lv == 0, "follow: a silent bar left level %d", lv);
+        f.reset();
+        for (int b = 0; b < 8; ++b) lv = f.beat(b % 2 == 0);
         CHECK(lv == 2, "follow: two kicks a bar settled at %d, not 2", lv);
-        Follow g;
-        for (int b = 0; b < 20; ++b) g.bar(4);
-        CHECK(g.level == 3 && !g.dense, "follow: four kicks a bar settled at %d dense %d", g.level, int(g.dense));
         CHECK(GenreComposer::find("summon") != nullptr, "follow: no Summoning spec");
     }
 

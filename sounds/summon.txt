@@ -160,31 +160,34 @@ lead     21.0    1812  sfz/Virtual-Playing-Orchestra3/Vocals/choir-MIXED-sustain
 # the drum pad (input 2): its own voice at this song's level, 5 dB under the summit's mix (2026-11-22)
 drumpad -0.6
 
-# ---- Follow (2026-12-13, Kerem: "if I don't play there is only one pad, when I play these start to build up")
-# live <track> <level> [ms to open]: the track sounds from that level up. Level 0 = he is silent (the pad alone);
-# each bar he plays opens the next level (every 2 bars, `rise`), up to what his kick density allows.
-# Rhythmic tracks open in 5 ms exactly on the bar line; held ones swell in.
+# ---- Follow (2026-12-13, Kerem: "if I don't play there is only one pad, when I play these start to build up";
+# then: "immediate actions for sound is more good for me ... it should be more immediate")
+# live <track> <level> [ms to open]: the track sounds from that level up. Level 0 = he is silent (the pad alone).
+# His first hit opens level 1 at once; then each beat climbs a level (`rise`) up to what his last bar's hits allow,
+# and when he stops it falls on the beat: the pad alone within a bar. Every change after the first lands on a beat.
 live pad      0
-live harm     1  600
-live sub      1  60
-live texture  1  400
-live bass     2  40
+live harm     1  80
+live texture  1  80
+live bass     2  20
 live ground   2
-live drone    2  300
-live arp      3  150
+live drone    2  40
+live sub      3  20
+live arp      3  20
 live body     3
 live mallet   3
-live chord    4  250
-live riff     4  20
+live chord    4  40
+live riff     4  10
 live metal    4
-live lead     4  300
+live lead     4  60
 live perc     5
 live tick     5
 live impact   5
-live fx       5  300
+live fx       5  60
 live boom     5
 live pulse    5
 # where his drums are dense, the machine's own percussion steps back (the low ground and impacts stay)
 livethin tick perc metal body mallet
-# kicks a bar (two-bar average) for levels 2 3 4 5, dense on, dense off, bars per level climbed
-livefollow 1.5 3 4.5 6 7 5 2
+# hits in the last bar (rolling, beat by beat) for levels 2 3 4 5, dense on, dense off, beats per level climbed
+livefollow 1.5 3 4.5 6 7 5 1
+# his kick (input 1) strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
+kickbass -4 0.8 2500
