@@ -519,7 +519,7 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
             }
             static size_t ki = 0;
             const double b1 = double(done + block) * c->bpm() / 60.0 / sr;
-            for (; kicks[ki] < b1; ++ki) engine.liveHit(0.25f, true);
+            for (; kicks[ki] < b1; ++ki) engine.liveHit(0.75f, true); // a middling hit (the app: 0.5 at the threshold, 1 at 15 dB over)
         }
         const auto tb = juce::Time::getMillisecondCounterHiRes();
         engine.render(buf.getArrayOfWritePointers(), 2, block);

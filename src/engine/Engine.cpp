@@ -1910,9 +1910,13 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             liveHits_ = 0;
             apply(lv, int(bt - pos_));
         }
-        if (liveKick_ > 0) { kickHits_.push_back({ 0, liveKick_ }); kickVel = liveKick_; liveKick_ = 0; } // his real kick ducks the mix
+        if (liveKick_ > 0) kickHits_.push_back({ 0, liveKick_ }); // his real kick ducks the mix
         liveNew_ = 0;
     }
+    // the kick bass answers his kick playing or not, as the drum pad does (Kerem at the kit, 2026-12-13)
+    kickVel = liveKick_;
+    liveKick_ = 0;
+    liveNew_ = 0;
 
     // The kick's duck, as a gain curve for this chunk: struck by the kick's own notes (exact to
     // the sample, and there even when the kick track is soloed out), down in 2 ms, back over

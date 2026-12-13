@@ -502,7 +502,7 @@ public:
     void padHit(float velocity) { padHit_ = juce::jlimit(0.05f, 1.0f, velocity); }
     // Follow (palette "live" lines): a hit Kerem played, on the audio thread before render(). The kick also ducks the
     // mix as the composer's ghost kick does in other songs; the drum pad only counts as playing.
-    void liveHit(float peak, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, peak * 4)); ++liveHits_; ++liveNew_; }
+    void liveHit(float velocity, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, velocity)); ++liveHits_; ++liveNew_; }
     bool follows() const { return palette_.follows; }
     std::atomic<int> followLock { -1 };   // -1: the song follows his drums; 0..5: it holds that level (the lock switch)
     std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last beat's hits (for the page)

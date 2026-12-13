@@ -603,7 +603,12 @@ private:
         if (engine && engine->follows())
         {
             engine->followLock = followLock.load();
-            if (const int h = onset.hits.load(); h != kickSeen) { kickSeen = h; engine->liveHit(onset.lastPeak.load(), true); }
+            if (const int h = onset.hits.load(); h != kickSeen)
+            {   // as hard as the hit, mapped as the drum pad's: dB over the threshold, 30 dB of range; a soft kick still sounds
+                kickSeen = h;
+                const float db = juce::Decibels::gainToDecibels(onset.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(onset.thr.load(), -120.0f);
+                engine->liveHit(juce::jlimit(0.5f, 1.0f, 0.5f + db / 30.0f), true);
+            }
             if (const int h = pad2.hits.load(); h != padSeenLive) { padSeenLive = h; engine->liveHit(0, false); }
         }
         else { kickSeen = onset.hits.load(); padSeenLive = pad2.hits.load(); }
