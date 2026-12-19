@@ -617,7 +617,8 @@ private:
         {
             pad2Seen = h;
             const float db = juce::Decibels::gainToDecibels(pad2.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(pad2.thr.load(), -120.0f);
-            if (engine) engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f));
+            if (engine && engine->snares()) engine->snareHit(db); // a song with a 'snareguitar' line: input 2 is his snare (trial)
+            else if (engine) engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f));
         }
         // the whole concert's next song starts on the sample its first beat is due (where the click's glide lands); read
         // before this block moves the playing song on

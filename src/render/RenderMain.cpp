@@ -305,6 +305,7 @@ static double gDrumSolo = 0;                   // --drum-solo <s>: the concert's
 // --drummer "bars:kicks,...": a stand-in for Kerem at the kit (Follow songs): that many bars with that many kicks a bar,
 // evenly spaced, one stretch after another (0 kicks: silent); the kick reaches the engine as his input-1 hits do
 static juce::String gDrummer;
+static double gSnareEvery = 0;                 // --snare-every <beats>: a snare hit that often, ghost ghost ghost accent (dB over: 3 5 7, 20)
 static double gPadEvery = 0;                   // --pad-every <beats>: a drum-pad hit that often (testing the pad's sound)
 static int gBlock = 512;                       // --block <samples>
 static bool gSerial = false;                    // --serial: every track on one thread (the parallel tracks checked against it)
@@ -503,6 +504,12 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
         stemBuf.clear();
         if (gPadEvery > 0 && int64_t(double(done + block) * c->bpm() / 60.0 / sr / gPadEvery) > int64_t(double(done) * c->bpm() / 60.0 / sr / gPadEvery))
             engine.padHit(0.8f);
+        if (gSnareEvery > 0)
+        {
+            const auto at = [&](int64_t d) { return int64_t(double(d) * c->bpm() / 60.0 / sr / gSnareEvery); };
+            static int n = 0;
+            if (at(done + block) > at(done)) engine.snareHit(++n % 4 == 0 ? 20.0f : 1.0f + 2.0f * float(n % 4)); // ghosts 3 5 7, an accent
+        }
         if (gDrummer.isNotEmpty())
         {
             static std::vector<double> kicks; // in beats
@@ -597,6 +604,7 @@ int main(int argc, char** argv)
     gSerial = args.contains("--serial");
     gStems = args.contains("--stems");
     if (int i = args.indexOf("--pad-every"); i >= 0) gPadEvery = args[i + 1].getDoubleValue();
+    if (int i = args.indexOf("--snare-every"); i >= 0) gSnareEvery = args[i + 1].getDoubleValue();
     if (int i = args.indexOf("--drummer"); i >= 0) gDrummer = args[i + 1];
     if (int i = args.indexOf("--drum-solo"); i >= 0) gDrumSolo = args[i + 1].getDoubleValue();
     if (int i = args.indexOf("--bridge"); i >= 0) gBridge = args[i + 1].getDoubleValue();

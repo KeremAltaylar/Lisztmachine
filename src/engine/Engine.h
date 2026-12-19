@@ -91,6 +91,11 @@ struct Palette
     // actions"): his kick (input 1) strikes a driven 808 on the chord's root, the moment it lands
     float kickBassDb = -200;
     DriveSpec kickBassDrive { 0.8f, 2500 };
+    // "snareguitar <dB> [amp 0..1] [splitDb]" (Kerem, 2026-12-19, a trial: "input 2 connected to snare ... I hit a lot to
+    // the snare with different velocities"): input 2 strikes a guitar power chord on the root instead of the drum pad's
+    // note; under splitDb over the trigger's threshold palm-muted (the ghost notes), over it open (the accents)
+    float snareDb = -200, snareSplitDb = 10;
+    AmpSpec snareAmp { 0.6f, 2500, 1.0f };
     Follow follow;
     juce::String padPatch;              // "drumpad gainDb Category/Patch": the Surge sound the drum pad (input 2) plays;
     float padGainDb = 0;
@@ -504,6 +509,8 @@ public:
     // mix as the composer's ghost kick does in other songs; the drum pad only counts as playing.
     void liveHit(float velocity, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, velocity)); ++liveHits_; ++liveNew_; }
     bool follows() const { return palette_.follows; }
+    bool snares() const { return palette_.snareDb > -100; }
+    void snareHit(float dbOver) { snareDbOver_ = juce::jmax(snareDbOver_, juce::jmax(0.01f, dbOver)); } // audio thread
     std::atomic<int> followLock { -1 };   // -1: the song follows his drums; 0..5: it holds that level (the lock switch)
     std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last beat's hits (for the page)
     std::atomic<float> followAvg { 0 };
@@ -636,6 +643,14 @@ private:
     std::vector<float> kickBassBuf_[2];
     int kickBassNote_ = -1;
     int64_t kickBassLeft_ = 0;
+    InternalSynth snareGtr_;
+    Amp snareAmp_;
+    juce::MidiBuffer snareMidi_;
+    std::vector<float> snareBuf_[2];
+    int snareNotes_[3] = { -1, -1, -1 };
+    int64_t snareLeft_ = 0;
+    float snareDbOver_ = 0; // the hit in this block, dB over the trigger's threshold (0: none)
+    int rootNow() const;    // the root heard now, a pitch class (-1: none)
     float liveKick_ = 0; // a kick waiting to duck the next block
     int liveAt_ = -1;    // this block's bar line (a sample in it), -1: none
     Follow follow_;

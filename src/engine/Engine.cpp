@@ -963,6 +963,8 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     follow = {};
     kickBassDb = -200;
     kickBassDrive = { 0.8f, 2500 };
+    snareDb = -200; snareSplitDb = 10;
+    snareAmp = { 0.6f, 2500, 1.0f };
     padPatch = {};
     padGainDb = 0;
     padGainSet = false;
@@ -1041,6 +1043,13 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
                 if (t < 0) return where + "no track '" + tokens[k] + "' in the " + juce::String(scene) + " scene";
                 liveThin |= 1u << t;
             }
+            continue;
+        }
+        if (tokens[0] == "snareguitar" && tokens.size() >= 2)
+        {
+            snareDb = tokens[1].getFloatValue();
+            if (tokens.size() >= 3) snareAmp.gain = juce::jlimit(0.0f, 1.0f, tokens[2].getFloatValue());
+            if (tokens.size() >= 4) snareSplitDb = juce::jlimit(1.0f, 29.0f, tokens[3].getFloatValue());
             continue;
         }
         if (tokens[0] == "kickbass" && tokens.size() >= 2)
@@ -1366,6 +1375,9 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     kickBass_.prepare(sampleRate, InternalSynth::Bass808);
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
+    snareGtr_.prepare(sampleRate, InternalSynth::Guitar);
+    snareAmp_.prepare(sampleRate, palette.snareAmp);
+    for (auto& b : snareBuf_) b.assign(size_t(maxBlock), 0);
 
     // The drum pad's sound: the palette's 'drumpad' line, else the pad's own voice, the same struck glass in every
     // song, so it stands apart from the song's synths (2026-11-20; measured in tune, pitch spread 6 cents)
@@ -1685,6 +1697,7 @@ void Engine::start(uint64_t seed, int startBar, bool play)
     follow_.reset();
     liveHits_ = 0; liveNew_ = 0; liveKick_ = 0; liveAt_ = -1;
     kickBass_.allOff(); kickBassNote_ = -1;
+    snareGtr_.allOff(); for (int& n : snareNotes_) n = -1; snareDbOver_ = 0;
     {
         const int lock = followLock.load(), lv = lock >= 0 ? lock : 0;
         followLevel = lv; followHits = 0; followAvg = 0; followDense = false;
@@ -2328,14 +2341,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
     {
         if (kickVel > 0)
         {
-            int root = -1;
-            for (int i = 0; i < numTracks_ && root < 0; ++i)
-                if (palette_.info->role[i] == 1 && !tracks_[i].internal) // ponytail: the first bass track, not the lowest of all
-                    for (int p = 0; p < 128; ++p) if (tracks_[i].held[p] > 0) { root = p; break; }
-            if (root < 0) // no bass playing (Summoning, the pad alone): the root the song's harmony has now
-                if (auto* g = dynamic_cast<const GenreComposer*>(composer_.get()))
-                    root = g->bassPcAt(juce::jlimit(0, g->totalBars() - 1, int(int64_t(double(pos_) / samplesPerTick_) / kBarTicks)));
-            if (root < 0) for (int pc = 0; pc < 12; ++pc) if (padMask_ & (1 << pc)) { root = pc; break; }
+            const int root = rootNow();
             if (root >= 0)
             {
                 const int note = 28 + ((root % 12) - 4 + 12) % 12; // E1 (28) .. D#2 (39)
@@ -2359,6 +2365,42 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         {
             if (kickDrive_.on()) for (int n = 0; n < len; ++n) kb[c][n] = kickDrive_.process(kb[c][n], c);
             juce::FloatVectorOperations::addWithMultiply(pa[c], kb[c], g, len);
+        }
+    }
+    // The snare guitar (a trial, 2026-12-19): his snare on input 2 strikes a power chord on the root, root fifth octave
+    // from E2; under the split palm-muted and short (the ghost notes), over it open and ringing (the accents). It shows
+    // as the drum pad's note in the visuals (hit2), so a ghost is a small light and an accent a big one.
+    if (palette_.snareDb > -100 && numChannels > 1)
+    {
+        if (const float db = snareDbOver_; db > 0)
+        {
+            const float split = palette_.snareSplitDb;
+            const float v = db < split ? 0.15f + 0.34f * db / split : juce::jmin(1.0f, 0.5f + 0.5f * (db - split) / juce::jmax(1.0f, 30.0f - split));
+            if (const int root = rootNow(); root >= 0)
+            {
+                for (int& n : snareNotes_) if (n >= 0) { snareMidi_.addEvent(juce::MidiMessage::noteOff(1, n), 0); n = -1; }
+                const int r = 40 + (root - 4 + 12) % 12; // E2 (40) .. D#3 (51)
+                const int notes[3] = { r, r + 7, r + 12 };
+                for (int k = 0; k < 3; ++k) { snareMidi_.addEvent(juce::MidiMessage::noteOn(1, notes[k], v), 0); snareNotes_[k] = notes[k]; }
+                snareLeft_ = int64_t((v < 0.5f ? 0.2 : 1.5) * kPPQ * samplesPerTick_); // a chug, or a beat and a half of ring
+                padStruckNote = r + 24;
+                ++padStruck;
+            }
+        }
+        else if (snareNotes_[0] >= 0 && (snareLeft_ -= len) <= 0)
+            for (int& n : snareNotes_) { snareMidi_.addEvent(juce::MidiMessage::noteOff(1, n), 0); n = -1; }
+        snareDbOver_ = 0;
+        float* sb[2] = { snareBuf_[0].data(), snareBuf_[1].data() };
+        for (auto* b : sb) std::fill(b, b + len, 0.0f);
+        snareGtr_.render(snareMidi_, sb[0], sb[1], len);
+        snareMidi_.clear();
+        const float g = juce::Decibels::decibelsToGain(palette_.snareDb);
+        for (int n = 0; n < len; ++n)
+        {
+            float l = sb[0][n], r = sb[1][n];
+            if (snareAmp_.on()) snareAmp_.process(l, r);
+            pa[0][n] += l * g;
+            pa[1][n] += r * g;
         }
     }
     if (mixStage && numChannels > 1) glue.process(pa[0], pa[1], len);
@@ -2948,6 +2990,19 @@ void InternalSynth::run(float* l, float* r, int from, int to)
         const bool done = kind_ == Sub || kind_ == Bass808 ? (!v.held && v.env < 1e-5) : kind_ == Blip ? (v.attack == 0 && v.env < 1e-5) : v.env < 1e-5;
         if (done) v.note = -1;
     }
+}
+
+int Engine::rootNow() const
+{
+    // the bass's lowest held note; else (no bass playing: Summoning, the pad alone) the root the song's harmony has now;
+    // else the chord's lowest pitch class
+    for (int i = 0; i < numTracks_; ++i)
+        if (palette_.info->role[i] == 1 && !tracks_[i].internal) // ponytail: the first bass track, not the lowest of all
+            for (int p = 0; p < 128; ++p) if (tracks_[i].held[p] > 0) return p % 12;
+    if (auto* g = dynamic_cast<const GenreComposer*>(composer_.get()))
+        return g->bassPcAt(juce::jlimit(0, g->totalBars() - 1, int(int64_t(double(pos_) / samplesPerTick_) / kBarTicks)));
+    for (int pc = 0; pc < 12; ++pc) if (padMask_ & (1 << pc)) return pc;
+    return -1;
 }
 
 void InternalSynth::render(const juce::MidiBuffer& midi, float* l, float* r, int numSamples)
