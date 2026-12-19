@@ -3051,9 +3051,10 @@ int Engine::rootNow() const
 {
     // the bass's lowest held note; else (no bass playing: Summoning, the pad alone) the root the song's harmony has now;
     // else the chord's lowest pitch class
-    for (int i = 0; i < numTracks_; ++i)
-        if (palette_.info->role[i] == 1 && !tracks_[i].internal) // ponytail: the first bass track, not the lowest of all
-            for (int p = 0; p < 128; ++p) if (tracks_[i].held[p] > 0) return p % 12;
+    for (bool internal : { false, true }) // a sampled or Surge bass first, then the engine's own (an 808, a sub)
+        for (int i = 0; i < numTracks_; ++i)
+            if (palette_.info->role[i] == 1 && tracks_[i].internal == internal) // ponytail: the first bass track, not the lowest of all
+                for (int p = 0; p < 128; ++p) if (tracks_[i].held[p] > 0) return p % 12;
     if (auto* g = dynamic_cast<const GenreComposer*>(composer_.get()))
         return g->bassPcAt(juce::jlimit(0, g->totalBars() - 1, int(int64_t(double(pos_) / samplesPerTick_) / kBarTicks)));
     for (int pc = 0; pc < 12; ++pc) if (padMask_ & (1 << pc)) return pc;

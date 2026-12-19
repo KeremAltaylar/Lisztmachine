@@ -68,3 +68,10 @@ return reverb 14
 return delay 10
 gain fx     -6.0
 gain impact -6.0
+
+# ---- His drums play it (2026-12-19, Kerem: "add this bass sub hits to kick to every song ... input 1 is kick and sub ...
+# input 2 for this new snare mechanism differing for songs"; the drum pad stays, for a third input later)
+# input 1: his kick strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
+kickbass -4 0.8 2500
+# input 2: his snare plays 05 tuned plate (picked from the 11 examples; he liked 1-5): sound dB mode base split
+snare internal/modal-plate -9 note 36 10

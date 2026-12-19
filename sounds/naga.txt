@@ -29,3 +29,10 @@ boom     0.0      60  internal/none
 send all reverb 0
 send all delay 0
 master 23      # the approved render's glue: the summed hits pushed into the master's soft clip
+
+# ---- His drums play it (2026-12-19, Kerem: "add this bass sub hits to kick to every song ... input 1 is kick and sub ...
+# input 2 for this new snare mechanism differing for songs"; the drum pad stays, for a third input later)
+# input 1: his kick strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
+kickbass -6 0.8 2500  # 2 dB under the others: at -4 the limiter caught up to 0.9 dB
+# input 2: his snare plays 04 wooden log (picked from the 11 examples; he liked 1-5): sound dB mode base split
+snare internal/modal-log -9 walk 48 10

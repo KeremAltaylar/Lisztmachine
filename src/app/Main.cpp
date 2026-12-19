@@ -89,6 +89,8 @@ public:
         onset.thr = float(props.getUserSettings()->getDoubleValue("padThr", 0.02));
         pad2.thr = float(props.getUserSettings()->getDoubleValue("pad2Thr", 0.02));
         pad2.holdS = 0.001;
+        snare.thr = float(props.getUserSettings()->getDoubleValue("snareThr", 0.02));
+        snare.holdS = 0.001;
         padDb = props.getUserSettings()->getDoubleValue("padVol", 0.0);
         levelThread.startThread();
         auto saved = props.getUserSettings()->getXmlValue("audio");
@@ -109,6 +111,7 @@ public:
         }
         kickIn = props.getUserSettings()->getIntValue("kickIn", 0);
         padIn = props.getUserSettings()->getIntValue("padIn", 1);
+        snareIn = props.getUserSettings()->getIntValue("snareIn", 1);
         allInputs();
         deviceManager.addChangeListener(this);
         reload();
@@ -534,7 +537,7 @@ private:
         // Mac (2026-11-15): the output device (the Apollo) is the input device too
         if (setup.inputDeviceName.isEmpty()) setup.inputDeviceName = setup.outputDeviceName;
         juce::BigInteger want; // only these (0.13's saved setup had every input on)
-        for (int ch : { 0, 1, kickIn.load(), padIn.load() }) if (ch >= 0) want.setBit(ch);
+        for (int ch : { 0, 1, kickIn.load(), padIn.load(), snareIn.load() }) if (ch >= 0) want.setBit(ch);
         const auto tried = setup.inputDeviceName + want.toString(2);
         const auto now = deviceManager.getAudioDeviceSetup();
         if ((want != now.inputChannels || setup.inputDeviceName != now.inputDeviceName) && tried != inputsTried) // once per
@@ -545,16 +548,17 @@ private:
             deviceManager.setAudioDeviceSetup(setup, true);
         }
         auto* d = deviceManager.getCurrentAudioDevice(); // after the change: it may be a new device
-        if (!d) { kickSlot = padSlot = -1; numInputs = 0; return; }
+        if (!d) { kickSlot = padSlot = snareSlot = -1; numInputs = 0; return; }
         numInputs = d->getInputChannelNames().size();
         inputName = deviceManager.getAudioDeviceSetup().inputDeviceName;
         const auto open = d->getActiveInputChannels();
         const auto slot = [&](int ch) { return ch >= 0 && open[ch] ? open.getBitRange(0, ch).countNumberOfSetBits() : -1; };
         kickSlot = slot(kickIn.load());
         padSlot = slot(padIn.load());
+        snareSlot = slot(snareIn.load());
     }
     juce::String inputsTried, inputName;
-    std::atomic<int> kickSlot { 0 }, padSlot { 1 };
+    std::atomic<int> kickSlot { 0 }, padSlot { 1 }, snareSlot { 1 };
     void changeListenerCallback(juce::ChangeBroadcaster*) override
     {
         allInputs();
@@ -594,13 +598,14 @@ private:
                                           const juce::AudioIODeviceCallbackContext&) override
     {
         // the kick (the visuals) and the drum pad (a note), each on the input chosen for it (-1: off)
-        const int ki = kickSlot.load(), pi = padSlot.load();
+        const int ki = kickSlot.load(), pi = padSlot.load(), si = snareSlot.load();
         if (ki >= 0 && ki < numIn && in[ki] != nullptr) onset.process(in[ki], n, loadedRate > 0 ? loadedRate : 48000.0);
         if (pi >= 0 && pi < numIn && in[pi] != nullptr) pad2.process(in[pi], n, loadedRate > 0 ? loadedRate : 48000.0);
+        if (si >= 0 && si < numIn && in[si] != nullptr) snare.process(in[si], n, loadedRate > 0 ? loadedRate : 48000.0);
         if (padTest.exchange(false) && engine) engine->padHit(0.8f);
         const juce::SpinLock::ScopedLockType sl(audioLock); // held by the message thread only to swap the engines
         // Follow (a song with "live" lines, 2026-12-13): his kick and the drum pad build the song; the page's lock holds it
-        if (engine && engine->follows())
+        if (engine && (engine->follows() || engine->kickBass())) // and a song whose kick plays the sub bass
         {
             engine->followLock = followLock.load();
             if (const int h = onset.hits.load(); h != kickSeen)
@@ -617,8 +622,19 @@ private:
         {
             pad2Seen = h;
             const float db = juce::Decibels::gainToDecibels(pad2.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(pad2.thr.load(), -120.0f);
-            if (engine && engine->snares()) engine->snareHit(db); // a song with a 'snareguitar' line: input 2 is his snare (trial)
-            else if (engine) engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f));
+            // a song with a 'snare' line, the drum pad on the snare's input: the snare plays, not the drum pad (Kerem,
+            // 2026-12-19: "input 2 for this new snare mechanism ... we will have the synth pad in 3rd input")
+            if (engine && !(engine->snares() && pi == si)) { engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f)); struckBySnare = false; }
+        }
+        // the snare (its own input, its own threshold): the song's snare sound, as hard as the hit
+        if (const int h = snare.hits.load(); h != snareSeen)
+        {
+            snareSeen = h;
+            if (engine && engine->snares())
+            {
+                engine->snareHit(juce::Decibels::gainToDecibels(snare.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(snare.thr.load(), -120.0f));
+                struckBySnare = true;
+            }
         }
         // the whole concert's next song starts on the sample its first beat is due (where the click's glide lands); read
         // before this block moves the playing song on
@@ -841,13 +857,18 @@ private:
             if (sel && sel != sceneBox.getSelectedId()) sceneBox.setSelectedId(sel, juce::sendNotificationSync);
         }
         else if (c.startsWith("earmusic/")) earMusic.setValue(c.fromFirstOccurrenceOf("earmusic/", false, false).getDoubleValue(), juce::sendNotificationSync);
-        else if (c.startsWith("kickin/") || c.startsWith("padin/")) // which input is the kick, which the drum pad (-1: none)
+        else if (c.startsWith("kickin/") || c.startsWith("padin/") || c.startsWith("snarein/")) // which input is which (-1: none)
         {
-            const bool kick = c.startsWith("kickin/");
+            const auto name = c.upToFirstOccurrenceOf("/", false, false);
             const int v = juce::jlimit(-1, 63, c.fromLastOccurrenceOf("/", false, false).getIntValue());
-            (kick ? kickIn : padIn) = v;
-            props.getUserSettings()->setValue(kick ? "kickIn" : "padIn", v);
+            (name == "kickin" ? kickIn : name == "padin" ? padIn : snareIn) = v;
+            props.getUserSettings()->setValue(name == "kickin" ? "kickIn" : name == "padin" ? "padIn" : "snareIn", v);
             allInputs();
+        }
+        else if (c.startsWith("snarethr/")) // the snare's threshold (the page's ( ) keys)
+        {
+            snare.thr = juce::jlimit(0.001f, 0.5f, c.fromFirstOccurrenceOf("snarethr/", false, false).getFloatValue());
+            props.getUserSettings()->setValue("snareThr", double(snare.thr.load()));
         }
         else if (c.startsWith("follow/")) followLock = juce::jlimit(-1, 5, c.fromFirstOccurrenceOf("follow/", false, false).getIntValue()); // the lock switch
         else if (c == "padtest") padTest = true; // one note on the drum pad's synth, as a hit would play it
@@ -885,7 +906,7 @@ private:
                        + "\",\"click\":" + (click.getToggleState() ? "true" : "false") + ",\"clickMain\":" + (clickMain.getToggleState() ? "true" : "false")
                        + ",\"earMusic\":" + juce::String(earMusic.getValue(), 1) + ",\"earClick\":" + juce::String(earClick.getValue(), 1)
                        + ",\"padThr\":" + juce::String(onset.thr.load(), 5) + ",\"pad2Thr\":" + juce::String(pad2.thr.load(), 5)
-                       + ",\"padVol\":" + juce::String(padDb, 1) + ",\"kickIn\":" + juce::String(kickIn.load()) + ",\"padIn\":" + juce::String(padIn.load())
+                       + ",\"padVol\":" + juce::String(padDb, 1) + ",\"kickIn\":" + juce::String(kickIn.load()) + ",\"padIn\":" + juce::String(padIn.load()) + ",\"snareIn\":" + juce::String(snareIn.load()) + ",\"snareThr\":" + juce::String(snare.thr.load(), 5) + ",\"snares\":" + (engine && engine->snares() ? "true" : "false")
                        + ",\"inputs\":" + juce::String(numInputs.load()) + ",\"inDev\":" + juce::JSON::toString(inputName) + ",\"version\":\"" LISZT_COMMIT "\",\"padSound\":" + juce::JSON::toString(engine ? engine->padInfo() : juce::String())
                        + ",\"buffer\":" + juce::String(loadedBlock) + ",\"xruns\":" + juce::String(deviceManager.getXRunCount())
                        + ",\"error\":" + juce::JSON::toString(error) + ",\"scenes\":[";
@@ -964,7 +985,7 @@ private:
         for (int r = 0; r < 4; ++r) j << juce::String(std::sqrt(role[r]), 5) << ",";
         j << juce::String(std::sqrt(bus[0]), 5) << "," << juce::String(std::sqrt(bus[1]), 5) << "," << juce::String(master, 5)
           << "],\"in\":" << juce::String(onset.meterOut.load(), 5) << ",\"in2\":" << juce::String(pad2.meterOut.load(), 5)
-          << ",\"hits2\":" << pad2.hits.load();
+          << ",\"hits2\":" << pad2.hits.load() << ",\"in3\":" << juce::String(snare.meterOut.load(), 5) << ",\"hits3\":" << snare.hits.load();
         if (engine->follows()) // Follow: the level, the last bar's hits, their two-bar average, dense, the lock
             j << ",\"follow\":{\"level\":" << engine->followLevel.load() << ",\"hits\":" << engine->followHits.load()
               << ",\"avg\":" << juce::String(engine->followAvg.load(), 1) << ",\"dense\":" << (engine->followDense.load() ? "true" : "false")
@@ -1018,12 +1039,13 @@ private:
             }
             meterOut = meter;
         }
-    } onset, pad2; // input 1 the kick (the visuals), input 2 the drum pad (a note)
-    int hitsSent = 0, pad2Seen = 0, padSent = 0, kickSeen = 0, padSeenLive = 0;
+    } onset, pad2, snare; // the kick (the visuals, the sub bass), the drum pad (a note), the snare (the song's snare sound)
+    int hitsSent = 0, pad2Seen = 0, padSent = 0, kickSeen = 0, padSeenLive = 0, snareSeen = 0;
+    std::atomic<bool> struckBySnare { false }; // the last note the page hears of (hit2) was the snare's
     std::atomic<int> followLock { -1 }; // the page's lock switch: -1 the song follows his drums, 0..5 holds that level
     std::atomic<int> padStruck { 0 }, padNote { 60 }; // drum-pad notes played (audio thread), the last one
     double padDb = 0; // the drum pad's level, dB (-60: off)
-    std::atomic<int> kickIn { 0 }, padIn { 1 }, numInputs { 0 }; // the kick's and the drum pad's input (0 = input 1), how many there are
+    std::atomic<int> kickIn { 0 }, padIn { 1 }, snareIn { 1 }, numInputs { 0 }; // the kick's, the drum pad's, the snare's input (0 = input 1), how many there are
     std::atomic<bool> padTest { false };
     void sendHits() // the level thread, every 10 ms
     {
@@ -1031,7 +1053,10 @@ private:
         {
             padSent = s;
             if (live.clients() > 0)
-                live.post("hit2", "{\"note\":" + juce::String(padNote.load()) + ",\"peak\":" + juce::String(pad2.lastPeak.load(), 5) + "}");
+            {   // the page maps the peak against the drum pad's threshold: a snare's is scaled to read the same over its own
+                const float peak = struckBySnare ? snare.lastPeak.load() * pad2.thr.load() / juce::jmax(1e-6f, snare.thr.load()) : pad2.lastPeak.load();
+                live.post("hit2", "{\"note\":" + juce::String(padNote.load()) + ",\"peak\":" + juce::String(peak, 5) + "}");
+            }
         }
         const int h = onset.hits.load();
         if (h == hitsSent) return;

@@ -514,6 +514,7 @@ public:
     void liveHit(float velocity, bool kick) { if (kick) liveKick_ = juce::jmax(liveKick_, juce::jlimit(0.3f, 1.0f, velocity)); ++liveHits_; ++liveNew_; }
     bool follows() const { return palette_.follows; }
     bool snares() const { return palette_.snareDb > -100; }
+    bool kickBass() const { return palette_.kickBassDb > -100; }
     void snareHit(float dbOver) { snareDbOver_ = juce::jmax(snareDbOver_, juce::jmax(0.01f, dbOver)); } // audio thread
     std::atomic<int> followLock { -1 };   // -1: the song follows his drums; 0..5: it holds that level (the lock switch)
     std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last beat's hits (for the page)

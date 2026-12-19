@@ -136,3 +136,10 @@ drumpad off     # silent in the finale; hits still reach the visuals (was -1.7)
 # 2026-11-25 (Kerem: "a new synth introduced when it is finished and new parts come"): after the Monument the soloist
 # turns into a new synth, a distant lead, and keeps it through Embers, Pyre, Pillar and the Dust. Gain measured on the line.
 enter Embers lead 3.0 1500 Leads/In The Distance  # measured 2026-11-25 at 0.0: 5 dB under the mix in Pyre/Pillar (Dark Heart 1-3), in tune (median 2-10 c)
+
+# ---- His drums play it (2026-12-19, Kerem: "add this bass sub hits to kick to every song ... input 1 is kick and sub ...
+# input 2 for this new snare mechanism differing for songs"; the drum pad stays, for a third input later)
+# input 1: his kick strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
+kickbass -4 0.8 2500
+# input 2: his snare plays 05 tuned plate (picked from the 11 examples; he liked 1-5): sound dB mode base split
+snare internal/modal-plate -9 note 36 10
