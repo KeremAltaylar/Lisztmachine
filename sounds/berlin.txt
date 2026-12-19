@@ -78,5 +78,6 @@ drumpad 1.8
 # input 2 for this new snare mechanism differing for songs"; the drum pad stays, for a third input later)
 # input 1: his kick strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
 kickbass -4 0.8 2500
-# input 2: his snare plays 02 glass bell (picked from the 11 examples; he liked 1-5): sound dB mode base split
-snare 3rd/Lisztmachine/Pad/Glass Hammers Dry -1 note 72 10
+# input 2: his snare plays the drum pad's voice as a long melody in the song's key, long notes (Kerem, 2026-12-19:
+# "change this snare pads to synth pad logic that plays a long melody and relatively long envelopes")
+padmelody

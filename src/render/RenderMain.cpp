@@ -508,7 +508,10 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
         {
             const auto at = [&](int64_t d) { return int64_t(double(d) * c->bpm() / 60.0 / sr / gSnareEvery); };
             static int n = 0;
-            if (at(done + block) > at(done) && double(done) * c->bpm() / 60.0 / sr >= 4) engine.snareHit(++n % 4 == 0 ? 20.0f : 1.0f + 2.0f * float(n % 4)); // ghosts 3 5 7, an accent
+            if (at(done + block) > at(done) && double(done) * c->bpm() / 60.0 / sr >= 4) {
+                const float db = ++n % 4 == 0 ? 20.0f : 1.0f + 2.0f * float(n % 4); // ghosts 3 5 7, an accent
+                if (engine.padMelody()) engine.padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f)); else engine.snareHit(db); // as the app maps it
+            }
         }
         if (gDrummer.isNotEmpty())
         {
@@ -532,7 +535,7 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
         engine.render(buf.getArrayOfWritePointers(), 2, block);
         if (gDrummer.isNotEmpty() && done % (int64_t(sr) / block * block) < block) // once a second: the level the song plays at
             std::cout << "follow " << juce::String(double(done) / sr, 1) << " s: level " << engine.followLevel.load() << (engine.followDense.load() ? " dense" : "") << "\n";
-        if (gPadEvery > 0 && engine.padStruck.exchange(0) > 0) std::cout << "drum pad note " << engine.padStruckNote.load() << " at " << juce::String(double(done) / sr, 2) << " s" << std::endl;
+        if ((gPadEvery > 0 || gSnareEvery > 0) && engine.padStruck.exchange(0) > 0) std::cout << "drum pad note " << engine.padStruckNote.load() << " at " << juce::String(double(done) / sr, 2) << " s" << std::endl;
         blockMs.push_back({ juce::Time::getMillisecondCounterHiRes() - tb, double(done) / sr }); // a spike here is a crackle live
         writer->writeFromAudioSampleBuffer(buf, 0, block);
         for (size_t k = 0; k < stemWriters.size(); ++k)

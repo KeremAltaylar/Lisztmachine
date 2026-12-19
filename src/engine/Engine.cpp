@@ -963,6 +963,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     follow = {};
     kickBassDb = -200;
     kickBassDrive = { 0.8f, 2500 };
+    padMelody = false;
     snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
     snareAmp = { 0, 2500, 0 };
     padPatch = {};
@@ -1045,6 +1046,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             }
             continue;
         }
+        if (tokens[0] == "padmelody") { padMelody = true; continue; }
         if (tokens[0] == "snare" && tokens.size() >= 4)
         {
             // the sound's name may hold spaces: its last words are the numbers and the mode
@@ -1681,6 +1683,12 @@ void Engine::start(uint64_t seed, int startBar, bool play)
         int first = 1 << 30;
         for (const Mode* m : { &kPhrygianDominant, &kHungarianMinor, &kHarmonicMinor, &kMelodicMinor, &kLydian, &kPhrygian, &kDorian, &kAeolian })
             if (const int at = d.indexOf(m->name); at >= 0 && at < first) { first = at; mode = m; }
+        if (auto* g = dynamic_cast<const GenreComposer*>(composer_.get())) // a genre song knows its key (Gorgon, Naga name none)
+        {
+            tonic = g->tonicPc();
+            mode = &g->modeAt(0);
+            padMask_ = (1 << tonic) | (1 << ((tonic + 7) % 12));
+        }
         const int base = 60 + (tonic < 0 ? 4 : tonic) - (tonic > 6 ? 12 : 0);
         uint64_t r = seed * 2654435761u + 977;
         auto rnd = [&r](int n) { r = r * 6364136223846793005ull + 1442695040888963407ull; return int((r >> 33) % uint64_t(n)); };
@@ -2245,7 +2253,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             if (mask) break;
         }
         if (mask) padMask_ = mask;
-        const bool solo = pos_ < soloEnd_;
+        const bool solo = pos_ < soloEnd_ || palette_.padMelody; // the concert's solo, or a song whose snare plays the melody
         if (const float v = padHit_.exchange(0); v > 0 && (padMask_ || solo))
         {
             if (pad_.note >= 0) pad_.midi.addEvent(juce::MidiMessage::noteOff(1, pad_.note), 0);

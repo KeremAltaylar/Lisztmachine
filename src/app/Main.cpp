@@ -624,17 +624,15 @@ private:
             const float db = juce::Decibels::gainToDecibels(pad2.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(pad2.thr.load(), -120.0f);
             // a song with a 'snare' line, the drum pad on the snare's input: the snare plays, not the drum pad (Kerem,
             // 2026-12-19: "input 2 for this new snare mechanism ... we will have the synth pad in 3rd input")
-            if (engine && !(engine->snares() && pi == si)) { engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f)); struckBySnare = false; }
+            if (engine && !((engine->snares() || engine->padMelody()) && pi == si)) { engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f)); struckBySnare = false; }
         }
         // the snare (its own input, its own threshold): the song's snare sound, as hard as the hit
         if (const int h = snare.hits.load(); h != snareSeen)
         {
             snareSeen = h;
-            if (engine && engine->snares())
-            {
-                engine->snareHit(juce::Decibels::gainToDecibels(snare.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(snare.thr.load(), -120.0f));
-                struckBySnare = true;
-            }
+            const float db = juce::Decibels::gainToDecibels(snare.lastPeak.load(), -120.0f) - juce::Decibels::gainToDecibels(snare.thr.load(), -120.0f);
+            if (engine && engine->padMelody()) { engine->padHit(juce::jlimit(0.15f, 1.0f, db / 30.0f)); struckBySnare = true; } // the melody
+            else if (engine && engine->snares()) { engine->snareHit(db); struckBySnare = true; }
         }
         // the whole concert's next song starts on the sample its first beat is due (where the click's glide lands); read
         // before this block moves the playing song on
@@ -906,7 +904,7 @@ private:
                        + "\",\"click\":" + (click.getToggleState() ? "true" : "false") + ",\"clickMain\":" + (clickMain.getToggleState() ? "true" : "false")
                        + ",\"earMusic\":" + juce::String(earMusic.getValue(), 1) + ",\"earClick\":" + juce::String(earClick.getValue(), 1)
                        + ",\"padThr\":" + juce::String(onset.thr.load(), 5) + ",\"pad2Thr\":" + juce::String(pad2.thr.load(), 5)
-                       + ",\"padVol\":" + juce::String(padDb, 1) + ",\"kickIn\":" + juce::String(kickIn.load()) + ",\"padIn\":" + juce::String(padIn.load()) + ",\"snareIn\":" + juce::String(snareIn.load()) + ",\"snareThr\":" + juce::String(snare.thr.load(), 5) + ",\"snares\":" + (engine && engine->snares() ? "true" : "false")
+                       + ",\"padVol\":" + juce::String(padDb, 1) + ",\"kickIn\":" + juce::String(kickIn.load()) + ",\"padIn\":" + juce::String(padIn.load()) + ",\"snareIn\":" + juce::String(snareIn.load()) + ",\"snareThr\":" + juce::String(snare.thr.load(), 5) + ",\"snares\":" + (engine && (engine->snares() || engine->padMelody()) ? "true" : "false")
                        + ",\"inputs\":" + juce::String(numInputs.load()) + ",\"inDev\":" + juce::JSON::toString(inputName) + ",\"version\":\"" LISZT_COMMIT "\",\"padSound\":" + juce::JSON::toString(engine ? engine->padInfo() : juce::String())
                        + ",\"buffer\":" + juce::String(loadedBlock) + ",\"xruns\":" + juce::String(deviceManager.getXRunCount())
                        + ",\"error\":" + juce::JSON::toString(error) + ",\"scenes\":[";
