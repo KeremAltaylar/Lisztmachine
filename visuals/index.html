@@ -1001,7 +1001,7 @@ const MIX = /* wgsl */`
 struct M { a: vec4f, b: vec4f, t0: vec4f, t1: vec4f, t2: vec4f, c: vec4f, o: vec4f, p: vec4f, g: vec4f, h: vec4f };
 // a: blend, fade, decay, taps · b: hue turn, edge flow, folds, aspect · c: water flow, its scale, sharpen, time
 // o: outer loop decay, zoom, turn, water flow · p: outer folds, outer hue turn, outer fade
-// g: the image layer's strength, use (0 relief, 1 torn strips, 2 flow), light angle or cut seed, hit pulse · h: the held photograph
+// g: the image layer's strength, use (0 relief, 1 torn strips, 2 flow), light angle or cut seed, hit pulse · h: the held photograph, a pad note's strength, height, seed
 @group(0) @binding(0) var<uniform> m: M;
 @group(0) @binding(1) var A: texture_2d<f32>;
 @group(0) @binding(2) var B: texture_2d<f32>;
@@ -1107,19 +1107,21 @@ fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
       let hx = luma(img(iu + vec2f(px.x, 0.0))) - luma(img(iu - vec2f(px.x, 0.0)));
       let hy = luma(img(iu + vec2f(0.0, px.y))) - luma(img(iu - vec2f(0.0, px.y)));
       let n = normalize(vec3f(-hx * 10.0, -hy * 10.0, 1.0));
-      let sh = clamp(dot(n, normalize(vec3f(cos(m.g.z), sin(m.g.z), 0.55))), 0.0, 1.0);
+      let la = m.g.z + m.h.y * 6.2831853 * m.h.z;          // a pad note turns the light to its own height
+      let sh = clamp(dot(n, normalize(vec3f(cos(la), sin(la), 0.55))), 0.0, 1.0);
       o *= mix(1.0, 0.4 + 0.6 * sh, m.g.x);
-      o = max(o, dk(img(iu)) * sh * m.g.x * 0.85 * m.g.w);   // the photo itself only on a hit
+      o = max(o, dk(img(iu)) * sh * m.g.x * 0.85 * max(m.g.w, min(m.h.y, 1.0)));   // the photo itself only on a hit or a note
     } else if (m.g.y < 1.5) {                          // torn strips: rows of the photo slid sideways, more of them on each hit
       let rows = 8.0 + floor(h21(vec2f(m.g.z, 1.0)) * 28.0);
       let k = floor(i.uv.y * rows);
-      let shift = (h21(vec2f(k + 17.0, m.g.z)) - 0.5) * 0.4;
-      let vis = step(h21(vec2f(k, m.g.z)), 0.12 + 0.6 * m.g.w);
+      let band = exp(-pow((i.uv.y - (1.0 - m.h.z)) * 5.0, 2.0)) * min(m.h.y, 1.0);   // a pad note tears a band at its height
+      let shift = mix((h21(vec2f(k + 17.0, m.g.z)) - 0.5) * 0.4, (h21(vec2f(k + 5.0, m.h.w)) - 0.5) * 0.6, step(0.05, band));
+      let vis = max(step(h21(vec2f(k, m.g.z)), 0.12 + 0.6 * m.g.w), step(h21(vec2f(k, m.h.w)), band));
       o = max(o, dk(img(imgUV(vec2f(fract(i.uv.x + shift), i.uv.y)))) * vis * m.g.x);
     } else {
       let px = 2.0 / vec2f(textureDimensions(IMG));      // only the photo's contours: written every frame, the whole picture would build up in the loop
       let e = length(vec2f(luma(img(iu + vec2f(px.x, 0.0))) - luma(img(iu - vec2f(px.x, 0.0))), luma(img(iu + vec2f(0.0, px.y))) - luma(img(iu - vec2f(0.0, px.y)))));
-      o = max(o, img(iu) * smoothstep(0.08, 0.3, e) * m.g.x * (0.1 + 0.5 * m.g.w));
+      o = max(o, img(iu) * smoothstep(0.08, 0.3, e) * m.g.x * (0.1 + 0.5 * max(m.g.w, min(m.h.y, 1.0))));   // a note lights the contours too
     }
     o = mix(o, img(iu), m.h.x);                        // the silence before a driving part: the raw photograph, held
   }
@@ -4541,8 +4543,11 @@ registerProcessor('master-fx', MasterFx);`;
     if (prev != null) D.target[0] += Math.sign(note - prev) * 0.45 * k;
     D.target[1] = Math.max(-0.4, Math.min(0.5, D.target[1] * 0.6 + (note - 66) / 24 * 0.5 * k));
     D.target[2] = Math.max(0.85, Math.min(1.4, D.target[2] - 0.04 * k));      // a little closer with each note
+    // the melody plays the genome (Kerem: "in each visual in a generative way"): two genes glide to values the pitch
+    // sets (the frame loop), so every study grows its own shapes from the line, and the same phrase brings the same forms
     const g = ((note % 12) * 7) % 16;
-    D.gene[g] = Math.max(0, Math.min(0.999, D.gene[g] + (hash01(D.salt + note * 13.1 + visT) - 0.5) * 0.3 * k));
+    pad.geneTo = [[g, Math.max(0, Math.min(0.999, (note - 48) / 36))], [(g + 8) % 16, (note * 0.6180339) % 1]];
+    pad.geneK = Math.min(1, k); pad.geneT = visT;
     pad.trail = Math.min(1.2, (pad.trail ?? 0) + 0.6 * k);
     pad.trailHue = ((note % 12) * 7 % 12) / 12;
     if (k > 0.45) {   // a hard note: the picture folds into a mirror for a while, every fourth a new feedback network
@@ -5197,8 +5202,16 @@ registerProcessor('master-fx', MasterFx);`;
     IMAGES.held = silent && IMAGES.quiet > 0.7 ? Math.min(1, IMAGES.held + dt * 12) : 0;   // gone on the downbeat, no fade
     const open = IMAGES.mode === 2 || imgScore[F.si], use = F.si % 3;
     const hold = Math.max(IMAGES.held, IMAGES.carry);
-    if (!open && !hold) return;                                // closed by the score; the held photo shows even so
-    M.set([open && !IMAGES.carry ? 0.75 : 1e-4, use, use === 0 ? visT * 0.35 + IMAGES.seed : IMAGES.seed, IMAGES.pulse, hold, 0, 0, 0], 32);
+    // a pad note (input 2) works the photograph too (2026-12-19, Kerem: "it can affect images"): its strength, height
+    // and a seed of its own go to the mix pass (m.h.yzw); where the score has the photos closed, a note still tears
+    // strips of it in at its height, which fade with it
+    const pn = pad.note, pa = pn ? visT - pn.t : 99;
+    const ne = pa < 5 ? Math.min(1.3, pn.vel * padK().s) * Math.exp(-pa / 1.2) : 0, nh = pn ? Math.max(0, Math.min(1, (pn.note - 48) / 36)) : 0, ns = pn ? pn.t * 3.7 + pn.note : 0;
+    if (!open && !hold) {                                      // closed by the score; the held photo shows even so
+      if (ne > 0.02) M.set([0.55 * Math.min(1, ne), 1, IMAGES.seed, IMAGES.pulse, 0, ne, nh, ns], 32);
+      return;
+    }
+    M.set([open && !IMAGES.carry ? 0.75 : 1e-4, use, use === 0 ? visT * 0.35 + IMAGES.seed : IMAGES.seed, IMAGES.pulse, hold, ne, nh, ns], 32);
   };
   const setImages = mode => {
     IMAGES.mode = mode; IMAGES.si = -1;
@@ -5449,6 +5462,7 @@ registerProcessor('master-fx', MasterFx);`;
     frameNo++;
     if (raw < 1) quality(raw);
     const ch = LOOK.churn / 100;
+    if (pad.geneTo && visT - pad.geneT < 1.5) for (const [k, to] of pad.geneTo) D.gene[k] += (to - D.gene[k]) * pad.geneK * (1 - Math.exp(-dt / 0.35));
     for (let k = 0; k < 16; k++) geneNow[k] = Math.max(0, Math.min(0.999, D.gene[k] + fbm1(visT * 0.05 * (0.3 + 1.4 * ch) + k * 3.1, k) * 0.1 * ch));   // the genome wanders between rolls: churn 50 = ±0.05
     if (next) { tw += Math.min(raw, 1) / BLEND;   // real time: a slow frame must not stretch the blend
       if (tw >= 1) { study = next; next = null; tw = 0; } }
