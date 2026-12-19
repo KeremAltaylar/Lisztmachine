@@ -963,8 +963,8 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     follow = {};
     kickBassDb = -200;
     kickBassDrive = { 0.8f, 2500 };
-    snareDb = -200; snareSplitDb = 10;
-    snareAmp = { 0.6f, 2500, 1.0f };
+    snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
+    snareAmp = { 0, 2500, 0 };
     padPatch = {};
     padGainDb = 0;
     padGainSet = false;
@@ -1045,11 +1045,19 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             }
             continue;
         }
-        if (tokens[0] == "snareguitar" && tokens.size() >= 2)
+        if (tokens[0] == "snare" && tokens.size() >= 4)
         {
-            snareDb = tokens[1].getFloatValue();
-            if (tokens.size() >= 3) snareAmp.gain = juce::jlimit(0.0f, 1.0f, tokens[2].getFloatValue());
-            if (tokens.size() >= 4) snareSplitDb = juce::jlimit(1.0f, 29.0f, tokens[3].getFloatValue());
+            // the sound's name may hold spaces: its last words are the numbers and the mode
+            int m = -1, at = -1;
+            for (int k = 2; k < tokens.size() && m < 0; ++k)
+                for (int q = 0; q < 4; ++q) if (tokens[k] == juce::StringArray { "note", "chord", "walk", "swell" }[q]) { m = q; at = k; }
+            if (m < 0) return where + "snare: no mode (note, chord, walk or swell)";
+            snareSound = tokens.joinIntoString(" ", 1, at - 2);
+            snareDb = tokens[at - 1].getFloatValue();
+            snareMode = m;
+            if (tokens.size() > at + 1) snareBase = juce::jlimit(12, 96, tokens[at + 1].getIntValue());
+            if (tokens.size() > at + 2) snareSplitDb = juce::jlimit(1.0f, 29.0f, tokens[at + 2].getFloatValue());
+            if (tokens.size() > at + 3) { snareAmp.gain = juce::jlimit(0.0f, 1.0f, tokens[at + 3].getFloatValue()); snareAmp.mix = snareAmp.gain > 0 ? 1.0f : 0.0f; }
             continue;
         }
         if (tokens[0] == "kickbass" && tokens.size() >= 2)
@@ -1285,6 +1293,19 @@ Engine::~Engine()
             if (s.plugin) s.plugin->releaseResources();
 }
 
+// an internal sound's name (internal/808, internal/modal-log ...) to the engine's own voice
+static InternalSynth::Kind internalKind(const juce::String& name)
+{
+    return name.contains("/modal-") ? InternalSynth::Modal : name.endsWith("sub") ? InternalSynth::Sub : name.endsWith("blip") ? InternalSynth::Blip
+                            : name.endsWith("kick") ? InternalSynth::Kick : name.endsWith("hat") ? InternalSynth::Hat
+                            : name.endsWith("clap") ? InternalSynth::Clap : name.endsWith("snare") ? InternalSynth::Snare
+                            : name.endsWith("metal") ? InternalSynth::Metal
+                            : name.endsWith("zap") ? InternalSynth::Zap : name.endsWith("none") ? InternalSynth::None
+                            : name.endsWith("guitar") ? InternalSynth::Guitar : name.endsWith("deep") ? InternalSynth::Deep : name.endsWith("808") ? InternalSynth::Bass808 : name.endsWith("boom") ? InternalSynth::Boom
+                            : name.endsWith("sine") ? InternalSynth::Sine : name.endsWith("noise") ? InternalSynth::Noise : name.endsWith("zip") ? InternalSynth::Zip
+                            : name.endsWith("error") ? InternalSynth::Error : name.endsWith("fold") ? InternalSynth::Fold : name.endsWith("subhit") ? InternalSynth::SubHit : InternalSynth::Click;
+}
+
 juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palette)
 {
     sampleRate_ = sampleRate;
@@ -1328,14 +1349,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
         t.hasEcho = palette.delays[i].beats > 0 && palette.delays[i].mix > 0;
         if (t.internal)
         {
-            const auto kind = first.contains("/modal-") ? InternalSynth::Modal : first.endsWith("sub") ? InternalSynth::Sub : first.endsWith("blip") ? InternalSynth::Blip
-                            : first.endsWith("kick") ? InternalSynth::Kick : first.endsWith("hat") ? InternalSynth::Hat
-                            : first.endsWith("clap") ? InternalSynth::Clap : first.endsWith("snare") ? InternalSynth::Snare
-                            : first.endsWith("metal") ? InternalSynth::Metal
-                            : first.endsWith("zap") ? InternalSynth::Zap : first.endsWith("none") ? InternalSynth::None
-                            : first.endsWith("guitar") ? InternalSynth::Guitar : first.endsWith("deep") ? InternalSynth::Deep : first.endsWith("808") ? InternalSynth::Bass808 : first.endsWith("boom") ? InternalSynth::Boom
-                            : first.endsWith("sine") ? InternalSynth::Sine : first.endsWith("noise") ? InternalSynth::Noise : first.endsWith("zip") ? InternalSynth::Zip
-                            : first.endsWith("error") ? InternalSynth::Error : first.endsWith("fold") ? InternalSynth::Fold : first.endsWith("subhit") ? InternalSynth::SubHit : InternalSynth::Click;
+            const auto kind = internalKind(first);
             t.synth.prepare(sampleRate, kind, first.fromFirstOccurrenceOf("/modal-", false, false));
             for (auto& s : t.slots) { s.plugin.reset(); s.midi.ensureSize(8192); s.state = Idle; s.entry = 0; s.gain = juce::Decibels::decibelsToGain(palette.parts[i].front().gainDb); }
             t.buffer.setSize(2, maxBlock);
@@ -1375,7 +1389,21 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     kickBass_.prepare(sampleRate, InternalSynth::Bass808);
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
-    snareGtr_.prepare(sampleRate, InternalSynth::Guitar);
+    // the snare's voice (the trial): the engine's own sound, an sfz, or a Surge patch
+    snarePlug_.reset();
+    if (palette.snareDb > -100 && palette.snareSound.startsWith("internal/"))
+        snareSynth_.prepare(sampleRate, internalKind(palette.snareSound), palette.snareSound.fromFirstOccurrenceOf("/modal-", false, false));
+    else if (palette.snareDb > -100)
+        guarded([&] {
+            juce::String e;
+            auto p = isSfzSound(palette.snareSound) ? createSfz(sampleRate, maxBlock, findSfz(palette.snareSound), e) : createSurge(sampleRate, maxBlock, e);
+            if (!p) { DBG("snare: " + e); return; }
+            p->prepareToPlay(sampleRate, maxBlock);
+            if (!isSfzSound(palette.snareSound)) if (e = loadSurgePatch(*p, findSurgePatch(palette.snareSound)); e.isNotEmpty()) { DBG("snare: " + e); return; }
+            p->reset();
+            snarePlugBuf_.setSize(juce::jmax(2, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()), maxBlock);
+            snarePlug_ = std::move(p);
+        });
     snareAmp_.prepare(sampleRate, palette.snareAmp);
     for (auto& b : snareBuf_) b.assign(size_t(maxBlock), 0);
 
@@ -1697,7 +1725,7 @@ void Engine::start(uint64_t seed, int startBar, bool play)
     follow_.reset();
     liveHits_ = 0; liveNew_ = 0; liveKick_ = 0; liveAt_ = -1;
     kickBass_.allOff(); kickBassNote_ = -1;
-    snareGtr_.allOff(); for (int& n : snareNotes_) n = -1; snareDbOver_ = 0;
+    snareSynth_.allOff(); for (int& n : snareNotes_) n = -1; snareDbOver_ = 0; snareWalk_ = 0; snareEnv_ = 1; snareEnvInc_ = 0;
     {
         const int lock = followLock.load(), lv = lock >= 0 ? lock : 0;
         followLevel = lv; followHits = 0; followAvg = 0; followDense = false;
@@ -2367,40 +2395,67 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             juce::FloatVectorOperations::addWithMultiply(pa[c], kb[c], g, len);
         }
     }
-    // The snare guitar (a trial, 2026-12-19): his snare on input 2 strikes a power chord on the root, root fifth octave
-    // from E2; under the split palm-muted and short (the ghost notes), over it open and ringing (the accents). It shows
-    // as the drum pad's note in the visuals (hit2), so a ghost is a small light and an accent a big one.
-    if (palette_.snareDb > -100 && numChannels > 1)
+    // The snare's voice (a trial, 2026-12-19): his snare on input 2 plays the palette's sound on the chord heard now, as
+    // hard as the hit; under the split a ghost (short), over it an accent (a beat). It shows as the drum pad's note in the
+    // visuals (hit2), so a ghost is a small light and an accent a big one.
+    if (palette_.snareDb > -100 && numChannels > 1 && (snarePlug_ || palette_.snareSound.startsWith("internal/")))
     {
+        const double beat = kPPQ * samplesPerTick_;
         if (const float db = snareDbOver_; db > 0)
         {
             const float split = palette_.snareSplitDb;
             const float v = db < split ? 0.15f + 0.34f * db / split : juce::jmin(1.0f, 0.5f + 0.5f * (db - split) / juce::jmax(1.0f, 30.0f - split));
-            if (const int root = rootNow(); root >= 0)
+            const int mode = palette_.snareMode, base = palette_.snareBase;
+            const int root = rootNow();
+            if (root >= 0 && !(mode == 3 && v < 0.5f)) // the swell: accents only
             {
                 for (int& n : snareNotes_) if (n >= 0) { snareMidi_.addEvent(juce::MidiMessage::noteOff(1, n), 0); n = -1; }
-                const int r = 40 + (root - 4 + 12) % 12; // E2 (40) .. D#3 (51)
-                const int notes[3] = { r, r + 7, r + 12 };
-                for (int k = 0; k < 3; ++k) { snareMidi_.addEvent(juce::MidiMessage::noteOn(1, notes[k], v), 0); snareNotes_[k] = notes[k]; }
-                snareLeft_ = int64_t((v < 0.5f ? 0.2 : 1.5) * kPPQ * samplesPerTick_); // a chug, or a beat and a half of ring
-                padStruckNote = r + 24;
+                const int r = base + (root - base % 12 + 12) % 12;
+                int notes[3] = { r, -1, -1 };
+                if (mode == 1) { notes[1] = r + 7; notes[2] = r + 12; }
+                if (mode == 3) notes[1] = r + 7;
+                if (mode == 2) // the next note of the chord, up two octaves and again, as the drum pad walks
+                {
+                    int pcs[12], n = 0;
+                    for (int pc = 0; pc < 12; ++pc) if (padMask_ & (1 << pc)) pcs[n++] = pc;
+                    if (n > 0) { const int k = snareWalk_++ % (2 * n); notes[0] = base + (pcs[k % n] - base % 12 + 12) % 12 + 12 * (k / n); }
+                }
+                for (int k = 0; k < 3; ++k) if (notes[k] >= 0) { snareMidi_.addEvent(juce::MidiMessage::noteOn(1, notes[k], v), 0); snareNotes_[k] = notes[k]; }
+                snareLeft_ = int64_t((mode == 3 ? 2.0 : v < 0.5f ? 0.25 : 1.0) * beat);
+                snareEnv_ = mode == 3 ? 0.0f : 1.0f;
+                snareEnvInc_ = mode == 3 ? float(1.0 / beat) : 0.0f;
+                snareVelTo_ = snarePlug_ && !isSfzSound(palette_.snareSound) ? std::pow(v, 1.5f) : 1.0f; // Surge barely hears velocity (an sfz does: a ghost about 12 dB under an accent): threshold -25 dB, a ghost -18..-12, an accent -4
+                padStruckNote = notes[0];
                 ++padStruck;
             }
         }
         else if (snareNotes_[0] >= 0 && (snareLeft_ -= len) <= 0)
-            for (int& n : snareNotes_) { snareMidi_.addEvent(juce::MidiMessage::noteOff(1, n), 0); n = -1; }
+            for (int& n : snareNotes_) if (n >= 0) { snareMidi_.addEvent(juce::MidiMessage::noteOff(1, n), 0); n = -1; }
         snareDbOver_ = 0;
         float* sb[2] = { snareBuf_[0].data(), snareBuf_[1].data() };
-        for (auto* b : sb) std::fill(b, b + len, 0.0f);
-        snareGtr_.render(snareMidi_, sb[0], sb[1], len);
+        if (snarePlug_)
+        {
+            snarePlugBuf_.clear();
+            juce::AudioBuffer<float> view(snarePlugBuf_.getArrayOfWritePointers(), snarePlugBuf_.getNumChannels(), len);
+            snarePlug_->processBlock(view, snareMidi_);
+            for (int c = 0; c < 2; ++c) std::copy_n(view.getReadPointer(juce::jmin(c, view.getNumChannels() - 1)), len, sb[c]);
+        }
+        else
+        {
+            for (auto* b : sb) std::fill(b, b + len, 0.0f);
+            snareSynth_.render(snareMidi_, sb[0], sb[1], len);
+        }
         snareMidi_.clear();
         const float g = juce::Decibels::decibelsToGain(palette_.snareDb);
         for (int n = 0; n < len; ++n)
         {
             float l = sb[0][n], r = sb[1][n];
             if (snareAmp_.on()) snareAmp_.process(l, r);
-            pa[0][n] += l * g;
-            pa[1][n] += r * g;
+            snareEnv_ = juce::jmin(1.0f, snareEnv_ + snareEnvInc_);
+            snareVel_ += (snareVelTo_ - snareVel_) * 0.007f; // over about 3 ms: the last note's tail takes the new level without a click
+            const float e = g * snareVel_ * snareEnv_ * snareEnv_; // the swell: a slow rise, quickest at its top
+            pa[0][n] += l * e;
+            pa[1][n] += r * e;
         }
     }
     if (mixStage && numChannels > 1) glue.process(pa[0], pa[1], len);

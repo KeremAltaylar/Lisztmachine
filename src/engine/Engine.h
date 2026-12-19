@@ -91,11 +91,15 @@ struct Palette
     // actions"): his kick (input 1) strikes a driven 808 on the chord's root, the moment it lands
     float kickBassDb = -200;
     DriveSpec kickBassDrive { 0.8f, 2500 };
-    // "snareguitar <dB> [amp 0..1] [splitDb]" (Kerem, 2026-12-19, a trial: "input 2 connected to snare ... I hit a lot to
-    // the snare with different velocities"): input 2 strikes a guitar power chord on the root instead of the drum pad's
-    // note; under splitDb over the trigger's threshold palm-muted (the ghost notes), over it open (the accents)
+    // "snare <sound> <dB> <mode> [base] [splitDb] [amp 0..1]" (Kerem, 2026-12-19, a trial: "input 2 connected to snare ...
+    // I hit a lot to the snare with different velocities"): input 2 plays this sound instead of the drum pad's note.
+    // sound: internal/<kind> (as a track's), sfz/..., or a Surge patch. mode: note (the root), chord (root fifth octave),
+    // walk (the next note of the chord, as the drum pad), swell (accents only: root and fifth swelling in over a beat).
+    // base: the lowest note the root may take; splitDb over the trigger's threshold parts ghosts from accents
+    juce::String snareSound;
     float snareDb = -200, snareSplitDb = 10;
-    AmpSpec snareAmp { 0.6f, 2500, 1.0f };
+    int snareMode = 0, snareBase = 48;
+    AmpSpec snareAmp { 0, 2500, 0 };
     Follow follow;
     juce::String padPatch;              // "drumpad gainDb Category/Patch": the Surge sound the drum pad (input 2) plays;
     float padGainDb = 0;
@@ -643,7 +647,12 @@ private:
     std::vector<float> kickBassBuf_[2];
     int kickBassNote_ = -1;
     int64_t kickBassLeft_ = 0;
-    InternalSynth snareGtr_;
+    InternalSynth snareSynth_;
+    std::unique_ptr<juce::AudioPluginInstance> snarePlug_;
+    juce::AudioBuffer<float> snarePlugBuf_;
+    int snareWalk_ = 0;
+    float snareEnv_ = 1, snareEnvInc_ = 0; // the swell: the voice's level rising to 1
+    float snareVel_ = 1, snareVelTo_ = 1;  // a sampled or Surge voice's level by the hit (their own velocity barely moves them)
     Amp snareAmp_;
     juce::MidiBuffer snareMidi_;
     std::vector<float> snareBuf_[2];

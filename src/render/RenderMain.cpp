@@ -305,7 +305,7 @@ static double gDrumSolo = 0;                   // --drum-solo <s>: the concert's
 // --drummer "bars:kicks,...": a stand-in for Kerem at the kit (Follow songs): that many bars with that many kicks a bar,
 // evenly spaced, one stretch after another (0 kicks: silent); the kick reaches the engine as his input-1 hits do
 static juce::String gDrummer;
-static double gSnareEvery = 0;                 // --snare-every <beats>: a snare hit that often, ghost ghost ghost accent (dB over: 3 5 7, 20)
+static double gSnareEvery = 0;                 // --snare-every <beats>: a snare hit that often from the second bar (the samples loaded), ghost ghost ghost accent (dB over: 3 5 7, 20)
 static double gPadEvery = 0;                   // --pad-every <beats>: a drum-pad hit that often (testing the pad's sound)
 static int gBlock = 512;                       // --block <samples>
 static bool gSerial = false;                    // --serial: every track on one thread (the parallel tracks checked against it)
@@ -508,7 +508,7 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
         {
             const auto at = [&](int64_t d) { return int64_t(double(d) * c->bpm() / 60.0 / sr / gSnareEvery); };
             static int n = 0;
-            if (at(done + block) > at(done)) engine.snareHit(++n % 4 == 0 ? 20.0f : 1.0f + 2.0f * float(n % 4)); // ghosts 3 5 7, an accent
+            if (at(done + block) > at(done) && double(done) * c->bpm() / 60.0 / sr >= 4) engine.snareHit(++n % 4 == 0 ? 20.0f : 1.0f + 2.0f * float(n % 4)); // ghosts 3 5 7, an accent
         }
         if (gDrummer.isNotEmpty())
         {
