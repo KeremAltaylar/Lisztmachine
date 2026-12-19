@@ -43,7 +43,7 @@ shimmer 0.35
 return reverb 12
 
 # the drum pad (input 2)
-drumpad 0.0
+drumpad 5.0 Keys/DX EP   # 2026-12-19 (Kerem: "different synth for each song"): an FM electric piano; +5.0 dB levels it with Glass Hammers (one-note rms/peak, no effects)
 
 # ---- His drums play it (2026-12-19, Kerem: "add this bass sub hits to kick to every song ... input 1 is kick and sub ...
 # input 2 for this new snare mechanism differing for songs"; the drum pad stays, for a third input later)

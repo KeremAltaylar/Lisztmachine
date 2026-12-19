@@ -156,7 +156,7 @@ shimmer 0.4
 return reverb 14
 return delay 10
 master 4.0
-drumpad -1.0
+drumpad 2.0 Pads/Bell Pad   # 2026-12-19 (Kerem: "different synth for each song"): Blood Night: a slow bell over the dark; +3.0 dB levels it with Glass Hammers (one-note rms/peak, no effects)
 
 # 2026-12-05 (Kerem: "still abrupt note endings, I want smoothness and long releases and sustain decays"): measured on
 # stems, the cuts were the part changes' silences (pad and lead -60 dB in half a second); here they fade over 3 s

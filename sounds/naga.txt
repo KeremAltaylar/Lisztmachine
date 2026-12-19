@@ -33,7 +33,8 @@ master 23      # the approved render's glue: the summed hits pushed into the mas
 # ---- His drums play it (2026-12-19, Kerem: "add this bass sub hits to kick to every song ... input 1 is kick and sub ...
 # input 2 for this new snare mechanism differing for songs"; the drum pad stays, for a third input later)
 # input 1: his kick strikes a distorted 808 on the root, the moment it lands: dB, drive 0..1, drive's top (Hz)
-kickbass -6 0.8 2500  # 2 dB under the others: at -4 the limiter caught up to 0.9 dB
+kickbass -10 0.8 2500  # 2026-12-19 Kerem: "too high" in this song (was -6)
 # input 2: his snare plays the drum pad's voice as a long melody in the song's key, long notes (Kerem, 2026-12-19:
 # "change this snare pads to synth pad logic that plays a long melody and relatively long envelopes")
+drumpad 1.6 Plucks/Harmonics 1   # 2026-12-19: its own synth (glassy harmonics); Kerem: kick and pad "too high" here, 4 dB down; +4.6 dB levels it with Glass Hammers (one-note rms/peak, no effects)
 padmelody

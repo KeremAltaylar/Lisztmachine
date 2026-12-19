@@ -39,7 +39,7 @@ delay lead 1.5 0.45 0.30
 send lead reverb 0.60
 send metal reverb 0.50
 master 4.0
-drumpad -1.0
+drumpad 1.1 Plucks/Bell 2   # 2026-12-19 (Kerem: "different synth for each song") : a struck bell; +2.1 dB levels it with Glass Hammers (one-note rms/peak, no effects)
 
 # Shared mix lines (from Hollow Wake and Bleach)
 pulse    0.0      60  internal/none
