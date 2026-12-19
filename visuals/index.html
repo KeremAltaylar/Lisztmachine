@@ -4521,7 +4521,22 @@ registerProcessor('master-fx', MasterFx);`;
   window.__pad = pad;
   // The drum pad's notes (input 2): each colours and rings the picture (ringAt); the Pad effect slider scales it too.
   // Hue on the circle of fifths: a chord's notes sit near each other in colour, a far key changes the colour world.
-  const pad2Hit = (note, vel) => { pad.note = { t: visT, note, vel }; pad.lit2 = 6; };
+  // 2026-12-19 (Kerem: "I want more visual effects for synth input 2 for every song"; his snare plays the pad's long
+  // melody): besides the colour (ringAt), each note moves the camera with the melody's line (a step up turns it one way,
+  // down the other; the note's height tilts it), reshapes the picture a little (the pitch class picks which gene, as a
+  // soft kick does), and lengthens and tints the feedback's trails while it rings (pad.trail, read by network()).
+  // As hard as the hit, times the Pad effect slider. Numbers only: no GPU cost.
+  const pad2Hit = (note, vel) => {
+    const prev = pad.note?.note, k = vel * padK().s;
+    pad.note = { t: visT, note, vel }; pad.lit2 = 6;
+    if (prev != null) D.target[0] += Math.sign(note - prev) * 0.45 * k;
+    D.target[1] = Math.max(-0.4, Math.min(0.5, D.target[1] * 0.6 + (note - 66) / 24 * 0.5 * k));
+    D.target[2] = Math.max(0.85, Math.min(1.4, D.target[2] - 0.04 * k));      // a little closer with each note
+    const g = ((note % 12) * 7) % 16;
+    D.gene[g] = Math.max(0, Math.min(0.999, D.gene[g] + (hash01(D.salt + note * 13.1 + visT) - 0.5) * 0.3 * k));
+    pad.trail = Math.min(1.2, (pad.trail ?? 0) + 0.6 * k);
+    pad.trailHue = ((note % 12) * 7 % 12) / 12;
+  };
   const padNote = () => {
     const n = pad.note;
     if (!n) return [99, 0, 0, 0];
@@ -4895,11 +4910,11 @@ registerProcessor('master-fx', MasterFx);`;
     while (taps.length < 3) taps.push([1, 0, 0, 0]);
     const on = D.feedback ? 1 : 0;
     const bl = next ? tw * tw * (3 - 2 * tw) : 0, ga = study.feedback ?? 1, gain = ga + (((next ?? study).feedback ?? 1) - ga) * bl;
-    const decay = on * gain * (1 + 0.05 * pad.agit) * Math.pow(mode === 5 ? 0.86 : 0.84 + 0.12 * f[1], dt * 60);   // how many generations stay visible
+    const decay = Math.min(0.985, on * gain * (1 + 0.05 * pad.agit + 0.08 * (pad.trail ?? 0)) * Math.pow(mode === 5 ? 0.86 : 0.84 + 0.12 * f[1], dt * 60));   // how many generations stay visible (a pad note: more; never all)
     const folds = f[5] > 0.78 ? [2, 3, 4, 6][Math.floor(f[4] * 4)] : 0;
     const blend = next ? tw * tw * (3 - 2 * tw) : 0;
     M.set([blend, 0.04 * dt * 60, decay, mode >= 3 && mode <= 4 ? (mode === 3 ? 3 : 2) : 1,
-      (f[2] - 0.5) * 0.12 + pad.kick * 0.1, f[3] > 0.6 ? 0.004 + 0.012 * f[3] : 0, folds, aspect,
+      (f[2] - 0.5) * 0.12 + pad.kick * 0.1 + (pad.trail ?? 0) * 0.05 * ((pad.trailHue ?? 0.5) - 0.5), f[3] > 0.6 ? 0.004 + 0.012 * f[3] : 0, folds, aspect,
       ...taps[0], ...taps[1], ...taps[2],
       // water: how far each generation drifts, stirred by the bass and the pad; sharpening grows textures
       (0.0012 + 0.005 * f[3]) * (1 + 2 * hit + 2 * pad.kick) * dt * 60, 1.5 + 4 * f[4], f[6] > 0.55 ? 0.15 + 0.3 * f[7] : 0, visT,
@@ -5447,6 +5462,7 @@ registerProcessor('master-fx', MasterFx);`;
       if (h) pad.kick += h.vel * PK.s * Math.exp(-age * 10);
     }
     pad.agit *= Math.exp(-dt / (2.5 * PK.dur));
+    pad.trail = (pad.trail ?? 0) * Math.exp(-dt / 1.6);   // the note's trails fade as its sound does (about 2 s)
     padArr.set([pad.agit, pad.bright, PK.dur, hitLayer()], 32);
     if (frameNo % 15 === 0) padStatus();
     const blend = network(dt, visT, canvas.width / canvas.height);
