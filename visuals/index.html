@@ -1753,7 +1753,7 @@ const FIELD = binding => /* wgsl */`
       // structure): S[30] his kick (x strength, y side), S[31] the snare's note (x strength, y fold, z blade angle,
       // w moire), S[29] (x its pitch, y the nested fold, z the log-polar flip)
       // S[29].w: the vibration (Hertz): the view pulls back 60 %, so every structure is smaller, and the field trembles
-      fn zoom() -> f32 { return max(0.6, (0.7 + 0.9 * gene(15)) * max(u.cam.z, 0.6) * traj(4.0).z * (1.0 - 0.05 * S[30].x) * (1.0 + 0.6 * S[29].w)); }   // a kick leans in a little
+      fn zoom() -> f32 { return max(0.6, (0.7 + 0.9 * gene(15)) * max(u.cam.z, 0.6) * traj(4.0).z * (1.0 - 0.14 * S[30].x) * (1.0 + 0.6 * S[29].w)); }   // a kick: the camera dives in, easing back
       fn tremor() -> vec2f {                         // ~10 and ~13 Hz, a hair wide, wider with the bass and the drones: the low hertz felt
         let a = S[29].w * (0.004 + 0.012 * u.level.y + 0.006 * u.energy);
         return a * vec2f(sin(u.time * 61.0) + 0.5 * sin(u.time * 83.0 + 1.3), cos(u.time * 67.0) + 0.5 * cos(u.time * 97.0 + 0.4));
@@ -1805,7 +1805,7 @@ const FIELD = binding => /* wgsl */`
         let ringPhase = length(q) * (4.0 + 6.0 * u.pitch.y) - (u.count.y + smoothstep(0.0, 0.25, u.since.y)) * 0.5;
         let rings = pow(max(0.5 + 0.5 * cos(6.2831853 * ringPhase), 0.0), 3.0) * u.level.y;
         // (the kick's wave packets went 2026-12-20: the kick moves speed, camera and light here, not the structure)
-        return (blades * (0.3 + 1.2 * gene(2)) + moire * (0.3 + 1.5 * gene(3)) + rings * gene(4)) * (1.0 + 0.4 * S[30].x) * (1.0 - S[30].z);   // a kick lights the field (gently: the envelope does the rest); S[30].z dims it behind images
+        return (blades * (0.3 + 1.2 * gene(2)) + moire * (0.3 + 1.5 * gene(3)) + rings * gene(4)) * (1.0 - S[30].z);   // (the kick no longer lights it: motion only); S[30].z dims it behind images
       }`;
 STUDIES.push({
   id: 'interference', name: 'Interference', scale: 1, exposure: 1.0, bloom: 0.13,
@@ -1843,7 +1843,7 @@ STUDIES.push({
         let gr = vec2f(field(p.xy + vec2f(h, 0.0)) - L, field(p.xy + vec2f(0.0, h)) - L) / h;
         let gn = gr / (length(gr) + 1e-3);
         let tang = vec2f(-gn.y, gn.x);
-        let speed = ((0.05 + 0.4 * gene(13)) * (0.4 + e) + 0.5 * u.hit.z) * (1.0 + 0.8 * S[30].x);   // a kick moves the dust on
+        let speed = ((0.05 + 0.4 * gene(13)) * (0.4 + e) + 0.5 * u.hit.z) * (1.0 + 2.5 * S[30].x);   // a kick rushes the dust
         let mode = u32(gene(6) * 3.0);
         var goal = tang * speed;                                             // 0: stream along the structures
         if (mode == 1u) { goal = gn * speed + tang * speed * 0.3; }          // 1: condense onto them
@@ -1890,7 +1890,7 @@ STUDIES.push({
         Q.e = Math.max(Q.e, k); Q.nest = Math.min(1, 0.5 + 0.5 * k); Q.lp = k > 0.9 ? 1 : 0;
       }
     }
-    K.e *= Math.exp(-dt / 0.3); Q.e *= Math.exp(-dt / 1.6);
+    K.e *= Math.exp(-dt / 0.5); Q.e *= Math.exp(-dt / 1.6);   // the camera's dive eases back over ~1 s
     const gl = 1 - Math.exp(-dt * 6);
     Q.fold += (Q.to[0] - Q.fold) * gl; Q.blade += (Q.to[1] - Q.blade) * gl; Q.moire += (Q.to[2] - Q.moire) * gl;
     this.S.set([Q.x, Q.nest, Q.lp, D?.vibe ?? 0, K.e, K.side, D?.fieldDim ?? 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
@@ -5095,7 +5095,12 @@ registerProcessor('master-fx', MasterFx);`;
     const amt = (pad.amt ?? 50) / 50;
     EM.env *= Math.exp(-dt / 0.9);
     const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);
-    if (hit && hit.t !== EM.hitT) { EM.hitT = hit.t; EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; EM.scrollV += 0.9 * Math.min(1, hit.vel * amt); }   // a kick: ~a third of the screen down
+    // (Kerem: "I want the kick completely different from the synth pad's effect"): in a scrollKick song the kick only moves
+    // (the scroll, the dust, the camera); the light and the cell figures are the snare's alone
+    if (hit && hit.t !== EM.hitT) {
+      EM.hitT = hit.t; EM.scrollV += 0.9 * Math.min(1, hit.vel * amt);   // a kick: ~a third of the screen down
+      if (!piece.scrollKick) { EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
+    }
     if (pad.note && pad.note.t !== EM.noteT) { EM.noteT = pad.note.t; EM.env = Math.max(EM.env, Math.min(1, pad.note.vel * amt)); EM.fresh = true; EM.n++; }
   };
   const emergeNow = () => piece.emerge ? Math.min(0.85, Math.sqrt(EM.env)) : 1;   // never full: fast playing held it at white
