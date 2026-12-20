@@ -217,6 +217,7 @@ const PIECES = {
     // slide down like a scrolling effect"): the field dims behind the cells, the recursion is fixed to three shrinking copies
     // (FRACTAL 3: each cell repeats into a texture of itself), and every kick pushes the recursion down the screen
     fieldDim: 0.55, fbMode: 3, scrollKick: true,
+    trailDecay: 0.975,   // (Kerem: "increase the feedback of the images, so they establish trails, and then they can move"): ~0.975 kept per frame
     // 2026-12-20 (Kerem: "make all the visuals in Hertz more small moving, so we can feel the vibration"; "find cell photos
     // taken by microscopes ... combine the visuals with it with shadows and blends ... complex cells"): vibrate (FIELD,
     // D.vibe) and ten public-domain micrographs (visuals/cells/hertz/CREDITS.txt), open in every part when Images is on
@@ -5062,7 +5063,7 @@ registerProcessor('master-fx', MasterFx);`;
     }
     const on = D.feedback ? 1 : 0;
     const bl = next ? tw * tw * (3 - 2 * tw) : 0, ga = study.feedback ?? 1, gain = ga + (((next ?? study).feedback ?? 1) - ga) * bl;
-    const decay = Math.min(0.985, on * gain * (piece.feedback ?? 1) * (1 + 0.05 * pad.agit + 0.08 * (pad.trail ?? 0)) * Math.pow(mode === 5 ? 0.86 : 0.84 + 0.12 * f[1], dt * 60));   // how many generations stay visible (a pad note: more; never all)
+    const decay = piece.trailDecay ? Math.min(0.985, on * Math.pow(piece.trailDecay, dt * 60)) : Math.min(0.985, on * gain * (piece.feedback ?? 1) * (1 + 0.05 * pad.agit + 0.08 * (pad.trail ?? 0)) * Math.pow(mode === 5 ? 0.86 : 0.84 + 0.12 * f[1], dt * 60));   // how many generations stay visible (a pad note: more; never all)
     const folds = visT < (pad.foldUntil ?? 0) ? pad.fold : f[5] > 0.78 ? [2, 3, 4, 6][Math.floor(f[4] * 4)] : 0;   // a hard pad note's mirror first
     const blend = next ? tw * tw * (3 - 2 * tw) : 0;
     M.set([blend, 0.04 * dt * 60, decay, mode >= 3 && mode <= 4 ? (mode === 3 ? 3 : 2) : 1,
