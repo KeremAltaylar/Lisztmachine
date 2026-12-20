@@ -103,11 +103,12 @@ feed it through springs) ([guide](https://interactiveimmersive.io/blog/touchdesi
 | Camera dive / zoom punch | [used] [approved] | spring; 6-14 % |
 | Sideways sway, alternating | [used] [approved] | spring |
 | Dust/particle rush | [used] | speed x3.5 |
-| **Shockwave ring** (screen-space refraction) | [used] | kick alone only; see 2.1; edge breathes (5th+11th harmonics), echo ring at .8 R |
-| Spiral twist of the feedback taps | [used] | kick alone; spring f .8 z .5, alternating direction |
+| **Shockwave ring** (screen-space refraction) | [rejected for Hertz 2026-12-20] | kick alone only; see 2.1; edge breathes (5th+11th harmonics), echo ring at .8 R |
+| Spiral twist of the feedback taps | [rejected for Hertz] | kick alone; spring f .8 z .5, alternating direction |
 | Lunge through a 3D world (Blood Night) | [used] | camera z impulse decaying |
 | Walls slam / lattice contract | [used] | Blood Night, decays 0.18 s |
 | Root-based rebuild of a fractal | [used] | Blood Night: chord root → genome |
+| **Microscope focus rack** (Hertz kick alone) | [used] | 3 focal planes of the cell; each kick racks focus to the next via a slow spring (f .35 z .85): the plane in focus = hard XDoG lines, others soft/faint (DoG radii grow with defocus); a raking light turned by each kick (spring f .25) swings the shadows; ice/steel only. Lesson: rings/rays on top read as an effect; a structure revealed from the content reads as the work. |
 | Strobe / inverted flicker | [rejected for Hertz] | flash-capped elsewhere |
 | Tremor / jitter | [rejected] | "too flashy" |
 | Side jolt (instant turn) | [rejected] | replaced by the spring sway |
@@ -215,7 +216,7 @@ Mip-chain bloom (13-tap downsample with Karis average on the first, 9-tap tent u
 scheme, as in ARM's dual filter). Keep it low when the picture is busy (bloomAdd .02 in Hertz; .12 burned white).
 Source: Bjørge, SIGGRAPH 2015 [notes](https://community.arm.com:443/cfs-file/__key/communityserver-blogs-components-weblogfiles/00-00-00-20-66/siggraph2015_2D00_mmg_2D00_marius_2D00_notes.pdf).
 
-### 6.2 Light shafts as a post-process **[used]** (Hertz kick-alone, 2026-12-20: 24 steps, weight .94, through the bloom, cap .6)
+### 6.2 Light shafts as a post-process **[rejected for Hertz]** ("dissolves in white", then "I don't like it") (Hertz kick-alone, 2026-12-20: 24 steps, weight .94, through the bloom, cap .6)
 March samples from each pixel toward the light in screen space, accumulate an occlusion mask with decay and weight
 (radial blur at heart); render at half resolution. Gives god rays through any picture (cells, lattices).
 Source: Mitchell, GPU Gems 3 ch. 13 ([NVIDIA](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process)).
