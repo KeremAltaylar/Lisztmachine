@@ -216,7 +216,7 @@ const PIECES = {
     // (Kerem: "make the images more and more in front, establish feedbacks so images can create textures, and make the kick
     // slide down like a scrolling effect"): the field dims behind the cells, the recursion is fixed to three shrinking copies
     // (FRACTAL 3: each cell repeats into a texture of itself), and every kick pushes the recursion down the screen
-    fieldDim: 0.55, fbMode: 3, scrollKick: true, lines: true,
+    fieldDim: 0.55, fbMode: 3, scrollKick: true, lines: true, shockKick: true,
     trailDecay: 0.975,   // (Kerem: "increase the feedback of the images, so they establish trails, and then they can move"): ~0.975 kept per frame
     // 2026-12-20 (Kerem: "make all the visuals in Hertz more small moving, so we can feel the vibration"; "find cell photos
     // taken by microscopes ... combine the visuals with it with shadows and blends ... complex cells"): vibrate (FIELD,
@@ -760,7 +760,8 @@ fn down13(uv: vec2f, karis: bool) -> vec3f {
 }
 
 @group(0) @binding(3) var bloom: texture_2d<f32>;
-struct Post { a: vec4f, wb: vec4f, lo: vec4f, hi: vec4f, note: vec4f };   // note: the drum pad's last note (see ringAt)
+struct Post { a: vec4f, wb: vec4f, lo: vec4f, hi: vec4f, note: vec4f, k0: vec4f, k1: vec4f };   // note: the drum pad's last note (see ringAt)
+// k0, k1: the kick's shockwaves (shockAt): the last three kicks' (age, strength), and how alone the kick is (no snare)
 // a: exposure, bloom mix, grain, fade · wb: white balance gains · lo, hi: the colour world (w: its amount)
 @group(0) @binding(4) var<uniform> post: Post;
 fn aces(x: vec3f) -> vec3f { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0)); }
@@ -837,6 +838,31 @@ fn ringAt(uv: vec2f) -> vec4f {                 // xy: the sway · z: colour amo
   let ph = 6.2831853 * P.z;
   let sway = vec2f(sin(uv.y * 7.0 + P.x * 3.0 + ph), cos(uv.x * 5.0 - P.x * 2.2 + ph)) * 0.007 * min(P.y, 1.3) * env;
   return vec4f(sway, clamp(0.85 * P.y * smoothstep(0.0, 0.04, P.x) * exp(-P.x / 1.0), 0.0, 0.85), select(0.6, 0.12, P.w > 0.5) * min(P.y, 1.3) * env);   // the gold palette: little light swell
+}
+// 2026-12-20 (Kerem: "when the synth pad is not playing the kick should do something very obvious ... structured and
+// noticeably aesthetic"): a screen-space shockwave per kick (the ring-band refraction of game impact shaders: inside a
+// band around a growing radius each pixel reads the frame a little outward, sin-shaped across the band), aspect-correct,
+// up to three rings at once (his rhythm as concentric waves), each with a thin rim of light; the band also splits red
+// from blue. xy: the offset · z: the rim · w: the split.
+fn shockAt(uv: vec2f) -> vec4f {
+  var o = vec4f(0.0);
+  let asp = u.res.x / u.res.y;
+  let p = (uv - 0.5) * vec2f(asp, 1.0);
+  let r = length(p);
+  let dir = p / max(r, 1e-4);
+  var ag = array<vec2f, 3>(post.k0.xy, post.k0.zw, post.k1.xy);
+  for (var k = 0; k < 3; k++) {
+    let a = ag[k].x; let st = ag[k].y * post.k1.z;
+    if (st <= 0.0 || a > 2.5) { continue; }
+    let R = 1.15 * (1.0 - exp(-a * 1.6));                 // the ring flies out fast and slows: an ease-out
+    let w = 0.06 + 0.1 * a;                              // and widens as it goes
+    let t = (r - R) / w;
+    if (abs(t) > 1.0) { continue; }
+    let fade = st * exp(-a * 1.3);
+    let bump = sin(3.14159 * (t * 0.5 + 0.5));
+    o += vec4f(-dir / vec2f(asp, 1.0) * bump * 0.035 * fade, exp(-t * t * 40.0) * fade * 0.6, bump * fade);
+  }
+  return o;
 }
 fn hueOf(h: f32) -> vec3f {
   let c = 0.5 + 0.5 * cos(6.2831853 * (h - vec3f(0.0, 0.33333, 0.66667)));
@@ -974,8 +1000,10 @@ fn padLayer(uv: vec2f) -> vec4f {
 
 @fragment fn composite(i: VO) -> @location(0) vec4f {
   let rg = ringAt(i.uv);
-  let tuv = i.uv + padWarp(i.uv) + bodyWarp(i.uv) + rg.xy;
+  let sk = shockAt(i.uv);
+  let tuv = (i.uv - 0.5) * (1.0 - 0.06 * post.k1.w) + 0.5 + padWarp(i.uv) + bodyWarp(i.uv) + rg.xy + sk.xy;   // k1.w: the kick's punch (a spring)
   var c = tap(tuv);
+  if (sk.w > 0.01) { let d = sk.xy * 0.6 + vec2f(0.003, 0.0) * sk.w; c = vec3f(tap(tuv + d).r, c.g, tap(tuv - d).b); }   // the band splits the colours
   if (rg.w > 0.02) {                                                         // a pad note: red and blue part along the sway
     let d = normalize(rg.xy + vec2f(1e-5)) * 0.006 * rg.w;
     c = vec3f(tap(tuv + d).r, c.g, tap(tuv - d).b);
@@ -1003,6 +1031,7 @@ fn padLayer(uv: vec2f) -> vec4f {
     let w = smoothstep(vec3f(0.0), vec3f(0.35), c);
     c = mix(c, c * c * (3.0 - 2.0 * c) * w + c * (1.0 - w) * 0.4, k);
   }
+  c += vec3f(0.75, 0.88, 1.0) * sk.z;                                       // the ring's rim: ice light
   c = mix(c, 1.0 - c, u.fx.y);                                               // inverted frames
   c = mix(c, mix(vec3f(1.0), u.col.rgb, 0.25), clamp(u.fx.x, 0.0, 1.0));   // strobe
   let L = padLayer(i.uv);                                                    // the hit layer, over everything, strobe included
@@ -4423,7 +4452,7 @@ registerProcessor('master-fx', MasterFx);`;
   const pComp = g.fullscreen(COMMON + POST, 'composite', format);
   const pMix = g.fullscreen(MIX, 'mixf');
   const pOuter = g.fullscreen(MIX, 'outerf');
-  const postU = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const postU = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const mixU = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const postIn = device.createBuffer({ size: Udata.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   // the composite's view of U
   // Every study has its own uniforms and its own target, so two can run at once during a transition.
@@ -5146,6 +5175,14 @@ registerProcessor('master-fx', MasterFx);`;
   // kick moves targets, never the picture: the scroll (a running total, ~a third of a screen a kick), the camera's dive
   // and a sideways sway; springs carry the picture after them, and the dive and sway drift home on their own
   const PH = { scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.7, 0.75, 0), dive: SOD(1.1, 0.5, 0), sway: SOD(0.5, 0.45, 0), last: 0 };
+  // the kick's shockwaves (shockAt in post): the last three kicks, and how alone the kick is (the snare quiet: full)
+  const SHOCK = { hits: [], punch: SOD(2.2, 0.35, 0), punchTo: 0 };
+  const shockNow = () => {
+    if (!piece.shockKick) return [0, 0, 0, 0, 0, 0, 0, 0];
+    const h = SHOCK.hits, a = k => h[k] ? [visT - h[k].t, h[k].s] : [99, 0];
+    const alone = Math.max(0, 1 - EM.env * 2.5);
+    return [...a(0), ...a(1), ...a(2), alone, SHOCK.punch.y * alone];
+  };
   const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0, scrollPos: 0, base: 0, baseTo: 0 };
   const emergeTick = dt => {
     EM.fresh = false;
@@ -5153,6 +5190,7 @@ registerProcessor('master-fx', MasterFx);`;
     const amt = (pad.amt ?? 50) / 50;
     EM.env *= Math.exp(-dt / 0.9);
     PH.diveTo *= Math.exp(-dt / 0.7); PH.swayTo *= Math.exp(-dt / 1.2);
+    SHOCK.punchTo *= Math.exp(-dt / 0.12); SHOCK.punch.step(dt, SHOCK.punchTo);   // a quick, springy punch (z .35: it bounces once)
     const s0 = PH.scroll.y;
     PH.scroll.step(dt, PH.scrollTo); PH.dive.step(dt, PH.diveTo); PH.sway.step(dt, PH.swayTo);
     PH.ds = PH.scroll.y - s0;   // how far the scroll moved this frame
@@ -5164,8 +5202,9 @@ registerProcessor('master-fx', MasterFx);`;
     if (hit && hit.t !== EM.hitT) {
       EM.hitT = hit.t;
       const kk = Math.min(1, hit.vel * amt);
+      SHOCK.hits.unshift({ t: visT, s: 0.4 + 0.6 * kk }); SHOCK.hits.length = Math.min(3, SHOCK.hits.length); SHOCK.punchTo = kk;
       PH.scrollTo += 0.33 * kk; PH.diveTo = Math.min(1.2, PH.diveTo + 0.7 * kk); PH.swayTo = (PH.side = -PH.side) * 0.5 * kk;
-      EM.baseTo = Math.max(EM.baseTo, 0.35 * Math.min(1, hit.vel * amt));  // and a dim light to see it move by (no flash: ~0.1 s up)
+      EM.baseTo = Math.max(EM.baseTo, (EM.env < 0.2 ? 0.55 : 0.35) * Math.min(1, hit.vel * amt));  // and a light to see it move by (no flash: ~0.1 s up); more when the snare is quiet
       if (!piece.scrollKick) { EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
     }
     if (pad.note && pad.note.t !== EM.noteT) { EM.noteT = pad.note.t; EM.env = Math.max(EM.env, Math.min(1, pad.note.vel * amt)); EM.fresh = true; EM.n++; }
@@ -5755,7 +5794,7 @@ registerProcessor('master-fx', MasterFx);`;
     const hi = W.hi.map((x, k) => x + (hot[k] - x) * warm), lo = W.lo.map((x, k) => x + (hot[k] * 0.6 - x) * warm * 0.5);
     device.queue.writeBuffer(postU, 0, new Float32Array([b.ownLook ? ae : on ? (bodyNow[11] ? 0.55 + 0.7 * bodyNow[0] + 0.25 * bodyNow[9] : 0.35 + 1.15 * bodyNow[0] + 0.4 * bodyNow[9]) * ae : ae,   // the whole-frame studies are bright already: a narrower range
       study.bloom + (b.bloom - study.bloom) * blend + (bodyNow[11] ? 0.15 : 0.3) * bodyNow[10] + (piece.bloomAdd ?? 0), 0.05, emergeNow(),
-      ...wb, 0, ...lo, b.ownLook ? 0 : 0.85 * LOOK.colour / 100 + 0.5 * warm, ...hi, 0, ...padNote()]));
+      ...wb, 0, ...lo, b.ownLook ? 0 : 0.85 * LOOK.colour / 100 + 0.5 * warm, ...hi, 0, ...padNote(), ...shockNow()]));
     fbi = 1 - fbi;
     g.draw(enc, pMix, mixGroup(study, b, fbi), g.fbViews[fbi]);
     g.draw(enc, pOuter, outerBG[fbi], g.fboViews[fbi]);
