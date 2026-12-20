@@ -216,7 +216,7 @@ const PIECES = {
     // (Kerem: "make the images more and more in front, establish feedbacks so images can create textures, and make the kick
     // slide down like a scrolling effect"): the field dims behind the cells, the recursion is fixed to three shrinking copies
     // (FRACTAL 3: each cell repeats into a texture of itself), and every kick pushes the recursion down the screen
-    fieldDim: 0.55, fbMode: 3, scrollKick: true,
+    fieldDim: 0.55, fbMode: 3, scrollKick: true, lines: true,
     trailDecay: 0.975,   // (Kerem: "increase the feedback of the images, so they establish trails, and then they can move"): ~0.975 kept per frame
     // 2026-12-20 (Kerem: "make all the visuals in Hertz more small moving, so we can feel the vibration"; "find cell photos
     // taken by microscopes ... combine the visuals with it with shadows and blends ... complex cells"): vibrate (FIELD,
@@ -998,6 +998,11 @@ fn padLayer(uv: vec2f) -> vec4f {
   let q = i.uv - 0.5;
   c *= 1.0 - dot(q, q) * 0.55;
   c = oetf(c);
+  if (post.note.w > 1.0) {                                                   // a lines song: an S-curve, the darks down, the lines kept
+    let k = clamp(post.note.w - 1.0, 0.0, 1.0);
+    let w = smoothstep(vec3f(0.0), vec3f(0.35), c);
+    c = mix(c, c * c * (3.0 - 2.0 * c) * w + c * (1.0 - w) * 0.4, k);
+  }
   c = mix(c, 1.0 - c, u.fx.y);                                               // inverted frames
   c = mix(c, mix(vec3f(1.0), u.col.rgb, 0.25), clamp(u.fx.x, 0.0, 1.0));   // strobe
   let L = padLayer(i.uv);                                                    // the hit layer, over everything, strobe included
@@ -1154,11 +1159,32 @@ fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
     } else if (m.g.y > 2.5) {                         // neon figures (Hertz): a cut of the cell, its own fluorescence and its contours
       let sd = m.g.z;                                  // in shiny gold, as bright as the hit's envelope; written into the generation,
       let fu = fract((iu - 0.5) * (0.45 + 0.4 * fract(sd * 0.37)) + 0.5 + (vec2f(fract(sd * 0.71), fract(sd * 0.53)) - 0.5) * 0.4 - vec2f(0.0, m.h.y));   // so they dissolve; m.h.y: the kick's scroll
-      let px = 1.5 / vec2f(textureDimensions(IMG));
+      // 2026-12-20 (Kerem: "too much white, it loses the details of the textures and the resolution of the figures; make them
+      // more liney and more contrast"): lines, after XDoG (Winnemoeller, Kyprianidis, Olsen 2012): the difference of two
+      // Gaussians (here 1.5 and 4 px rings) finds the thin bright ridges (filaments, membranes, microtubules), and a tanh soft
+      // threshold makes them clean lines, drawn in the cell's own hue at full saturation; the photo's fill only faintly
+      let px = 1.0 / vec2f(textureDimensions(IMG));
       let ph = img(fu);
-      let e = length(vec2f(luma(img(fu + vec2f(px.x, 0.0))) - luma(img(fu - vec2f(px.x, 0.0))), luma(img(fu + vec2f(0.0, px.y))) - luma(img(fu - vec2f(0.0, px.y)))));
-      // 2026-12-20 (Kerem: "I can't see the details from the white shining when I play fast"): under white, its own colours kept
-      let neon = min(ph * 0.75 + ph * ph * 0.5 + vec3f(1.0, 0.78, 0.42) * smoothstep(0.06, 0.25, e) * 0.45, vec3f(0.85));   // in front: its mid-tones too
+      let c0 = luma(ph);
+      var g1 = 2.0 * c0; var g2 = c0;
+      for (var k = 0; k < 8; k++) {
+        let d = vec2f(cos(f32(k) * 0.785398), sin(f32(k) * 0.785398)) * px;
+        g1 += luma(img(fu + d * 1.5)); g2 += luma(img(fu + d * 4.0));
+      }
+      let dog = g1 / 10.0 - g2 / 9.0;
+      let ridge = clamp(tanh(40.0 * (dog - 0.02)), 0.0, 1.0) * clamp((c0 - 0.06) / 0.08, 0.0, 1.0);   // zero below the threshold (no grey floor), none in the noise
+      // (measured on the cells: 5-33 % of pixels are lines, 60-92 % stay black)
+      let hue = ph / max(max(ph.r, max(ph.g, ph.b)), 1e-3);
+      // (Kerem: "skin-like textures and high quality textures with fast emerging visuals"): the fill as a lit surface, the
+      // cell's brightness its height: a raking light shades the relief (diffuse) and a narrow highlight gives it a wet sheen
+      let gx = luma(img(fu + vec2f(px.x * 2.0, 0.0))) - luma(img(fu - vec2f(px.x * 2.0, 0.0)));
+      let gy = luma(img(fu + vec2f(0.0, px.y * 2.0))) - luma(img(fu - vec2f(0.0, px.y * 2.0)));
+      let nrm = normalize(vec3f(-gx * 6.0, -gy * 6.0, 1.0));
+      let ld = normalize(vec3f(0.5, -0.6, 0.6));
+      let diff = max(dot(nrm, ld), 0.0);
+      let spec = pow(max(dot(reflect(-ld, nrm), vec3f(0.0, 0.0, 1.0)), 0.0), 24.0);
+      let skin = ph * (0.12 + 0.55 * diff) * 0.6 + vec3f(1.0, 0.9, 0.75) * spec * 0.35 * smoothstep(0.02, 0.2, c0);
+      let neon = min(hue * ridge * 0.9 + skin, vec3f(0.85));
       o = max(o, neon * m.g.x * m.g.w);
     } else {
       let px = 2.0 / vec2f(textureDimensions(IMG));      // only the photo's contours: written every frame, the whole picture would build up in the loop
@@ -4699,7 +4725,7 @@ registerProcessor('master-fx', MasterFx);`;
     if (piece.gold) {   // a gold palette: red (low notes) .. orange .. gold (high), gliding there over ~1.5 s, and lasting three times as long
       const to = 0.15 * Math.max(0, Math.min(1, (n.note - 48) / 36)), now = performance.now() / 1000, dt = Math.min(0.1, GOLD.at ? now - GOLD.at : 0);
       GOLD.at = now; GOLD.h += (to - GOLD.h) * (1 - Math.exp(-dt / 1.5));
-      return [(visT - n.t) / 3, vel, GOLD.h, 1];   // w 1: the shine (post)
+      return [(visT - n.t) / 3, vel, GOLD.h, 1 + (piece.lines ? 0.7 : 0)];   // w >= 1: the shine (post); above 1, the contrast curve
     }
     return [visT - n.t, vel, ((n.note % 12) * 7 % 12) / 12, Math.max(0, Math.min(1, (n.note - 60) / 24))];
   };
@@ -5078,7 +5104,8 @@ registerProcessor('master-fx', MasterFx);`;
     const decay = piece.trailDecay ? Math.min(0.985, on * Math.pow(piece.trailDecay, dt * 60)) : Math.min(0.985, on * gain * (piece.feedback ?? 1) * (1 + 0.05 * pad.agit + 0.08 * (pad.trail ?? 0)) * Math.pow(mode === 5 ? 0.86 : 0.84 + 0.12 * f[1], dt * 60));   // how many generations stay visible (a pad note: more; never all)
     const folds = visT < (pad.foldUntil ?? 0) ? pad.fold : f[5] > 0.78 ? [2, 3, 4, 6][Math.floor(f[4] * 4)] : 0;   // a hard pad note's mirror first
     const blend = next ? tw * tw * (3 - 2 * tw) : 0;
-    M.set([blend, 0.04 * dt * 60, decay, mode >= 3 && mode <= 4 ? (mode === 3 ? 3 : 2) : 1,
+    M.set([blend, (piece.lines ? 0.12 : 0.04) * dt * 60, decay,   // a lines song: dim generations die back to black faster (contrast)
+      mode >= 3 && mode <= 4 ? (mode === 3 ? 3 : 2) : 1,
       (f[2] - 0.5) * 0.12 + pad.kick * 0.1 + (pad.trail ?? 0) * 0.05 * ((pad.trailHue ?? 0.5) - 0.5), f[3] > 0.6 ? 0.004 + 0.012 * f[3] : 0, folds, aspect,
       ...taps[0], ...taps[1], ...taps[2],
       // water: how far each generation drifts, stirred by the bass and the pad; sharpening grows textures
