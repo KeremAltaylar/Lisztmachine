@@ -1721,21 +1721,29 @@ STUDIES.push({
 // space; drawn sharp, with half a million grains of dust gathering on it.
 const FIELD = binding => /* wgsl */`
       @group(0) @binding(${binding}) var<uniform> S: array<vec4f, 32>;
-      fn zoom() -> f32 { return max(0.75, (0.7 + 0.9 * gene(15)) * max(u.cam.z, 0.6) * traj(4.0).z); }
+      // S[0..28] the notes sounding; 2026-12-20 (Kerem's AV rule: the kick moves speed, camera and light, the snare the
+      // structure): S[30] his kick (x strength, y side), S[31] the snare's note (x strength, y fold, z blade angle,
+      // w moire), S[29] (x its pitch, y the nested fold, z the log-polar flip)
+      fn zoom() -> f32 { return max(0.6, (0.7 + 0.9 * gene(15)) * max(u.cam.z, 0.6) * traj(4.0).z * (1.0 - 0.18 * S[30].x)); }   // a kick punches in
       fn pan() -> vec2f { let j = traj(4.0); return vec2f(sin(j.x) * 0.35, j.y * 0.5) + travel().xy * 0.4; }
-      fn turn() -> f32 { return u.cam.x * 0.4 + u.time * 0.06 * (gene(13) - 0.5) + traj(4.0).w + traj(4.0).x * 0.25; }
+      fn turn() -> f32 { return u.cam.x * 0.4 + u.time * 0.06 * (gene(13) - 0.5) + traj(4.0).w + traj(4.0).x * 0.25 + 0.16 * S[30].x * S[30].y; }   // and jolts the view, side to side
       fn toWorld(px: vec2f) -> vec2f { return rot2(turn()) * ((px - u.res * 0.5) / u.res.y * 2.0 * zoom()) + shake().xy * 0.1 + pan(); }
       fn toScreen(q: vec2f) -> vec2f { return rot2(-turn()) * (q - shake().xy * 0.1 - pan()) / (2.0 * zoom()) * u.res.y + u.res * 0.5; }
       fn field(q0: vec2f) -> f32 {
         var q = q0;
         q += vec2f(gnoise(vec3f(q * 1.3, u.time * 0.05)), gnoise(vec3f(q * 1.3 + 17.0, u.time * 0.05))) * gene(5) * 0.35;
-        if (gene(12) > 0.62) { q = vec2f(atan2(q.y, q.x) * 0.6366, log(length(q) + 1e-3) * 0.8); }
-        q = foldq(q, gene(0));
-        let ba = gene(1) * 3.14159;
+        let N = S[31]; let N2 = S[29]; let nk = min(N.x, 1.0);
+        if (gene(12) > 0.62 || N2.z * N.x > 0.3) { q = vec2f(atan2(q.y, q.x) * 0.6366, log(length(q) + 1e-3) * 0.8); }   // a hard snare: the spiral space
+        q = foldq(q, mix(gene(0), N.y, nk));                     // the snare's note sets the kaleidoscope's symmetry
+        if (N2.y * nk > 0.02) {                                  // and nests a smaller one inside it: the field folds into itself
+          let q2 = foldq(rot2(1.1 + N.z * 3.0) * q * 1.9, fract(N.y + 0.37));
+          q = mix(q, q2, clamp(N2.y * nk, 0.0, 1.0));
+        }
+        let ba = mix(gene(1), N.z, nk) * 3.14159;
         let x = dot(q, vec2f(cos(ba), sin(ba)));
         var widths = array<f32, 4>(0.03, 0.06, 0.006, 0.012);
         var blades = 0.0;
-        for (var k = 0; k < 32; k++) {
+        for (var k = 0; k < 29; k++) {
           let s = S[k];
           if (s.y <= 0.0) { break; }
           let tr = u32(s.z);
@@ -1747,6 +1755,7 @@ const FIELD = binding => /* wgsl */`
           if (tr == 2u) { env = 2.0 * exp(-s.w * 9.0); }
           blades += exp(-pow((x - xc) / w, 2.0)) * env * s.y;
         }
+        blades += exp(-pow((x - (N2.x - 0.5) * 3.2) / 0.02, 2.0)) * N.x * 1.5;   // the snare's own blade, at its pitch
         var n = 0.0;
         for (var k = 0; k < 4; k++) { if (u.chord[k] > 0.0) { n += 1.0; } }
         let ex = (4.0 + 3.0 * u.energy) / max(n, 1.0);
@@ -1754,21 +1763,15 @@ const FIELD = binding => /* wgsl */`
         for (var k = 0; k < 4; k++) {
           let pk = u.chord[k];
           if (pk <= 0.0) { continue; }
-          let f = (6.0 + 10.0 * gene(9)) * exp2((pk - u.chord.x) / 12.0 * 0.09);
+          let f = (6.0 + 10.0 * gene(9)) * exp2((pk - u.chord.x) / 12.0 * 0.09) * mix(1.0, 0.5 + N.w, nk);
           let ang = ba + 1.5708 + (f32(k) - 1.5) * (0.005 + 0.06 * gene(7));
           let d = dot(q, vec2f(cos(ang), sin(ang))) * f - u.time * 0.05 * (f32(k) - 1.5) - (u.count.z + smoothstep(0.0, 0.12, u.since.z)) * 0.03 * (f32(k) - 1.5);
           moire *= pow(max(0.5 + 0.5 * cos(6.2831853 * d), 0.0), ex);
         }
         let ringPhase = length(q) * (4.0 + 6.0 * u.pitch.y) - (u.count.y + smoothstep(0.0, 0.25, u.since.y)) * 0.5;
         let rings = pow(max(0.5 + 0.5 * cos(6.2831853 * ringPhase), 0.0), 3.0) * u.level.y;
-        var waves = 0.0;                               // drum hits: wave packets from where they land, interfering with everything else
-        for (var k = 0; k < 8; k++) {
-          let h = u.pad[k];
-          if (h.z > 2.5) { continue; }
-          let r = length(q0 - vec2f(h.x * 1.6, h.y));
-          waves += h.w * exp(-h.z * 1.1) * max(0.0, cos(6.2831853 * (r * 7.0 - h.z * 5.0))) * exp(-pow((r - h.z * 1.4) / (0.2 + 0.5 * h.z), 2.0));
-        }
-        return blades * (0.3 + 1.2 * gene(2)) + moire * (0.3 + 1.5 * gene(3)) + rings * gene(4) + waves * 1.6;
+        // (the kick's wave packets went 2026-12-20: the kick moves speed, camera and light here, not the structure)
+        return (blades * (0.3 + 1.2 * gene(2)) + moire * (0.3 + 1.5 * gene(3)) + rings * gene(4)) * (1.0 + 1.6 * S[30].x);   // a kick lights the field
       }`;
 STUDIES.push({
   id: 'interference', name: 'Interference', scale: 1, exposure: 1.0, bloom: 0.13,
@@ -1806,7 +1809,7 @@ STUDIES.push({
         let gr = vec2f(field(p.xy + vec2f(h, 0.0)) - L, field(p.xy + vec2f(0.0, h)) - L) / h;
         let gn = gr / (length(gr) + 1e-3);
         let tang = vec2f(-gn.y, gn.x);
-        let speed = (0.05 + 0.4 * gene(13)) * (0.4 + e) + 0.5 * u.hit.z;
+        let speed = ((0.05 + 0.4 * gene(13)) * (0.4 + e) + 0.5 * u.hit.z) * (1.0 + 3.0 * S[30].x);   // a kick rushes the dust
         let mode = u32(gene(6) * 3.0);
         var goal = tang * speed;                                             // 0: stream along the structures
         if (mode == 1u) { goal = gn * speed + tang * speed * 0.3; }          // 1: condense onto them
@@ -1836,8 +1839,27 @@ STUDIES.push({
     this.bgR = g.bind(this.resolve, [g.U, this.A]);
     this.bgO = g.bind(this.overlay, [g.U, this.sb]);
   },
-  cpu(g, F, t) {
-    sounding(F, t, this.S);
+  cpu(g, F, t, D, pad) {
+    sounding(F, t, this.S.subarray(0, 29 * 4));
+    const now = performance.now() / 1000, dt = Math.min(0.1, this.last ? now - this.last : 0); this.last = now;
+    const K = this.K ??= { e: 0, side: 1, hitT: null }, Q = this.Q ??= { noteT: null, e: 0, fold: 0, blade: 0, moire: 0.5, x: 0.5, nest: 0, lp: 0, to: [0, 0, 0.5] };
+    if (pad) {
+      const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);   // his kick, as hard as it was hit
+      if (hit && hit.t !== K.hitT) { K.hitT = hit.t; K.e = Math.max(K.e, Math.min(1.3, hit.vel * (pad.amt ?? 50) / 50)); K.side = -K.side; }
+      const pn = pad.note;                                                               // his snare's note: the structure
+      if (pn && pn.t !== Q.noteT) {
+        Q.noteT = pn.t;
+        const pc = pn.note % 12, k = Math.min(1.3, pn.vel * (pad.amt ?? 50) / 50);
+        const f = j => { const x = Math.sin(pc * 12.9898 + j * 78.233 + 1.3) * 43758.5453; return x - Math.floor(x); };
+        Q.to = [0.17 + 0.83 * f(0), f(1), f(2)];                                         // a fold of 2..8, the blades' angle, the moire's spacing
+        Q.x = Math.max(0, Math.min(1, (pn.note - 48) / 36));
+        Q.e = Math.max(Q.e, k); Q.nest = Math.min(1, 0.5 + 0.5 * k); Q.lp = k > 0.9 ? 1 : 0;
+      }
+    }
+    K.e *= Math.exp(-dt / 0.3); Q.e *= Math.exp(-dt / 1.6);
+    const gl = 1 - Math.exp(-dt * 6);
+    Q.fold += (Q.to[0] - Q.fold) * gl; Q.blade += (Q.to[1] - Q.blade) * gl; Q.moire += (Q.to[2] - Q.moire) * gl;
+    this.S.set([Q.x, Q.nest, Q.lp, 0, K.e, K.side, 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
     g.device.queue.writeBuffer(this.sb, 0, this.S);
   },
   frame(g, enc, share = 1) {
