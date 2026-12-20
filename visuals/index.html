@@ -760,7 +760,8 @@ fn down13(uv: vec2f, karis: bool) -> vec3f {
 }
 
 @group(0) @binding(3) var bloom: texture_2d<f32>;
-struct Post { a: vec4f, wb: vec4f, lo: vec4f, hi: vec4f, note: vec4f, k0: vec4f, k1: vec4f };   // note: the drum pad's last note (see ringAt)
+struct Post { a: vec4f, wb: vec4f, lo: vec4f, hi: vec4f, note: vec4f, k0: vec4f, k1: vec4f, k2: vec4f };
+// k2: the kick's light shafts (strength, ring seed)   // note: the drum pad's last note (see ringAt)
 // k0, k1: the kick's shockwaves (shockAt): the last three kicks' (age, strength), and how alone the kick is (no snare)
 // a: exposure, bloom mix, grain, fade · wb: white balance gains · lo, hi: the colour world (w: its amount)
 @group(0) @binding(4) var<uniform> post: Post;
@@ -854,15 +855,39 @@ fn shockAt(uv: vec2f) -> vec4f {
   for (var k = 0; k < 3; k++) {
     let a = ag[k].x; let st = ag[k].y * post.k1.z;
     if (st <= 0.0 || a > 2.5) { continue; }
-    let R = 1.15 * (1.0 - exp(-a * 1.6));                 // the ring flies out fast and slows: an ease-out
-    let w = 0.06 + 0.1 * a;                              // and widens as it goes
-    let t = (r - R) / w;
-    if (abs(t) > 1.0) { continue; }
+    // (2026-12-20, "more aesthetic and complex"): the ring's edge breathes (two angular harmonics, its own seed per kick),
+    // a living membrane, not a circle; and a thinner echo ring follows at 0.8 of its radius
+    let th = atan2(p.y, p.x);
+    let sd = post.k2.y + f32(k) * 2.4;
+    let R = 1.15 * (1.0 - exp(-a * 1.6)) * (1.0 + 0.07 * sin(5.0 * th + sd) + 0.035 * sin(11.0 * th - 2.0 * sd + a * 3.0));
     let fade = st * exp(-a * 1.3);
-    let bump = sin(3.14159 * (t * 0.5 + 0.5));
-    o += vec4f(-dir / vec2f(asp, 1.0) * bump * 0.035 * fade, exp(-t * t * 40.0) * fade * 0.6, bump * fade);
+    for (var e = 0; e < 2; e++) {
+      let Re = R * select(1.0, 0.8, e == 1);
+      let w = (0.06 + 0.1 * a) * select(1.0, 0.45, e == 1);
+      let t = (r - Re) / w;
+      if (abs(t) > 1.0) { continue; }
+      let fe = fade * select(1.0, 0.5, e == 1);
+      let bump = sin(3.14159 * (t * 0.5 + 0.5));
+      o += vec4f(-dir / vec2f(asp, 1.0) * bump * 0.035 * fe, exp(-t * t * 40.0) * fe * 0.6, bump * fe);
+    }
   }
   return o;
+}
+// The kick's light shafts (Mitchell, GPU Gems 3 ch. 13, volumetric light scattering as a post-process): march from the
+// pixel toward the centre through the bloom (the picture's own bright structures), each step a little weaker, so light
+// streams out of the cells in rays.
+fn shaftsAt(uv: vec2f) -> vec3f {
+  if (post.k2.x <= 0.01) { return vec3f(0.0); }
+  let N = 24;
+  let delta = (uv - vec2f(0.5)) / f32(N) * 0.85;
+  var p = uv; var w = 1.0; var acc = vec3f(0.0);
+  for (var k = 0; k < N; k++) {
+    p -= delta;
+    let s = textureSampleLevel(bloom, smp, p, 0.0).rgb;
+    acc += max(s - vec3f(0.08), vec3f(0.0)) * w;
+    w *= 0.94;
+  }
+  return min(acc / f32(N) * 3.2 * post.k2.x, vec3f(0.6)) * vec3f(0.8, 0.9, 1.0);
 }
 fn hueOf(h: f32) -> vec3f {
   let c = 0.5 + 0.5 * cos(6.2831853 * (h - vec3f(0.0, 0.33333, 0.66667)));
@@ -1032,6 +1057,7 @@ fn padLayer(uv: vec2f) -> vec4f {
     c = mix(c, c * c * (3.0 - 2.0 * c) * w + c * (1.0 - w) * 0.4, k);
   }
   c += vec3f(0.75, 0.88, 1.0) * sk.z;                                       // the ring's rim: ice light
+  c += shaftsAt(tuv);                                                       // the kick's light shafts
   c = mix(c, 1.0 - c, u.fx.y);                                               // inverted frames
   c = mix(c, mix(vec3f(1.0), u.col.rgb, 0.25), clamp(u.fx.x, 0.0, 1.0));   // strobe
   let L = padLayer(i.uv);                                                    // the hit layer, over everything, strobe included
@@ -4452,7 +4478,7 @@ registerProcessor('master-fx', MasterFx);`;
   const pComp = g.fullscreen(COMMON + POST, 'composite', format);
   const pMix = g.fullscreen(MIX, 'mixf');
   const pOuter = g.fullscreen(MIX, 'outerf');
-  const postU = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const postU = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const mixU = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const postIn = device.createBuffer({ size: Udata.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   // the composite's view of U
   // Every study has its own uniforms and its own target, so two can run at once during a transition.
@@ -5125,7 +5151,7 @@ registerProcessor('master-fx', MasterFx);`;
     if (mode <= 2) { taps[0][0] *= 1 - 0.06 * pad.kick; taps[0][1] += 0.05 * pad.kick * (pad.hits.length % 2 ? 1 : -1); }   // a hit shudders the recursion
     while (taps.length < 3) taps.push([1, 0, 0, 0]);
     if (piece.scrollKick) {   // the kick's scroll: the recursion slides down (each tap reads from above), easing to a stop
-      for (const tp of taps) tp[3] -= PH.ds ?? 0;   // the spring's own step, so the trails glide (PH)
+      for (const tp of taps) { tp[3] -= PH.ds ?? 0; tp[1] += PH.twist.y * dt * 60; }   // the spring's own step, so the trails glide (PH); the twist turns them
       EM.scrollPos = ((PH.scroll.y % 1) + 1) % 1;     // and the cell figures themselves (mix pass, m.h.y)
     }
     const on = D.feedback ? 1 : 0;
@@ -5174,14 +5200,15 @@ registerProcessor('master-fx', MasterFx);`;
   // 2026-12-20 (Kerem: "I want the movement to be a smooth and organic movement ... find good formulas and physics"): his
   // kick moves targets, never the picture: the scroll (a running total, ~a third of a screen a kick), the camera's dive
   // and a sideways sway; springs carry the picture after them, and the dive and sway drift home on their own
-  const PH = { scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.7, 0.75, 0), dive: SOD(1.1, 0.5, 0), sway: SOD(0.5, 0.45, 0), last: 0 };
+  const PH = { twistTo: 0, twist: SOD(0.8, 0.5, 0), scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.7, 0.75, 0), dive: SOD(1.1, 0.5, 0), sway: SOD(0.5, 0.45, 0), last: 0 };
   // the kick's shockwaves (shockAt in post): the last three kicks, and how alone the kick is (the snare quiet: full)
   const SHOCK = { hits: [], punch: SOD(2.2, 0.35, 0), punchTo: 0 };
   const shockNow = () => {
-    if (!piece.shockKick) return [0, 0, 0, 0, 0, 0, 0, 0];
+    if (!piece.shockKick) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     const h = SHOCK.hits, a = k => h[k] ? [visT - h[k].t, h[k].s] : [99, 0];
     const alone = Math.max(0, 1 - EM.env * 2.5);
-    return [...a(0), ...a(1), ...a(2), alone, SHOCK.punch.y * alone];
+    const ray = h[0] ? h[0].s * Math.exp(-(visT - h[0].t) / 0.6) * alone : 0;   // the shafts: at once, ~1.2 s away
+    return [...a(0), ...a(1), ...a(2), alone, SHOCK.punch.y * alone, ray, h[0] ? h[0].seed : 0, 0, 0];
   };
   const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0, scrollPos: 0, base: 0, baseTo: 0 };
   const emergeTick = dt => {
@@ -5192,7 +5219,8 @@ registerProcessor('master-fx', MasterFx);`;
     PH.diveTo *= Math.exp(-dt / 0.7); PH.swayTo *= Math.exp(-dt / 1.2);
     SHOCK.punchTo *= Math.exp(-dt / 0.12); SHOCK.punch.step(dt, SHOCK.punchTo);   // a quick, springy punch (z .35: it bounces once)
     const s0 = PH.scroll.y;
-    PH.scroll.step(dt, PH.scrollTo); PH.dive.step(dt, PH.diveTo); PH.sway.step(dt, PH.swayTo);
+    PH.twistTo *= Math.exp(-dt / 0.8);
+    PH.scroll.step(dt, PH.scrollTo); PH.dive.step(dt, PH.diveTo); PH.sway.step(dt, PH.swayTo); PH.twist.step(dt, PH.twistTo);
     PH.ds = PH.scroll.y - s0;   // how far the scroll moved this frame
     EM.baseTo *= Math.exp(-dt / 2.5);
     EM.base += (EM.baseTo - EM.base) * (1 - Math.exp(-dt / 0.1));
@@ -5202,7 +5230,8 @@ registerProcessor('master-fx', MasterFx);`;
     if (hit && hit.t !== EM.hitT) {
       EM.hitT = hit.t;
       const kk = Math.min(1, hit.vel * amt);
-      SHOCK.hits.unshift({ t: visT, s: 0.4 + 0.6 * kk }); SHOCK.hits.length = Math.min(3, SHOCK.hits.length); SHOCK.punchTo = kk;
+      SHOCK.hits.unshift({ t: visT, s: 0.4 + 0.6 * kk, seed: EM.n * 2.399 + visT });
+      if (EM.env < 0.4) PH.twistTo = (PH.twistSide = -(PH.twistSide ?? 1)) * 0.05 * kk;   // alone: the trails spiral, the other way each kick SHOCK.hits.length = Math.min(3, SHOCK.hits.length); SHOCK.punchTo = kk;
       PH.scrollTo += 0.33 * kk; PH.diveTo = Math.min(1.2, PH.diveTo + 0.7 * kk); PH.swayTo = (PH.side = -PH.side) * 0.5 * kk;
       EM.baseTo = Math.max(EM.baseTo, (EM.env < 0.2 ? 0.55 : 0.35) * Math.min(1, hit.vel * amt));  // and a light to see it move by (no flash: ~0.1 s up); more when the snare is quiet
       if (!piece.scrollKick) { EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
