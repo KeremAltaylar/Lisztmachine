@@ -3732,13 +3732,17 @@ fn tunnelD(p: vec3f) -> vec2f {
     q = vec3f(q.xy + wv * .55 * u.vr.y, q.z);
   }
   let pc = pathB(q.z);
-  var c = rot2(u.vr.w * q.z * .9) * (q.xy - pc);
+  // his kick (2026-12-20, Kerem: "prepare a complex kick effect"): a shockwave rolls away down the nave (u.sg.z its
+  // strength, u.sg.w its front), twisting the cross-section and shearing the lattice where it passes and bulging the
+  // walls; the slam (u.g1.w) closes the nave in and contracts the lattice, a heartbeat, springing back
+  let wv = u.sg.z * exp(-pow((q.z - u.sg.w) * 2.2, 2.));
+  var c = rot2(u.vr.w * q.z * .9 + .7 * wv) * (q.xy - pc);
   c.x = mix(c.x, abs(c.x) - .08, u.vr.z);
   c *= 1. + .2 * u.v2.w * sin(q.z * 3. - u.t * 2.);
   q = vec3f(pc + c, q.z);
-  let k = 1.6 + u.v2.y + .15 * u.v2.x * sin(u.t * .5);
-  var d = lattice(q * k); d.x /= k;
-  let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - (.34 + .06 * u.lv.y + .1 * u.v2.x * sin(u.t * .9));
+  let k = (1.6 + u.v2.y + .15 * u.v2.x * sin(u.t * .5)) * (1. + .18 * u.g1.w);
+  var d = lattice(q * k + vec3f(0., 0., .35 * wv)); d.x /= k;
+  let nave = length(vec2f(c.x, max(c.y, 0.) * .65 + min(c.y, 0.) * 1.4)) - ((.34 + .06 * u.lv.y + .1 * u.v2.x * sin(u.t * .9)) * (1. - .3 * u.g1.w) + .08 * wv);
   d.x = max(d.x, -nave);
   return d;
 }
@@ -3785,7 +3789,7 @@ fn sky(rd: vec3f) -> vec3f {
   var c = mix(vec3f(.07, .004, .012), vec3f(.003, .004, .016), smoothstep(-.05, .45, rd.y));   // blood haze to night
   c += vec3f(.55, .02, .03) * exp(-abs(rd.y - .02) * 10.) * (.35 + .4 * u.lv.x);           // the horizon burning
   let a = atan2(dot(rd, vec3f(-MOON.z, 0., MOON.x)), rd.y - MOON.y * md);
-  let shafts = .55 + .45 * sin(a * 23. + u.t * .15) * sin(a * 9. - u.t * .1);
+  let shafts = (.55 + .45 * sin(a * 23. + u.t * .15) * sin(a * 9. - u.t * .1)) * (1. + 3. * u.sgT.w);   // and flares the moon's shafts
   c += MOONC * (pow(md, 6.) * .12 * shafts + pow(md, 40.) * .35 + pow(md, 400.) * 1.2);    // halo, shafts, glow
   let disc = smoothstep(.99955, .9997, md);
   let mare = .75 + .25 * noise3(vec3f(rd.xy * 160., 1.));
@@ -3849,7 +3853,7 @@ fn lampCol(i: i32) -> vec3f {
       col += glass * band * (.4 + 1.6 * u.lv.w) * ao;
     }
   }
-  let mist = vec3f(.09, .004, .012) * (.7 + .8 * u.lv.x);   // the nave fills with crimson mist
+  let mist = vec3f(.09, .004, .012) * (.7 + .8 * u.lv.x + 2.2 * u.sgT.w);   // a kick bursts the mist (u.sgT.w)   // the nave fills with crimson mist
   var far = mist;
   if (oEnd > .001) { far = mix(mist, sky(rd), oEnd); }   // the sky costs only where it can be seen
   col = col * fog + far * (1. - fog) + u.l0.rgb * glow * (.15 + 1.2 * u.lv.x) + u.l0.rgb * glow * glow * 2. * u.lv.y;   // the walls' glow is blood
@@ -3904,10 +3908,31 @@ STUDIES.push({
     const R = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
     const lv = [0, 1, 2, 3, 6].map(k => Math.pow(10, ((F.lv[k] ?? 0) * 42 - 42) / 20));   // the page's 0..1 = -54..-12 dBFS; the lab's: linear, its top at -12
     const e = F.energy, bpm = F.show.bpm, bar = Math.floor(Math.max(0, t - F.songT) * bpm / 240), name = F.section?.name ?? '';
-    const kick = () => { S.kick = 0; S.target = [R(2.7, 3.15), R(-.35, .35), R(-.3, .3), R(.8, 1.25), R(.8, 1.25), R(.85, 1.2)]; };
+    // a kick rebuilds the cathedral from the root the chord has now (his kick bass plays that root): the harmony is the
+    // architecture, the snare's melody carves it; a little jitter so a held chord still moves
+    const kick = () => {
+      S.kick = 0;
+      const ch = (F.chord ?? []).filter(p => p > 0), rpc = ch.length ? Math.min(...ch) % 12 : (Math.random() * 12 | 0);
+      const f = j => { const x = Math.sin(rpc * 39.346 + j * 11.135 + 3.7) * 43758.5453; return x - Math.floor(x); };
+      S.target = [2.7 + .45 * f(0), -.35 + .7 * f(1), -.3 + .6 * f(2), .8 + .45 * f(3), .8 + .45 * f(4), .85 + .35 * f(5)].map((v, j) => v + R(-.04, .04));
+    };
     if (bar !== S.lastBar) { if (S.lastBar >= 0 && (e >= .5 || bar % 2 === 0)) kick(); S.lastBar = bar; }
-    if (pad.kick > .6 && S.padKick <= .6) kick();     // the drummer's own hits
-    S.padKick = pad.kick;
+    // the drummer's own kicks, each as hard as it was hit: the rebuild, then the wave, the slam, the lunge, the roll,
+    // the mist and the shafts, the blood lamp; a hard one (over .9) also turns the tunnel to a new mood
+    const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);
+    if (hit && hit.t !== S.hitT) {
+      S.hitT = hit.t;
+      const kv = Math.min(1.3, hit.vel * (pad.amt ?? 50) / 50);
+      kick();
+      S.waveK = kv; S.waveAge = 0; S.waveZ = S.z;
+      S.slam = Math.max(S.slam ?? 0, kv); S.flash = Math.max(S.flash ?? 0, kv);
+      S.lunge = 2.6 * kv; S.roll = (S.rollSide = -(S.rollSide ?? 1)) * .22 * kv;
+      if (kv > .9) S.hard = true;
+    }
+    S.waveAge = (S.waveAge ?? 9) + dt;
+    S.slam = (S.slam ?? 0) * Math.exp(-dt / .18); S.flash = (S.flash ?? 0) * Math.exp(-dt / .35);
+    S.lunge = (S.lunge ?? 0) * Math.exp(-dt / .25); S.roll = (S.roll ?? 0) * Math.exp(-dt / .4);
+    S.z += dt * S.lunge;
     // 2026-12-20 (Kerem: "I want the snares to affect the visuals in a more fundamental and fractal way"): his snare's
     // notes (input 2, the pad melody) rebuild the fractal itself. The pitch class sets the lattice's fold scale, both
     // fold angles and the offset (the same note, the same cathedral: the melody plays the architecture), the height
@@ -3931,6 +3956,8 @@ STUDIES.push({
     if (S.z > S.seg.b1 + 2) { const q = S.seg; q.t = [q.t[1], q.t[2], (q.t[2] + 1) % 3]; q.b1 = q.b2; q.b2 = q.b1 + N.PLACE_LEN[q.t[1]]; }
     const place = S.z < S.seg.b1 ? S.seg.t[0] : S.seg.t[1];
     S.open += ((place !== 0 ? 1 : 0) - S.open) * (1 - Math.exp(-dt * .6));
+    if (S.hard && place === 0) { S.phase = pick(N.MOODS[e < .45 ? 0 : e < .8 ? 1 : 2].filter(m => m !== S.phase)); S.vrT = N.PHASES[S.phase].slice(); S.phaseUntil = bar + 4; }
+    S.hard = false;
     if (place !== 0) { S.vrT = [0, 0, 0, 0, 0, 0, 0, 0, 1.3]; S.phase = N.PLACES[place]; S.phaseUntil = bar + 2; }
     else if (bar >= S.phaseUntil || bar < S.phaseUntil - 64) {
       S.phase = S.phase !== 'tunnel' ? 'tunnel' : pick(N.MOODS[e < .45 ? 0 : e < .8 ? 1 : 2]);
@@ -3947,12 +3974,12 @@ STUDIES.push({
     S.lc = S.lc.map((c, j) => c.map((v, m) => v + (S.lcT[j][m] - v) * (1 - Math.exp(-dt * .35))));
     const sway = S.pitch - .5;
     u.set([g.W, g.H, t, S.kick, ...lv.slice(0, 4), lv[4], e, S.pitch, now]);
-    u.set([...S.gene.slice(0, 3), S.deep, ...S.gene.slice(3), 0], 12);   // g0.w: the snare's extra folds
+    u.set([...S.gene.slice(0, 3), S.deep, ...S.gene.slice(3), S.slam], 12);   // g0.w: the snare's extra folds · g1.w: the kick's slam   // g0.w: the snare's extra folds
     u.set([.2, 0, .03, .42, .95, .82, .8, .32, 1, .2, .12, 0], 20);                  // lo + exposure, hi + grade (the lab's), accent
-    u.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12], 32);
+    u.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12 + S.roll], 32);
     u.set(S.vr.slice(0, 8), 60);
-    u.set([...S.lc[0], .8 + 1.2 * lv[0], ...S.lc[1], .6 + 1.5 * lv[3] + 1.5 * Math.exp(-S.kick * 5)], 68);
-    u.set([S.seg.b1, S.seg.b2, 0, 0, ...S.seg.t, 0], 76);
+    u.set([...S.lc[0], .8 + 1.2 * lv[0] + 2.5 * S.flash, ...S.lc[1], .6 + 1.5 * lv[3] + 1.5 * Math.exp(-S.kick * 5)], 68);
+    u.set([S.seg.b1, S.seg.b2, (S.waveK ?? 0) * Math.exp(-S.waveAge / .9), (S.waveZ ?? 0) + .3 + 3.5 * S.waveAge, ...S.seg.t, S.flash], 76);   // sg.zw: the wave · sgT.w: the burst
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
