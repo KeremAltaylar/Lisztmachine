@@ -61,7 +61,8 @@ tccutil reset Microphone com.keremaltaylar.lisztmachine >/dev/null 2>&1 || true
 
 say "6/6 A launcher on the Desktop"
 L="$HOME/Desktop/Start Lisztmachine.command"
-printf '#!/bin/bash\nexec bash "%s/Start Lisztmachine.command"\n' "$DIR" > "$L" && chmod +x "$L"
-echo "   $L"
+# over SSH macOS refuses the Desktop (privacy): keep the launcher that is there (it only points at $DIR)
+if { printf '#!/bin/bash\nexec bash "%s/Start Lisztmachine.command"\n' "$DIR" > "$L" && chmod +x "$L"; } 2>/dev/null; then echo "   $L"
+else echo "   (Desktop not writable from here: the launcher already there is kept)"; fi
 
 say "Done. Double-click \"Start Lisztmachine\" on the Desktop: the app opens, and the visuals in Chrome (install Chrome if this Mac has none)."
