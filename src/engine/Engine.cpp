@@ -2367,6 +2367,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
     if (numChannels > 1)
         masterFx.process(pa[0], pa[1], len, composer_ ? composer_->bpm() : 120.0, pad_.plugin ? padCh(0) : nullptr,
                          pad_.plugin ? padCh(1) : nullptr, pad_.gain * padLevel.load());
+    if (pad_.plugin) { const float g = pad_.gain * padLevel.load(); for (int n = 0; n < len; ++n) measPadSq += double(padCh(0)[n] * g) * (padCh(0)[n] * g); }
     else if (pad_.plugin)
         for (int c = 0; c < numChannels; ++c)
             juce::FloatVectorOperations::addWithMultiply(pa[c], pad_.buf.getReadPointer(juce::jmin(c, pad_.buf.getNumChannels() - 1)),
@@ -2402,6 +2403,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             if (kickDrive_.on()) for (int n = 0; n < len; ++n) kb[c][n] = kickDrive_.process(kb[c][n], c);
             juce::FloatVectorOperations::addWithMultiply(pa[c], kb[c], g, len);
         }
+        for (int n = 0; n < len; ++n) measKickSq += double(kb[0][n] * g) * (kb[0][n] * g);
     }
     // The snare's voice (a trial, 2026-12-19): his snare on input 2 plays the palette's sound on the chord heard now, as
     // hard as the hit; under the split a ghost (short), over it an accent (a beat). It shows as the drum pad's note in the

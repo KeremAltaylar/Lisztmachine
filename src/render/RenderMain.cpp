@@ -305,6 +305,7 @@ static double gDrumSolo = 0;                   // --drum-solo <s>: the concert's
 // --drummer "bars:kicks,...": a stand-in for Kerem at the kit (Follow songs): that many bars with that many kicks a bar,
 // evenly spaced, one stretch after another (0 kicks: silent); the kick reaches the engine as his input-1 hits do
 static juce::String gDrummer;
+static double gPadE = 0, gPadM = 0, gKickE = 0, gKickM = 0, gPadN = 0, gKickN = 0; // the gain-staging meter (sums of squares)
 static double gSnareEvery = 0;                 // --snare-every <beats>: a snare hit that often from the second bar (the samples loaded), ghost ghost ghost accent (dB over: 3 5 7, 20)
 static double gPadEvery = 0;                   // --pad-every <beats>: a drum-pad hit that often (testing the pad's sound)
 static int gBlock = 512;                       // --block <samples>
@@ -532,7 +533,13 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
             for (; kicks[ki] < b1; ++ki) engine.liveHit(0.75f, true); // a middling hit (the app: 0.5 at the threshold, 1 at 15 dB over)
         }
         const auto tb = juce::Time::getMillisecondCounterHiRes();
+        engine.measPadSq = engine.measKickSq = 0;
         engine.render(buf.getArrayOfWritePointers(), 2, block);
+        {   // gain staging: the pad and the kick bass against the whole mix, over the blocks where each sounds
+            double m = 0; for (int n = 0; n < block; ++n) m += double(buf.getSample(0, n)) * buf.getSample(0, n);
+            if (engine.measPadSq > 1e-7 * block) { gPadE += engine.measPadSq; gPadM += m; gPadN += block; }
+            if (engine.measKickSq > 1e-7 * block) { gKickE += engine.measKickSq; gKickM += m; gKickN += block; }
+        }
         if (gDrummer.isNotEmpty() && done % (int64_t(sr) / block * block) < block) // once a second: the level the song plays at
             std::cout << "follow " << juce::String(double(done) / sr, 1) << " s: level " << engine.followLevel.load() << (engine.followDense.load() ? " dense" : "") << "\n";
         if ((gPadEvery > 0 || gSnareEvery > 0) && engine.padStruck.exchange(0) > 0) std::cout << "drum pad note " << engine.padStruckNote.load() << " at " << juce::String(double(done) / sr, 2) << " s" << std::endl;
@@ -564,6 +571,9 @@ static int renderConcert(uint64_t seed, double seconds, const juce::File& out, i
     }
     writer.reset();
     stemWriters.clear();
+    const auto db = [](double e, double m) { return e > 0 && m > 0 ? juce::String(10 * std::log10(e / m), 1) : juce::String("-"); };
+    if (gPadM > 0 || gKickM > 0)
+        std::cout << "gain staging: pad " << db(gPadE, gPadM) << " dB vs the mix (mix while it sounds " << db(gPadM, gPadN) << " dBFS" << "), kick bass " << db(gKickE, gKickM) << " dB vs the mix (mix " << db(gKickM, gKickN) << " dBFS)\n";
     writeMidi(seed, out.withFileExtension("mid"));
     if (startBar == 0) writeShow(seed, sr / block, levels, out.withFileExtension("show.json"));
 

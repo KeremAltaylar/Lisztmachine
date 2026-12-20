@@ -247,7 +247,7 @@ const PIECES = {
     world: { name: 'Lantern Smoke', lo: [0.1, 0.16, 0.2], hi: [0.85, 0.95, 1.0],    // smoke blue, lantern amber on it
       palette: [[0.7, 0.85, 1], [1, 0.75, 0.4], [0.4, 0.55, 0.7], [1, 1, 1], [0.95, 0.5, 0.25], [0.5, 0.7, 0.8]] } },
   // 2026-12-05 later: Basilica, the three worlds in one song; its own style (the tunnel hosting the lantern and the matter) is on visuals/lab
-  basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  basilica: { name: 'Blood Night', blossom: 1, study: 'nave', strobeBeats: 2, media: 'media/basilica-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
   gorgon: { name: 'Gorgon Diablo', study: 'vault', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
@@ -998,7 +998,8 @@ fn padLayer(uv: vec2f) -> vec4f {
 // The mix pass: blends the outgoing and incoming studies (with an interference term halfway), then
 // feeds the previous frame back through up to three transforms. Its own module: no U here.
 const MIX = /* wgsl */`
-struct M { a: vec4f, b: vec4f, t0: vec4f, t1: vec4f, t2: vec4f, c: vec4f, o: vec4f, p: vec4f, g: vec4f, h: vec4f };
+struct M { a: vec4f, b: vec4f, t0: vec4f, t1: vec4f, t2: vec4f, c: vec4f, o: vec4f, p: vec4f, g: vec4f, h: vec4f, n: vec4f };
+// n: a pad note's blossom (strength, its front's radius, hue, seed), the songs that have one (piece.blossom)
 // a: blend, fade, decay, taps · b: hue turn, edge flow, folds, aspect · c: water flow, its scale, sharpen, time
 // o: outer loop decay, zoom, turn, water flow · p: outer folds, outer hue turn, outer fade
 // g: the image layer's strength, use (0 relief, 1 torn strips, 2 flow), light angle or cut seed, hit pulse · h: the held photograph, a pad note's strength, height, seed
@@ -1124,6 +1125,26 @@ fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
       o = max(o, img(iu) * smoothstep(0.08, 0.3, e) * m.g.x * (0.1 + 0.5 * max(m.g.w, min(m.h.y, 1.0))));   // a note lights the contours too
     }
     o = mix(o, img(iu), m.h.x);                        // the silence before a driving part: the raw photograph, held
+  }
+  // The blossom (2026-12-20, Kerem, Blood Night: "blossoms something from the fractal structure with additional
+  // fractality"): a pad note folds the last frame's own structure (five kaleidoscopic folds, turned and grown each
+  // time) into petals that open from the centre with the note. Written into the generation, so the loop folds the
+  // petals again: fractal on fractal. Never brighter than what it folds, so nothing builds up.
+  if (m.n.x > 0.0) {
+    let p = (i.uv - 0.5) * vec2f(m.b.w, 1.0);
+    let r = length(p);
+    let petals = 5.0 + floor(fract(m.n.w * 0.37) * 4.0);
+    let open = smoothstep(m.n.y, m.n.y - 0.25, r) * (0.55 + 0.45 * cos(petals * atan2(p.y, p.x) + m.n.w + r * 9.0));
+    var q = p;
+    var sc = 1.0;
+    for (var k = 0; k < 5; k++) {
+      q = abs(q) - vec2f(0.16, 0.09) * (1.0 + 0.35 * sin(m.n.w + f32(k) * 1.7));
+      q = rot(0.6 + 0.4 * f32(k) + m.n.w * 0.21) * q * 1.3;
+      sc *= 1.3;
+    }
+    let fu = fract(q / sc * 2.2 / vec2f(m.b.w, 1.0) + 0.5);
+    let tint = 0.55 + 0.45 * cos(6.2831853 * (m.n.z + vec3f(0.0, 0.33, 0.67)));
+    o = max(o, textureSampleLevel(prev, smp, fu, 0.0).rgb * tint * open * m.n.x * 0.9);
   }
   return vec4f(min(o, vec3f(16.0)), 1.0);
 }
@@ -4262,7 +4283,7 @@ registerProcessor('master-fx', MasterFx);`;
   const pMix = g.fullscreen(MIX, 'mixf');
   const pOuter = g.fullscreen(MIX, 'outerf');
   const postU = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const mixU = device.createBuffer({ size: 160, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const mixU = device.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const postIn = device.createBuffer({ size: Udata.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   // the composite's view of U
   // Every study has its own uniforms and its own target, so two can run at once during a transition.
   const use = s => { g.U = s.U; g.W = s.W; g.H = s.H; g.sceneView = s.view; };
@@ -4902,7 +4923,7 @@ registerProcessor('master-fx', MasterFx);`;
   // zooming tap is a tunnel, a turning one a spiral, three shrunken copies an iterated-function
   // fractal of whatever is on screen. Each pass shifts the hue a little, and can flow along its own
   // edges. The genome picks the network; the bass punches into it.
-  const M = new Float32Array(40);
+  const M = new Float32Array(44);
   const FB_MODES = ['TUNNEL IN', 'TUNNEL OUT', 'SPIRAL', 'FRACTAL 3', 'FRACTAL 2', 'ECHO'];
   function network(dt, visT, aspect) {
     const f = Float32Array.from(D.fbg), e = F.energy, hit = F.hit[1];
@@ -5495,6 +5516,10 @@ registerProcessor('master-fx', MasterFx);`;
     const blend = network(dt, visT, canvas.width / canvas.height);
     try { M[31] = CODE.level(); } catch (e) { console.error(e); CODE.block = null; M[31] = 0; }
     IMAGES.frame(dt, visT);
+    {   // the blossom: a pad note opens it, its front grows out over the note (piece.blossom: how much, 0 none)
+      const pn = pad.note, a = pn ? visT - pn.t : 99, k = (piece.blossom ?? 0) * (pn ? Math.min(1.3, pn.vel * padK().s) : 0);
+      M.set(a < 4 && k > 0 ? [Math.min(1, k) * Math.exp(-a / 1.4), 0.1 + 0.55 * (1 - Math.exp(-a / 0.7)), ((pn.note % 12) * 7 % 12) / 12, pn.t * 1.618 + pn.note] : [0, 0, 0, 0], 40);
+    }
     const enc = device.createCommandEncoder();
     for (const s of next ? [study, next] : [study]) {
       use(s);

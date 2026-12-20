@@ -527,6 +527,7 @@ public:
     std::atomic<bool> followDense { false };
     std::atomic<int> padStruck { 0 };      // notes struck since the app last read it (exchange(0)), the last one's note
     std::atomic<int> padStruckNote { 60 };
+    double measPadSq = 0, measKickSq = 0;  // offline only (the renderer's gain-staging meter): the drum pad's and the kick bass's energy, left channel, as mixed
     juce::String padInfo() const { return pad_.patch.isEmpty() ? juce::String("no sound") : pad_.patch + pad_.info + (pad_.plugin ? "" : " (not loaded)"); } // which sound, and anything its envelope refused
     std::atomic<float> padLevel { 1.0f }; // the app's pad volume (gain)
     // Audio threads: the tracks render on a few realtime threads besides the audio thread (2026-11-22: one core was not
