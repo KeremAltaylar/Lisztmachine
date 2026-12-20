@@ -212,7 +212,11 @@ const PIECES = {
     // ice; the director's cuts stay in it), so the warm light his snare brings sits on its complement and glows the more
     world: { name: 'Gold on Ice', lo: [0.04, 0.2, 0.42], hi: [0.8, 0.92, 1.0],      // a steel-teal dark, ice-white light
       palette: [[0.45, 0.7, 0.95], [0.8, 0.9, 1], [0.2, 0.5, 0.75], [0.9, 0.97, 1], [0.35, 0.8, 0.85], [0.55, 0.65, 0.9]] },
-    gold: true, bloomAdd: 0.02, feedback: 0.8,   // (bloom was +.12: fast playing burned white; feedback .8: shorter trails, clearer textures)
+    gold: true, bloomAdd: 0.02, feedback: 0.95,   // (bloom was +.12: fast playing burned white)
+    // (Kerem: "make the images more and more in front, establish feedbacks so images can create textures, and make the kick
+    // slide down like a scrolling effect"): the field dims behind the cells, the recursion is fixed to three shrinking copies
+    // (FRACTAL 3: each cell repeats into a texture of itself), and every kick pushes the recursion down the screen
+    fieldDim: 0.55, fbMode: 3, scrollKick: true,
     // 2026-12-20 (Kerem: "make all the visuals in Hertz more small moving, so we can feel the vibration"; "find cell photos
     // taken by microscopes ... combine the visuals with it with shadows and blends ... complex cells"): vibrate (FIELD,
     // D.vibe) and ten public-domain micrographs (visuals/cells/hertz/CREDITS.txt), open in every part when Images is on
@@ -1141,7 +1145,7 @@ fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
       let ph = img(fu);
       let e = length(vec2f(luma(img(fu + vec2f(px.x, 0.0))) - luma(img(fu - vec2f(px.x, 0.0))), luma(img(fu + vec2f(0.0, px.y))) - luma(img(fu - vec2f(0.0, px.y)))));
       // 2026-12-20 (Kerem: "I can't see the details from the white shining when I play fast"): under white, its own colours kept
-      let neon = min(ph * ph * 1.05 + vec3f(1.0, 0.78, 0.42) * smoothstep(0.06, 0.25, e) * 0.5, vec3f(0.85));
+      let neon = min(ph * 0.75 + ph * ph * 0.5 + vec3f(1.0, 0.78, 0.42) * smoothstep(0.06, 0.25, e) * 0.45, vec3f(0.85));   // in front: its mid-tones too
       o = max(o, neon * m.g.x * m.g.w);
     } else {
       let px = 2.0 / vec2f(textureDimensions(IMG));      // only the photo's contours: written every frame, the whole picture would build up in the loop
@@ -1801,7 +1805,7 @@ const FIELD = binding => /* wgsl */`
         let ringPhase = length(q) * (4.0 + 6.0 * u.pitch.y) - (u.count.y + smoothstep(0.0, 0.25, u.since.y)) * 0.5;
         let rings = pow(max(0.5 + 0.5 * cos(6.2831853 * ringPhase), 0.0), 3.0) * u.level.y;
         // (the kick's wave packets went 2026-12-20: the kick moves speed, camera and light here, not the structure)
-        return (blades * (0.3 + 1.2 * gene(2)) + moire * (0.3 + 1.5 * gene(3)) + rings * gene(4)) * (1.0 + 0.4 * S[30].x);   // a kick lights the field (gently: the envelope does the rest)
+        return (blades * (0.3 + 1.2 * gene(2)) + moire * (0.3 + 1.5 * gene(3)) + rings * gene(4)) * (1.0 + 0.4 * S[30].x) * (1.0 - S[30].z);   // a kick lights the field (gently: the envelope does the rest); S[30].z dims it behind images
       }`;
 STUDIES.push({
   id: 'interference', name: 'Interference', scale: 1, exposure: 1.0, bloom: 0.13,
@@ -1889,7 +1893,7 @@ STUDIES.push({
     K.e *= Math.exp(-dt / 0.3); Q.e *= Math.exp(-dt / 1.6);
     const gl = 1 - Math.exp(-dt * 6);
     Q.fold += (Q.to[0] - Q.fold) * gl; Q.blade += (Q.to[1] - Q.blade) * gl; Q.moire += (Q.to[2] - Q.moire) * gl;
-    this.S.set([Q.x, Q.nest, Q.lp, D?.vibe ?? 0, K.e, K.side, 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
+    this.S.set([Q.x, Q.nest, Q.lp, D?.vibe ?? 0, K.e, K.side, D?.fieldDim ?? 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
     g.device.queue.writeBuffer(this.sb, 0, this.S);
   },
   frame(g, enc, share = 1) {
@@ -5034,7 +5038,7 @@ registerProcessor('master-fx', MasterFx);`;
     const f = Float32Array.from(D.fbg), e = F.energy, hit = F.hit[1];
     const ch = LOOK.churn / 100;
     for (const k of [1, 2, 3, 7, 9, 10, 11]) f[k] = Math.max(0, Math.min(0.999, f[k] + fbm1(visT * 0.04 * (0.3 + 1.4 * ch) + k * 7.7, k + 40) * 0.24 * ch));   // the continuous ones wander, as far as the churn lets them
-    const mode = Math.min(5, Math.floor(f[0] * 6));
+    const mode = piece.fbMode ?? Math.min(5, Math.floor(f[0] * 6));
     const taps = [];
     if (mode === 0) taps.push([0.985 - 0.03 * f[7] - 0.05 * hit, (f[6] - 0.5) * 0.03 + D.spin * 0.01, Math.sin(visT * 0.3) * 0.006, Math.cos(visT * 0.23) * 0.006]);
     else if (mode === 1) taps.push([1.012 + 0.03 * f[7] + 0.04 * hit, (f[6] - 0.5) * 0.03, 0, 0]);
@@ -5052,6 +5056,10 @@ registerProcessor('master-fx', MasterFx);`;
     if (mode <= 2) { const k = dt * 60; taps[0][0] = Math.pow(taps[0][0], k); taps[0][1] *= k; }
     if (mode <= 2) { taps[0][0] *= 1 - 0.06 * pad.kick; taps[0][1] += 0.05 * pad.kick * (pad.hits.length % 2 ? 1 : -1); }   // a hit shudders the recursion
     while (taps.length < 3) taps.push([1, 0, 0, 0]);
+    if (piece.scrollKick) {   // the kick's scroll: the recursion slides down (each tap reads from above), easing to a stop
+      EM.scrollV *= Math.exp(-dt / 0.4);
+      for (const tp of taps) tp[3] -= EM.scrollV * dt;
+    }
     const on = D.feedback ? 1 : 0;
     const bl = next ? tw * tw * (3 - 2 * tw) : 0, ga = study.feedback ?? 1, gain = ga + (((next ?? study).feedback ?? 1) - ga) * bl;
     const decay = Math.min(0.985, on * gain * (piece.feedback ?? 1) * (1 + 0.05 * pad.agit + 0.08 * (pad.trail ?? 0)) * Math.pow(mode === 5 ? 0.86 : 0.84 + 0.12 * f[1], dt * 60));   // how many generations stay visible (a pad note: more; never all)
@@ -5080,14 +5088,14 @@ registerProcessor('master-fx', MasterFx);`;
   // he stops it sinks back over ~8 s. It scales the final picture (post a.w), so the visuals keep evolving underneath.
   // later (Kerem: "immediately appearing and dissolving with a release"): an envelope, not a build-up: a kick or a snare
   // note lights it at once, as bright as the hit, and it lets go over ~2 s; EM.fresh marks the frame of a new hit
-  const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0 };
+  const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0 };
   const emergeTick = dt => {
     EM.fresh = false;
     if (!piece.emerge) { EM.env = 0; return; }
     const amt = (pad.amt ?? 50) / 50;
     EM.env *= Math.exp(-dt / 0.9);
     const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);
-    if (hit && hit.t !== EM.hitT) { EM.hitT = hit.t; EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
+    if (hit && hit.t !== EM.hitT) { EM.hitT = hit.t; EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; EM.scrollV += 0.9 * Math.min(1, hit.vel * amt); }   // a kick: ~a third of the screen down
     if (pad.note && pad.note.t !== EM.noteT) { EM.noteT = pad.note.t; EM.env = Math.max(EM.env, Math.min(1, pad.note.vel * amt)); EM.fresh = true; EM.n++; }
   };
   const emergeNow = () => piece.emerge ? Math.min(0.85, Math.sqrt(EM.env)) : 1;   // never full: fast playing held it at white
@@ -5654,7 +5662,7 @@ registerProcessor('master-fx', MasterFx);`;
     const enc = device.createCommandEncoder();
     for (const s of next ? [study, next] : [study]) {
       use(s);
-      D.vibe = piece.vibrate ?? 0;
+      D.vibe = piece.vibrate ?? 0; D.fieldDim = piece.fieldDim ?? 0;
       s.cpu?.(g, F, t, D, pad, padAge);
       // the shaders' music time (u.beats * 60 / u.bpm) is the concert's; the beat and bar phases are the song's
       const camB = generic ? [D.cam[0] + 0.6 * bodyNow[4], D.cam[1] + 0.15 * bodyNow[4], D.cam[2], D.cam[3]] : D.cam;   // the camera voice
