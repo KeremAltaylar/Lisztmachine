@@ -217,6 +217,7 @@ const PIECES = {
     // slide down like a scrolling effect"): the field dims behind the cells, the recursion is fixed to three shrinking copies
     // (FRACTAL 3: each cell repeats into a texture of itself), and every kick pushes the recursion down the screen
     fieldDim: 0.55, fbMode: 3, scrollKick: true, lines: true,
+    pace: 0.5,   // 2026-12-20 (Kerem: "everything can move and be generated more slowly; not the response, the movement"): the study's clock at half speed
     trailDecay: 0.975,   // (Kerem: "increase the feedback of the images, so they establish trails, and then they can move"): ~0.975 kept per frame
     // 2026-12-20 (Kerem: "make all the visuals in Hertz more small moving, so we can feel the vibration"; "find cell photos
     // taken by microscopes ... combine the visuals with it with shadows and blends ... complex cells"): vibrate (FIELD,
@@ -1275,10 +1276,14 @@ fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
           let hy = luma(img(uL + vec2f(0.0, px.y * 2.0))) - luma(img(uL - vec2f(0.0, px.y * 2.0)));
           let nr = normalize(vec3f(-hx * 6.0, -hy * 6.0, 1.0));
           let sh = max(dot(nr, ld2), 0.0);
-          let tint = mix(vec3f(0.35, 0.55, 0.75), vec3f(0.75, 0.92, 1.0), sharp);   // the focal plane brighter, colder
-          kf = max(kf, tint * ln * (0.25 + 0.75 * sharp) + vec3f(0.25, 0.32, 0.4) * c1 * sh * 0.45 * (0.3 + 0.7 * sharp));
+          let tint = mix(vec3f(0.4, 0.6, 0.8), vec3f(0.8, 0.95, 1.0), sharp);   // the focal plane brighter, colder
+          // (2026-12-20, "not bright enough, it's shadowy"): the focal plane lit like brightfield (its own fill in ice, shaded by
+          // the raking light) with a wet sheen, under lines at full strength; the soft planes a dim glow behind
+          let sp = pow(max(dot(reflect(-ld2, nr), vec3f(0.0, 0.0, 1.0)), 0.0), 20.0) * smoothstep(0.05, 0.25, c1);
+          let fill = vec3f(0.5, 0.68, 0.85) * c1 * (0.35 + 0.65 * sh) * (0.25 + 0.75 * sharp);
+          kf = max(kf, tint * ln * (0.4 + 0.6 * sharp) + fill + vec3f(0.9, 0.97, 1.0) * sp * 0.3 * sharp);
         }
-        o = max(o, min(kf, vec3f(0.8)) * m.k.w);
+        o = max(o, min(kf, vec3f(0.82)) * m.k.w);
       }
     } else {
       let px = 2.0 / vec2f(textureDimensions(IMG));      // only the photo's contours: written every frame, the whole picture would build up in the loop
@@ -5239,7 +5244,8 @@ registerProcessor('master-fx', MasterFx);`;
   // 2026-12-20 (Kerem: "I want the movement to be a smooth and organic movement ... find good formulas and physics"): his
   // kick moves targets, never the picture: the scroll (a running total, ~a third of a screen a kick), the camera's dive
   // and a sideways sway; springs carry the picture after them, and the dive and sway drift home on their own
-  const PH = { focusTo: 0, focus: SOD(0.35, 0.85, 0), lightTo: 0.8, light: SOD(0.25, 0.8, 0), scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.45, 0.8, 0), dive: SOD(0.7, 0.6, 0), sway: SOD(0.32, 0.55, 0), last: 0 };
+  // (r > 0 on the springs: they start moving on the hit frame, then glide long)
+  const PH = { focusTo: 0, focus: SOD(0.22, 0.85, 0.5), lightTo: 0.8, light: SOD(0.15, 0.8, 0.5), scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.28, 0.85, 0.6), dive: SOD(0.45, 0.7, 0.6), sway: SOD(0.2, 0.6, 0.5), last: 0 };
   // the kick's shockwaves (shockAt in post): the last three kicks, and how alone the kick is (the snare quiet: full)
   const SHOCK = { hits: [], punch: SOD(1.2, 0.55, 0), punchTo: 0 };
   const shockNow = () => {
@@ -5249,19 +5255,20 @@ registerProcessor('master-fx', MasterFx);`;
     const ray = h[0] ? h[0].s * Math.exp(-(visT - h[0].t) / 1.0) * alone : 0;   // the shafts: at once, ~1.2 s away
     return [...a(0), ...a(1), ...a(2), alone, SHOCK.punch.y * alone, ray, h[0] ? h[0].seed : 0, 0, 0];
   };
-  const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0, scrollPos: 0, base: 0, baseTo: 0 };
+  const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0, scrollPos: 0, base: 0, baseTo: 0, lamp: 0 };
   const emergeTick = dt => {
     EM.fresh = false;
     if (!piece.emerge) { EM.env = 0; return; }
     const amt = (pad.amt ?? 50) / 50;
     EM.env *= Math.exp(-dt / 0.9);
-    PH.diveTo *= Math.exp(-dt / 1.1); PH.swayTo *= Math.exp(-dt / 1.8);   // 2026-12-20: slower, more organic
+    PH.diveTo *= Math.exp(-dt / 1.8); PH.swayTo *= Math.exp(-dt / 2.8);   // 2026-12-20: slower, more organic
     SHOCK.punchTo *= Math.exp(-dt / 0.25); SHOCK.punch.step(dt, SHOCK.punchTo);   // a quick, springy punch (z .35: it bounces once)
     const s0 = PH.scroll.y;
     PH.scroll.step(dt, PH.scrollTo); PH.dive.step(dt, PH.diveTo); PH.sway.step(dt, PH.swayTo); PH.focus.step(dt, PH.focusTo); PH.light.step(dt, PH.lightTo);
     PH.ds = PH.scroll.y - s0;   // how far the scroll moved this frame
     EM.baseTo *= Math.exp(-dt / 2.5);
     EM.base += (EM.baseTo - EM.base) * (1 - Math.exp(-dt / 0.1));
+    EM.lamp *= Math.exp(-dt / 5);   // the microscope's lamp (the kick alone): on at once, ~5 s to fade, so the picture stays lit between kicks
     const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);
     // (Kerem: "I want the kick completely different from the synth pad's effect"): in a scrollKick song the kick only moves
     // (the scroll, the dust, the camera); the light and the cell figures are the snare's alone
@@ -5269,14 +5276,16 @@ registerProcessor('master-fx', MasterFx);`;
       EM.hitT = hit.t;
       const kk = Math.min(1, hit.vel * amt);
       SHOCK.hits.unshift({ t: visT, s: 0.4 + 0.6 * kk, seed: EM.n * 2.399 + visT });
-      PH.focusTo += 1; PH.lightTo += 0.9 + 0.6 * kk;   // the microscope: the next focal plane, the light turned on (both glide) SHOCK.hits.length = Math.min(3, SHOCK.hits.length); SHOCK.punchTo = kk;
+      EM.lamp = Math.max(EM.lamp, 0.55 + 0.45 * kk);
+      PH.focusTo += 1; PH.lightTo += 0.9 + 0.6 * kk;   // the microscope: the next focal plane, the light turned on (both glide)
+      SHOCK.hits.length = Math.min(3, SHOCK.hits.length); SHOCK.punchTo = kk;
       PH.scrollTo += 0.33 * kk; PH.diveTo = Math.min(1.2, PH.diveTo + 0.7 * kk); PH.swayTo = (PH.side = -PH.side) * 0.5 * kk;
       EM.baseTo = Math.max(EM.baseTo, (EM.env < 0.2 ? 0.4 : 0.35) * Math.min(1, hit.vel * amt));  // and a light to see it move by (no flash: ~0.1 s up); more when the snare is quiet
       if (!piece.scrollKick) { EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
     }
     if (pad.note && pad.note.t !== EM.noteT) { EM.noteT = pad.note.t; EM.env = Math.max(EM.env, Math.min(1, pad.note.vel * amt)); EM.fresh = true; EM.n++; }
   };
-  const emergeNow = () => piece.emerge ? Math.min(0.85, Math.sqrt(Math.max(EM.env, EM.base))) : 1;   // never full: fast playing held it at white
+  const emergeNow = () => piece.emerge ? Math.min(0.85, Math.sqrt(Math.max(EM.env, EM.base, piece.neonCells ? 0.7 * EM.lamp * Math.max(0, 1 - EM.env * 2.5) : 0))) : 1;   // the kick alone: its lamp lights the frame (2026-12-20: "not bright enough, shadowy")   // never full: fast playing held it at white
 
   // The camera settings (0-100): speed (0 nearly still, 100 moderately fast), range of travel, how hard
   // the chord cuts and whips are, and shake.
@@ -5816,7 +5825,7 @@ registerProcessor('master-fx', MasterFx);`;
     const bodyNow = F.body(t, dt, piece.body);
     const generic = bodyNow[8] > 0 && study.id !== 'dust';                    // the Dust Score moves its particles instead
     bodyNow[11] = generic ? 1 : 0;
-    studyT += dt * (generic ? 1 + 1.5 * bodyNow[3] : 1);                      // speed: the study's own clock runs faster
+    studyT += dt * (generic ? 1 + 1.5 * bodyNow[3] : 1) * (piece.pace ?? 1);                      // speed: the study's own clock runs faster
     const padArr = new Float32Array(36);
     pad.kick = 0;
     const PK = padK();
@@ -5838,7 +5847,7 @@ registerProcessor('master-fx', MasterFx);`;
       M.set(a < 4 && k > 0 ? [Math.min(1, k) * Math.exp(-a / 1.4), 0.1 + 0.55 * (1 - Math.exp(-a / 0.7)), ((pn.note % 12) * 7 % 12) / 12, pn.t * 1.618 + pn.note] : [0, 0, 0, 0], 40);
     }
     // the curl flow (scrollKick songs): a slow liquid drift always, stronger while the springs carry the picture
-    M.set(piece.scrollKick ? [0.0015 + 0.01 * Math.min(1, Math.abs(PH.scroll.v) * 1.5 + PH.dive.y * 0.5), 2.2, visT * 0.35, Math.max(0, 1 - EM.env * 2.5) * Math.min(1, EM.base / 0.3) * (piece.neonCells ? 0.85 : 0)] : [0, 0, 0, 0], 44);   // k.w: the microscope's light (the kick alone)
+    M.set(piece.scrollKick ? [0.0015 + 0.01 * Math.min(1, Math.abs(PH.scroll.v) * 1.5 + PH.dive.y * 0.5), 2.2, visT * 0.2, Math.max(0, 1 - EM.env * 2.5) * EM.lamp * (piece.neonCells ? 1 : 0)] : [0, 0, 0, 0], 44);   // k.w: the microscope's light (the kick alone)
     const enc = device.createCommandEncoder();
     for (const s of next ? [study, next] : [study]) {
       use(s);
