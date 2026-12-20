@@ -247,7 +247,7 @@ const PIECES = {
     world: { name: 'Lantern Smoke', lo: [0.1, 0.16, 0.2], hi: [0.85, 0.95, 1.0],    // smoke blue, lantern amber on it
       palette: [[0.7, 0.85, 1], [1, 0.75, 0.4], [0.4, 0.55, 0.7], [1, 1, 1], [0.95, 0.5, 0.25], [0.5, 0.7, 0.8]] } },
   // 2026-12-05 later: Basilica, the three worlds in one song; its own style (the tunnel hosting the lantern and the matter) is on visuals/lab
-  basilica: { name: 'Blood Night', blossom: 1, study: 'nave', strobeBeats: 2, media: 'media/basilica-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  basilica: { name: 'Blood Night', study: 'nave', strobeBeats: 2, media: 'media/basilica-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Blood Moon', lo: [0.16, 0.0, 0.02], hi: [0.95, 0.72, 0.66],       // blood-black shadows, a red moon's light (Kerem, 2026-12-06)
       palette: [[1, 0.85, 0.8], [0.95, 0.08, 0.05], [0.7, 0.02, 0.1], [0.85, 0.88, 1], [0.4, 0.04, 0.08], [1, 0.3, 0.2]] } },
   gorgon: { name: 'Gorgon Diablo', study: 'vault', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
@@ -3691,7 +3691,10 @@ fn lattice(p0: vec3f) -> vec2f {
   var p = (fract(p0 * .5 + .5) - .5) * 2.;           // cells of [-1,1]^3, everywhere
   var s = 1.; var trap = 9.;
   let S = u.g0.x; let off = u.g1.xyz;
-  for (var i = 0; i < 5; i++) {
+  let n = 5 + i32(ceil(clamp(u.g0.w, 0., 2.)));       // a snare note: up to two more folds (finer detail), the last one faded in
+  for (var i = 0; i < 7; i++) {
+    if (i >= n) { break; }
+    let p0 = p; let s0 = s;
     p = abs(p);
     if (p.x < p.y) { p = p.yxz; }
     if (p.x < p.z) { p = p.zyx; }
@@ -3701,6 +3704,7 @@ fn lattice(p0: vec3f) -> vec2f {
     p = p * S - off * (S - 1.);
     if (p.z < -.5 * off.z * (S - 1.)) { p.z += off.z * (S - 1.); }
     s *= S;
+    if (i >= 5) { let w = clamp(u.g0.w - f32(i - 5), 0., 1.); p = mix(p0, p, w); s = mix(s0, s, w); }
     trap = min(trap, length(p.xz) / s * 3.);
   }
   gF = p;
@@ -3904,6 +3908,21 @@ STUDIES.push({
     if (bar !== S.lastBar) { if (S.lastBar >= 0 && (e >= .5 || bar % 2 === 0)) kick(); S.lastBar = bar; }
     if (pad.kick > .6 && S.padKick <= .6) kick();     // the drummer's own hits
     S.padKick = pad.kick;
+    // 2026-12-20 (Kerem: "I want the snares to affect the visuals in a more fundamental and fractal way"): his snare's
+    // notes (input 2, the pad melody) rebuild the fractal itself. The pitch class sets the lattice's fold scale, both
+    // fold angles and the offset (the same note, the same cathedral: the melody plays the architecture), the height
+    // its depth axis; and each hit folds the lattice up to two more times (S.deep, u.g0.w), finer self-similar detail
+    // growing into the walls, relaxing over about a second. As hard as the hit; the Pad effect slider scales it.
+    if (pad.note && pad.note.t !== S.noteT) {
+      S.noteT = pad.note.t;
+      const n = pad.note.note, pc = n % 12, h = Math.max(0, Math.min(1, (n - 48) / 36)), k = Math.min(1.3, pad.note.vel * (pad.amt ?? 50) / 50);
+      const f = j => { const x = Math.sin(pc * 12.9898 + j * 78.233) * 43758.5453; return x - Math.floor(x); };
+      const to = [2.7 + .45 * f(0), -.35 + .7 * f(1), -.3 + .6 * f(2), .8 + .45 * f(3), .8 + .45 * f(4), .85 + .35 * h];
+      const w = Math.min(1, .45 + .55 * k);
+      S.target = S.target.map((v, j) => v + (to[j] - v) * w);
+      S.deep = Math.min(2, (S.deep ?? 0) + .8 + 1.2 * k);
+    }
+    S.deep = (S.deep ?? 0) * Math.exp(-dt / 1.1);
     S.kick += dt;
     S.pitch += ((F.pitch[3] ?? .5) - S.pitch) * (1 - Math.exp(-dt * 2));
     S.gene = S.gene.map((v, j) => v + (S.target[j] - v) * (1 - Math.exp(-dt * 12)));
@@ -3928,7 +3947,7 @@ STUDIES.push({
     S.lc = S.lc.map((c, j) => c.map((v, m) => v + (S.lcT[j][m] - v) * (1 - Math.exp(-dt * .35))));
     const sway = S.pitch - .5;
     u.set([g.W, g.H, t, S.kick, ...lv.slice(0, 4), lv[4], e, S.pitch, now]);
-    u.set([...S.gene.slice(0, 3), 0, ...S.gene.slice(3), 0], 12);
+    u.set([...S.gene.slice(0, 3), S.deep, ...S.gene.slice(3), 0], 12);   // g0.w: the snare's extra folds
     u.set([.2, 0, .03, .42, .95, .82, .8, .32, 1, .2, .12, 0], 20);                  // lo + exposure, hi + grade (the lab's), accent
     u.set([sway * .25, Math.sin(t * .3) * .05, S.z, sway * .5 + Math.sin(t * .11) * .12], 32);
     u.set(S.vr.slice(0, 8), 60);
