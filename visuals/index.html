@@ -854,13 +854,13 @@ fn shockAt(uv: vec2f) -> vec4f {
   var ag = array<vec2f, 3>(post.k0.xy, post.k0.zw, post.k1.xy);
   for (var k = 0; k < 3; k++) {
     let a = ag[k].x; let st = ag[k].y * post.k1.z;
-    if (st <= 0.0 || a > 2.5) { continue; }
+    if (st <= 0.0 || a > 4.0) { continue; }
     // (2026-12-20, "more aesthetic and complex"): the ring's edge breathes (two angular harmonics, its own seed per kick),
     // a living membrane, not a circle; and a thinner echo ring follows at 0.8 of its radius
     let th = atan2(p.y, p.x);
     let sd = post.k2.y + f32(k) * 2.4;
-    let R = 1.15 * (1.0 - exp(-a * 1.6)) * (1.0 + 0.07 * sin(5.0 * th + sd) + 0.035 * sin(11.0 * th - 2.0 * sd + a * 3.0));
-    let fade = st * exp(-a * 1.3);
+    let R = 1.15 * (1.0 - exp(-a * 0.9)) * (1.0 + 0.07 * sin(5.0 * th + sd) + 0.035 * sin(11.0 * th - 2.0 * sd + a * 1.5));   // 2026-12-20: slower (was 1.6, 3.0)
+    let fade = st * exp(-a * 0.8);
     for (var e = 0; e < 2; e++) {
       let Re = R * select(1.0, 0.8, e == 1);
       let w = (0.06 + 0.1 * a) * select(1.0, 0.45, e == 1);
@@ -868,7 +868,7 @@ fn shockAt(uv: vec2f) -> vec4f {
       if (abs(t) > 1.0) { continue; }
       let fe = fade * select(1.0, 0.5, e == 1);
       let bump = sin(3.14159 * (t * 0.5 + 0.5));
-      o += vec4f(-dir / vec2f(asp, 1.0) * bump * 0.035 * fe, exp(-t * t * 40.0) * fe * 0.6, bump * fe);
+      o += vec4f(-dir / vec2f(asp, 1.0) * bump * 0.035 * fe, exp(-t * t * 160.0) * fe * 0.35, bump * fe);   // a thin hard line (was 40, .6: it bloomed to white)
     }
   }
   return o;
@@ -887,7 +887,11 @@ fn shaftsAt(uv: vec2f) -> vec3f {
     acc += max(s - vec3f(0.08), vec3f(0.0)) * w;
     w *= 0.94;
   }
-  return min(acc / f32(N) * 3.2 * post.k2.x, vec3f(0.6)) * vec3f(0.8, 0.9, 1.0);
+  // 2026-12-20 ("dissolves in white and gets blurry"): the glow is cut into thin hard rays (an angular comb), coloured
+  // ice-blue, capped low, so it reads as lines of light, not haze
+  let q = (uv - 0.5) * vec2f(u.res.x / u.res.y, 1.0);
+  let comb = pow(0.5 + 0.5 * cos(28.0 * atan2(q.y, q.x) + post.k2.y), 30.0);
+  return min(acc / f32(N) * 3.2 * post.k2.x * comb, vec3f(0.28)) * vec3f(0.45, 0.7, 1.0);
 }
 fn hueOf(h: f32) -> vec3f {
   let c = 0.5 + 0.5 * cos(6.2831853 * (h - vec3f(0.0, 0.33333, 0.66667)));
@@ -1028,7 +1032,6 @@ fn padLayer(uv: vec2f) -> vec4f {
   let sk = shockAt(i.uv);
   let tuv = (i.uv - 0.5) * (1.0 - 0.06 * post.k1.w) + 0.5 + padWarp(i.uv) + bodyWarp(i.uv) + rg.xy + sk.xy;   // k1.w: the kick's punch (a spring)
   var c = tap(tuv);
-  if (sk.w > 0.01) { let d = sk.xy * 0.6 + vec2f(0.003, 0.0) * sk.w; c = vec3f(tap(tuv + d).r, c.g, tap(tuv - d).b); }   // the band splits the colours
   if (rg.w > 0.02) {                                                         // a pad note: red and blue part along the sway
     let d = normalize(rg.xy + vec2f(1e-5)) * 0.006 * rg.w;
     c = vec3f(tap(tuv + d).r, c.g, tap(tuv - d).b);
@@ -1056,8 +1059,10 @@ fn padLayer(uv: vec2f) -> vec4f {
     let w = smoothstep(vec3f(0.0), vec3f(0.35), c);
     c = mix(c, c * c * (3.0 - 2.0 * c) * w + c * (1.0 - w) * 0.4, k);
   }
-  c += vec3f(0.75, 0.88, 1.0) * sk.z;                                       // the ring's rim: ice light
+  c += vec3f(0.55, 0.8, 1.0) * sk.z;                                        // the ring's rim: a thin ice line
   c += shaftsAt(tuv);                                                       // the kick's light shafts
+  // the kick alone: hard contrast, the darks to black, the lights stopped short of white (rigid, line-like)
+  c = mix(c, smoothstep(vec3f(0.12), vec3f(0.8), c) * 0.9, 0.75 * post.k1.z);
   c = mix(c, 1.0 - c, u.fx.y);                                               // inverted frames
   c = mix(c, mix(vec3f(1.0), u.col.rgb, 0.25), clamp(u.fx.x, 0.0, 1.0));   // strobe
   let L = padLayer(i.uv);                                                    // the hit layer, over everything, strobe included
@@ -5200,14 +5205,14 @@ registerProcessor('master-fx', MasterFx);`;
   // 2026-12-20 (Kerem: "I want the movement to be a smooth and organic movement ... find good formulas and physics"): his
   // kick moves targets, never the picture: the scroll (a running total, ~a third of a screen a kick), the camera's dive
   // and a sideways sway; springs carry the picture after them, and the dive and sway drift home on their own
-  const PH = { twistTo: 0, twist: SOD(0.8, 0.5, 0), scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.7, 0.75, 0), dive: SOD(1.1, 0.5, 0), sway: SOD(0.5, 0.45, 0), last: 0 };
+  const PH = { twistTo: 0, twist: SOD(0.5, 0.6, 0), scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.45, 0.8, 0), dive: SOD(0.7, 0.6, 0), sway: SOD(0.32, 0.55, 0), last: 0 };
   // the kick's shockwaves (shockAt in post): the last three kicks, and how alone the kick is (the snare quiet: full)
-  const SHOCK = { hits: [], punch: SOD(2.2, 0.35, 0), punchTo: 0 };
+  const SHOCK = { hits: [], punch: SOD(1.2, 0.55, 0), punchTo: 0 };
   const shockNow = () => {
     if (!piece.shockKick) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     const h = SHOCK.hits, a = k => h[k] ? [visT - h[k].t, h[k].s] : [99, 0];
     const alone = Math.max(0, 1 - EM.env * 2.5);
-    const ray = h[0] ? h[0].s * Math.exp(-(visT - h[0].t) / 0.6) * alone : 0;   // the shafts: at once, ~1.2 s away
+    const ray = h[0] ? h[0].s * Math.exp(-(visT - h[0].t) / 1.0) * alone : 0;   // the shafts: at once, ~1.2 s away
     return [...a(0), ...a(1), ...a(2), alone, SHOCK.punch.y * alone, ray, h[0] ? h[0].seed : 0, 0, 0];
   };
   const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0, scrollPos: 0, base: 0, baseTo: 0 };
@@ -5216,10 +5221,10 @@ registerProcessor('master-fx', MasterFx);`;
     if (!piece.emerge) { EM.env = 0; return; }
     const amt = (pad.amt ?? 50) / 50;
     EM.env *= Math.exp(-dt / 0.9);
-    PH.diveTo *= Math.exp(-dt / 0.7); PH.swayTo *= Math.exp(-dt / 1.2);
-    SHOCK.punchTo *= Math.exp(-dt / 0.12); SHOCK.punch.step(dt, SHOCK.punchTo);   // a quick, springy punch (z .35: it bounces once)
+    PH.diveTo *= Math.exp(-dt / 1.1); PH.swayTo *= Math.exp(-dt / 1.8);   // 2026-12-20: slower, more organic
+    SHOCK.punchTo *= Math.exp(-dt / 0.25); SHOCK.punch.step(dt, SHOCK.punchTo);   // a quick, springy punch (z .35: it bounces once)
     const s0 = PH.scroll.y;
-    PH.twistTo *= Math.exp(-dt / 0.8);
+    PH.twistTo *= Math.exp(-dt / 1.3);
     PH.scroll.step(dt, PH.scrollTo); PH.dive.step(dt, PH.diveTo); PH.sway.step(dt, PH.swayTo); PH.twist.step(dt, PH.twistTo);
     PH.ds = PH.scroll.y - s0;   // how far the scroll moved this frame
     EM.baseTo *= Math.exp(-dt / 2.5);
@@ -5233,7 +5238,7 @@ registerProcessor('master-fx', MasterFx);`;
       SHOCK.hits.unshift({ t: visT, s: 0.4 + 0.6 * kk, seed: EM.n * 2.399 + visT });
       if (EM.env < 0.4) PH.twistTo = (PH.twistSide = -(PH.twistSide ?? 1)) * 0.05 * kk;   // alone: the trails spiral, the other way each kick SHOCK.hits.length = Math.min(3, SHOCK.hits.length); SHOCK.punchTo = kk;
       PH.scrollTo += 0.33 * kk; PH.diveTo = Math.min(1.2, PH.diveTo + 0.7 * kk); PH.swayTo = (PH.side = -PH.side) * 0.5 * kk;
-      EM.baseTo = Math.max(EM.baseTo, (EM.env < 0.2 ? 0.55 : 0.35) * Math.min(1, hit.vel * amt));  // and a light to see it move by (no flash: ~0.1 s up); more when the snare is quiet
+      EM.baseTo = Math.max(EM.baseTo, (EM.env < 0.2 ? 0.4 : 0.35) * Math.min(1, hit.vel * amt));  // and a light to see it move by (no flash: ~0.1 s up); more when the snare is quiet
       if (!piece.scrollKick) { EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
     }
     if (pad.note && pad.note.t !== EM.noteT) { EM.noteT = pad.note.t; EM.env = Math.max(EM.env, Math.min(1, pad.note.vel * amt)); EM.fresh = true; EM.n++; }
@@ -5800,7 +5805,7 @@ registerProcessor('master-fx', MasterFx);`;
       M.set(a < 4 && k > 0 ? [Math.min(1, k) * Math.exp(-a / 1.4), 0.1 + 0.55 * (1 - Math.exp(-a / 0.7)), ((pn.note % 12) * 7 % 12) / 12, pn.t * 1.618 + pn.note] : [0, 0, 0, 0], 40);
     }
     // the curl flow (scrollKick songs): a slow liquid drift always, stronger while the springs carry the picture
-    M.set(piece.scrollKick ? [0.0015 + 0.01 * Math.min(1, Math.abs(PH.scroll.v) * 1.5 + PH.dive.y * 0.5), 2.2, visT * 0.6, 0] : [0, 0, 0, 0], 44);
+    M.set(piece.scrollKick ? [0.0015 + 0.01 * Math.min(1, Math.abs(PH.scroll.v) * 1.5 + PH.dive.y * 0.5), 2.2, visT * 0.35, 0] : [0, 0, 0, 0], 44);
     const enc = device.createCommandEncoder();
     for (const s of next ? [study, next] : [study]) {
       use(s);
