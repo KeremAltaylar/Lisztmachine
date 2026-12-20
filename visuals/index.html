@@ -212,7 +212,11 @@ const PIECES = {
     // ice; the director's cuts stay in it), so the warm light his snare brings sits on its complement and glows the more
     world: { name: 'Gold on Ice', lo: [0.04, 0.2, 0.42], hi: [0.8, 0.92, 1.0],      // a steel-teal dark, ice-white light
       palette: [[0.45, 0.7, 0.95], [0.8, 0.9, 1], [0.2, 0.5, 0.75], [0.9, 0.97, 1], [0.35, 0.8, 0.85], [0.55, 0.65, 0.9]] },
-    gold: true, bloomAdd: 0.12 },   // the snare's notes paint gold -> orange -> red (padNote); more bloom: the light blurs
+    gold: true, bloomAdd: 0.12,
+    // 2026-12-20 (Kerem: "make all the visuals in Hertz more small moving, so we can feel the vibration"; "find cell photos
+    // taken by microscopes ... combine the visuals with it with shadows and blends ... complex cells"): vibrate (FIELD,
+    // D.vibe) and ten public-domain micrographs (visuals/cells/hertz/CREDITS.txt), open in every part when Images is on
+    vibrate: 1, cells: true, images: Array.from({ length: 10 }, (_, i) => `cells/hertz/${i + 1}.jpg`) },   // the snare's notes paint gold -> orange -> red (padNote); more bloom: the light blurs
   // 2026-12-01 (Kerem: "a new visual theme ... every small hit ... makes something appear and then it disappears ... dark
   // and sexy"): Glitch Noir in its own study, Velvet; a wine-black world, skin and gold in the light
   glitch2: { name: 'Glitch Noir', study: 'velvet', strobeBeats: 4, media: 'media/glitch2', ranges: [[36, 86], [22, 64], [33, 99], [55, 80]],
@@ -1731,13 +1735,19 @@ const FIELD = binding => /* wgsl */`
       // S[0..28] the notes sounding; 2026-12-20 (Kerem's AV rule: the kick moves speed, camera and light, the snare the
       // structure): S[30] his kick (x strength, y side), S[31] the snare's note (x strength, y fold, z blade angle,
       // w moire), S[29] (x its pitch, y the nested fold, z the log-polar flip)
-      fn zoom() -> f32 { return max(0.6, (0.7 + 0.9 * gene(15)) * max(u.cam.z, 0.6) * traj(4.0).z * (1.0 - 0.18 * S[30].x)); }   // a kick punches in
+      // S[29].w: the vibration (Hertz): the view pulls back 60 %, so every structure is smaller, and the field trembles
+      fn zoom() -> f32 { return max(0.6, (0.7 + 0.9 * gene(15)) * max(u.cam.z, 0.6) * traj(4.0).z * (1.0 - 0.18 * S[30].x) * (1.0 + 0.6 * S[29].w)); }   // a kick punches in
+      fn tremor() -> vec2f {                         // ~10 and ~13 Hz, a hair wide, wider with the bass and the drones: the low hertz felt
+        let a = S[29].w * (0.004 + 0.012 * u.level.y + 0.006 * u.energy);
+        return a * vec2f(sin(u.time * 61.0) + 0.5 * sin(u.time * 83.0 + 1.3), cos(u.time * 67.0) + 0.5 * cos(u.time * 97.0 + 0.4));
+      }
       fn pan() -> vec2f { let j = traj(4.0); return vec2f(sin(j.x) * 0.35, j.y * 0.5) + travel().xy * 0.4; }
       fn turn() -> f32 { return u.cam.x * 0.4 + u.time * 0.06 * (gene(13) - 0.5) + traj(4.0).w + traj(4.0).x * 0.25 + 0.16 * S[30].x * S[30].y; }   // and jolts the view, side to side
-      fn toWorld(px: vec2f) -> vec2f { return rot2(turn()) * ((px - u.res * 0.5) / u.res.y * 2.0 * zoom()) + shake().xy * 0.1 + pan(); }
+      fn toWorld(px: vec2f) -> vec2f { return rot2(turn()) * ((px - u.res * 0.5) / u.res.y * 2.0 * zoom()) + shake().xy * 0.1 + pan() + tremor(); }
       fn toScreen(q: vec2f) -> vec2f { return rot2(-turn()) * (q - shake().xy * 0.1 - pan()) / (2.0 * zoom()) * u.res.y + u.res * 0.5; }
       fn field(q0: vec2f) -> f32 {
         var q = q0;
+        q.x += S[29].w * 0.006 * sin(q.y * 70.0 + u.time * 75.0);   // the blades shiver along their length
         q += vec2f(gnoise(vec3f(q * 1.3, u.time * 0.05)), gnoise(vec3f(q * 1.3 + 17.0, u.time * 0.05))) * gene(5) * 0.35;
         let N = S[31]; let N2 = S[29]; let nk = min(N.x, 1.0);
         if (gene(12) > 0.62 || N2.z * N.x > 0.3) { q = vec2f(atan2(q.y, q.x) * 0.6366, log(length(q) + 1e-3) * 0.8); }   // a hard snare: the spiral space
@@ -1755,7 +1765,7 @@ const FIELD = binding => /* wgsl */`
           if (s.y <= 0.0) { break; }
           let tr = u32(s.z);
           let xc = ((s.x - 24.0) / 72.0 - 0.5) * 3.2;
-          let w = widths[tr] * (0.5 + 1.5 * gene(8));
+          let w = widths[tr] * (0.5 + 1.5 * gene(8)) * (1.0 - 0.4 * S[29].w);   // finer blades
           var env = 0.9 + 1.2 * exp(-s.w * 6.0);
           if (tr == 0u) { env = 0.3 + 0.7 * exp(-s.w * 1.5); }
           if (tr == 1u) { env = 0.3 + 1.6 * exp(-s.w * 5.0); }
@@ -1829,7 +1839,7 @@ STUDIES.push({
         V[i] = vec4f(v, 0.0, 0.0);
         let w = smoothstep(0.0, 0.15, p.w) * (1.0 - smoothstep(0.85, 1.0, p.w)) * (0.4 + 10.0 * L) * (0.5 + gene(11));
         let j = vec2f(rnd(i ^ (fr * 9781u)), rnd((i * 7u) ^ (fr * 6271u))) - 0.5;
-        splat(toScreen(p.xy) + j * (0.5 + 2.0 * u.hit.y), w, select(0u, 1u, gene(14) > 0.5));
+        splat(toScreen(p.xy - tremor()) + j * (0.5 + 2.0 * u.hit.y + 1.5 * S[29].w), w, select(0u, 1u, gene(14) > 0.5));
       }`, 'update');
     this.resolve = g.fullscreen(COMMON + RESOLVE(1.0, 1.6));
     this.overlay = g.fullscreen(COMMON + FIELD(1) + /* wgsl */`
@@ -1866,7 +1876,7 @@ STUDIES.push({
     K.e *= Math.exp(-dt / 0.3); Q.e *= Math.exp(-dt / 1.6);
     const gl = 1 - Math.exp(-dt * 6);
     Q.fold += (Q.to[0] - Q.fold) * gl; Q.blade += (Q.to[1] - Q.blade) * gl; Q.moire += (Q.to[2] - Q.moire) * gl;
-    this.S.set([Q.x, Q.nest, Q.lp, 0, K.e, K.side, 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
+    this.S.set([Q.x, Q.nest, Q.lp, D?.vibe ?? 0, K.e, K.side, 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
     g.device.queue.writeBuffer(this.sb, 0, this.S);
   },
   frame(g, enc, share = 1) {
@@ -5317,7 +5327,7 @@ registerProcessor('master-fx', MasterFx);`;
     const silent = playing && F.lv[6] < 0.002 && musicT > 1;  // the stop's silence (the hush is digital silence)
     IMAGES.quiet = silent ? (IMAGES.quiet ?? 0) + dt : 0;      // only a stop's silence, not a part change's short lead-in
     IMAGES.held = silent && IMAGES.quiet > 0.7 ? Math.min(1, IMAGES.held + dt * 12) : 0;   // gone on the downbeat, no fade
-    const open = IMAGES.mode === 2 || imgScore[F.si], use = F.si % 3;
+    const open = IMAGES.mode === 2 || imgScore[F.si] || (piece.cells && IMAGES.mode > 0), use = F.si % 3;   // a song of cells: in every part
     const hold = Math.max(IMAGES.held, IMAGES.carry);
     // a pad note (input 2) works the photograph too (2026-12-19, Kerem: "it can affect images"): its strength, height
     // and a seed of its own go to the mix pass (m.h.yzw); where the score has the photos closed, a note still tears
@@ -5619,6 +5629,7 @@ registerProcessor('master-fx', MasterFx);`;
     const enc = device.createCommandEncoder();
     for (const s of next ? [study, next] : [study]) {
       use(s);
+      D.vibe = piece.vibrate ?? 0;
       s.cpu?.(g, F, t, D, pad, padAge);
       // the shaders' music time (u.beats * 60 / u.bpm) is the concert's; the beat and bar phases are the song's
       const camB = generic ? [D.cam[0] + 0.6 * bodyNow[4], D.cam[1] + 0.15 * bodyNow[4], D.cam[2], D.cam[3]] : D.cam;   // the camera voice
