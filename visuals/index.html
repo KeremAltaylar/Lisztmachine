@@ -206,7 +206,7 @@ const PIECES = {
       palette: [[0.5, 0.4, 1], [0.95, 0.9, 1], [1, 0.25, 0.4], [0.3, 0.8, 1], [1, 1, 1], [0.8, 0.3, 1]] } },
   // 2026-11-25 (Kerem: "instead of Halftime a drone ... low hertz pulses ... an ambient sound-artish song"): Low Hertz,
   // the interference study (its moire is pulses beating against each other), an ultraviolet world
-  hertz: { name: 'Low Hertz', study: 'interference', strobeBeats: 4, media: 'media/hertz-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  hertz: { name: 'Low Hertz', emerge: true, study: 'interference', strobeBeats: 4, media: 'media/hertz-v21', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'Ultraviolet', lo: [0.12, 0.05, 0.35], hi: [0.85, 0.8, 1.0],      // a violet dark, pale cold light
       palette: [[0.55, 0.4, 1], [0.8, 0.85, 1], [0.35, 0.2, 0.9], [1, 1, 1], [0.6, 0.9, 1], [0.75, 0.5, 1]] } },
   // 2026-12-01 (Kerem: "a new visual theme ... every small hit ... makes something appear and then it disappears ... dark
@@ -5038,6 +5038,20 @@ registerProcessor('master-fx', MasterFx);`;
   const noise1 = x => { const i = Math.floor(x), f = x - i, w = f * f * f * (f * (f * 6 - 15) + 10); return grad1(i) * f * (1 - w) + grad1(i + 1) * (f - 1) * w; };
   const fbm1 = (x, sd) => noise1(x + sd * 17.3) + 0.5 * noise1(x * 2.03 + sd * 5.1) + 0.25 * noise1(x * 4.01 + sd * 9.7);
   const geneNow = new Float32Array(16);
+  // 2026-12-20 (Kerem, Hertz: "the screen can be black and when I play it can start to emerge"): piece.emerge songs start
+  // black; each of his kicks and snare notes adds presence (as hard as the hit: about ten to full), and two seconds after
+  // he stops it sinks back over ~8 s. It scales the final picture (post a.w), so the visuals keep evolving underneath.
+  const EM = { p: 0, shown: 0, last: -9, hitT: null, noteT: null };
+  const emergeNow = dt => {
+    if (!piece.emerge) { EM.p = EM.shown = 0; return 1; }
+    const amt = (pad.amt ?? 50) / 50;
+    const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);
+    if (hit && hit.t !== EM.hitT) { EM.hitT = hit.t; EM.p = Math.min(1, EM.p + 0.12 * Math.min(1.3, hit.vel * amt)); EM.last = visT; }
+    if (pad.note && pad.note.t !== EM.noteT) { EM.noteT = pad.note.t; EM.p = Math.min(1, EM.p + 0.08 * Math.min(1.3, pad.note.vel * amt)); EM.last = visT; }
+    if (visT - EM.last > 2) EM.p *= Math.exp(-dt / 8);
+    EM.shown += (EM.p - EM.shown) * (1 - Math.exp(-dt / 0.25));
+    return EM.shown * EM.shown * (3 - 2 * EM.shown);
+  };
 
   // The camera settings (0-100): speed (0 nearly still, 100 moderately fast), range of travel, how hard
   // the chord cuts and whips are, and shake.
@@ -5608,7 +5622,7 @@ registerProcessor('master-fx', MasterFx);`;
     const on = bodyNow[8], warm = bodyNow[5], hot = W.palette[2];
     const hi = W.hi.map((x, k) => x + (hot[k] - x) * warm), lo = W.lo.map((x, k) => x + (hot[k] * 0.6 - x) * warm * 0.5);
     device.queue.writeBuffer(postU, 0, new Float32Array([b.ownLook ? ae : on ? (bodyNow[11] ? 0.55 + 0.7 * bodyNow[0] + 0.25 * bodyNow[9] : 0.35 + 1.15 * bodyNow[0] + 0.4 * bodyNow[9]) * ae : ae,   // the whole-frame studies are bright already: a narrower range
-      study.bloom + (b.bloom - study.bloom) * blend + (bodyNow[11] ? 0.15 : 0.3) * bodyNow[10], 0.05, 1,
+      study.bloom + (b.bloom - study.bloom) * blend + (bodyNow[11] ? 0.15 : 0.3) * bodyNow[10], 0.05, emergeNow(dt),
       ...wb, 0, ...lo, b.ownLook ? 0 : 0.85 * LOOK.colour / 100 + 0.5 * warm, ...hi, 0, ...padNote()]));
     fbi = 1 - fbi;
     g.draw(enc, pMix, mixGroup(study, b, fbi), g.fbViews[fbi]);
