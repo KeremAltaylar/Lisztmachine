@@ -1018,7 +1018,8 @@ fn padLayer(uv: vec2f) -> vec4f {
 // The mix pass: blends the outgoing and incoming studies (with an interference term halfway), then
 // feeds the previous frame back through up to three transforms. Its own module: no U here.
 const MIX = /* wgsl */`
-struct M { a: vec4f, b: vec4f, t0: vec4f, t1: vec4f, t2: vec4f, c: vec4f, o: vec4f, p: vec4f, g: vec4f, h: vec4f, n: vec4f };
+struct M { a: vec4f, b: vec4f, t0: vec4f, t1: vec4f, t2: vec4f, c: vec4f, o: vec4f, p: vec4f, g: vec4f, h: vec4f, n: vec4f, k: vec4f };
+// k: the curl flow (strength, scale, time): the recursion drifts along a divergence-free field, like a liquid
 // n: a pad note's blossom (strength, its front's radius, hue, seed), the songs that have one (piece.blossom)
 // a: blend, fade, decay, taps · b: hue turn, edge flow, folds, aspect · c: water flow, its scale, sharpen, time
 // o: outer loop decay, zoom, turn, water flow · p: outer folds, outer hue turn, outer fade
@@ -1074,6 +1075,16 @@ fn water(q: vec2f, amp: f32, sc: f32, t: f32) -> vec2f {
   let b = vnoise(q * sc + vec2f(-t * 0.09, t * 0.12) + 31.0) + 0.5 * vnoise(q * sc * 2.1 + vec2f(t * 0.06, t * 0.1) + 47.0);
   return (vec2f(a, b) - 0.75) * amp;
 }
+// Curl noise (Bridson, Hourihan, Nordenstam 2007, "Curl-noise for procedural fluid flow"): the rotated gradient of a
+// smooth potential is divergence-free, so what drifts along it swirls like a liquid and never bunches up or tears.
+fn curl(p: vec2f, t: f32) -> vec2f {
+  let e = 0.05;
+  let pot = fn_pot(p, t);
+  let dx = fn_pot(p + vec2f(e, 0.0), t) - pot;
+  let dy = fn_pot(p + vec2f(0.0, e), t) - pot;
+  return vec2f(dy, -dx) / e;
+}
+fn fn_pot(p: vec2f, t: f32) -> f32 { return vnoise(p + vec2f(t * 0.13, -t * 0.09)) + 0.5 * vnoise(p * 2.03 + vec2f(-t * 0.07, t * 0.11) + 17.0); }
 fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
   var s = rot(t.y) * q * t.x + t.zw;
   s += water(s, m.c.x, m.c.y, m.c.w);
@@ -1107,6 +1118,7 @@ fn tapf(q: vec2f, t: vec4f, sharp: bool) -> vec3f {
     let gy = luma(img(iu + vec2f(0.0, px.y))) - luma(img(iu - vec2f(0.0, px.y)));
     q += vec2f(-gy, gx) * m.g.x * (0.006 + 0.02 * m.g.w);
   }
+  if (m.k.x > 0.0) { q += curl(q * m.k.y, m.k.z) * m.k.x; }   // the curl flow (Hertz: stronger while the kick moves it)
   var f = tapf(q, m.t0, m.c.z > 0.0);
   if (m.a.w > 1.5) { f = max(f, tapf(q, m.t1, false)); }
   if (m.a.w > 2.5) { f = max(f, tapf(q, m.t2, false)); }
@@ -1759,7 +1771,7 @@ const FIELD = binding => /* wgsl */`
         let a = S[29].w * (0.004 + 0.012 * u.level.y + 0.006 * u.energy);
         return a * vec2f(sin(u.time * 61.0) + 0.5 * sin(u.time * 83.0 + 1.3), cos(u.time * 67.0) + 0.5 * cos(u.time * 97.0 + 0.4));
       }
-      fn pan() -> vec2f { let j = traj(4.0); return vec2f(sin(j.x) * 0.35, j.y * 0.5) + travel().xy * 0.4; }
+      fn pan() -> vec2f { let j = traj(4.0); return vec2f(sin(j.x) * 0.35 + 0.3 * S[30].y, j.y * 0.5) + travel().xy * 0.4; }   // S[30].y: the kick's sway (a spring)
       fn turn() -> f32 { return u.cam.x * 0.4 + u.time * 0.06 * (gene(13) - 0.5) + traj(4.0).w + traj(4.0).x * 0.25; }   // (the side jolt went: too eye-catching)
       fn toWorld(px: vec2f) -> vec2f { return rot2(turn()) * ((px - u.res * 0.5) / u.res.y * 2.0 * zoom()) + shake().xy * 0.1 + pan() + tremor(); }
       fn toScreen(q: vec2f) -> vec2f { return rot2(-turn()) * (q - shake().xy * 0.1 - pan()) / (2.0 * zoom()) * u.res.y + u.res * 0.5; }
@@ -1894,7 +1906,7 @@ STUDIES.push({
     K.e *= Math.exp(-dt / 0.5); Q.e *= Math.exp(-dt / 1.6);   // the camera's dive eases back over ~1 s
     const gl = 1 - Math.exp(-dt * 6);
     Q.fold += (Q.to[0] - Q.fold) * gl; Q.blade += (Q.to[1] - Q.blade) * gl; Q.moire += (Q.to[2] - Q.moire) * gl;
-    this.S.set([Q.x, Q.nest, Q.lp, D?.vibe ?? 0, K.e, K.side, D?.fieldDim ?? 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
+    this.S.set([Q.x, Q.nest, Q.lp, D?.vibe ?? 0, D?.dive ?? K.e, D?.dive != null ? D.sway : 0, D?.fieldDim ?? 0, 0, Q.e, Q.fold, Q.blade, Q.moire], 29 * 4);
     g.device.queue.writeBuffer(this.sb, 0, this.S);
   },
   frame(g, enc, share = 1) {
@@ -4386,7 +4398,7 @@ registerProcessor('master-fx', MasterFx);`;
   const pMix = g.fullscreen(MIX, 'mixf');
   const pOuter = g.fullscreen(MIX, 'outerf');
   const postU = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const mixU = device.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const mixU = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const postIn = device.createBuffer({ size: Udata.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   // the composite's view of U
   // Every study has its own uniforms and its own target, so two can run at once during a transition.
   const use = s => { g.U = s.U; g.W = s.W; g.H = s.H; g.sceneView = s.view; };
@@ -5033,7 +5045,7 @@ registerProcessor('master-fx', MasterFx);`;
   // zooming tap is a tunnel, a turning one a spiral, three shrunken copies an iterated-function
   // fractal of whatever is on screen. Each pass shifts the hue a little, and can flow along its own
   // edges. The genome picks the network; the bass punches into it.
-  const M = new Float32Array(44);
+  const M = new Float32Array(48);
   const FB_MODES = ['TUNNEL IN', 'TUNNEL OUT', 'SPIRAL', 'FRACTAL 3', 'FRACTAL 2', 'ECHO'];
   function network(dt, visT, aspect) {
     const f = Float32Array.from(D.fbg), e = F.energy, hit = F.hit[1];
@@ -5058,9 +5070,8 @@ registerProcessor('master-fx', MasterFx);`;
     if (mode <= 2) { taps[0][0] *= 1 - 0.06 * pad.kick; taps[0][1] += 0.05 * pad.kick * (pad.hits.length % 2 ? 1 : -1); }   // a hit shudders the recursion
     while (taps.length < 3) taps.push([1, 0, 0, 0]);
     if (piece.scrollKick) {   // the kick's scroll: the recursion slides down (each tap reads from above), easing to a stop
-      EM.scrollV *= Math.exp(-dt / 0.4);
-      for (const tp of taps) tp[3] -= EM.scrollV * dt;
-      EM.scrollPos = (EM.scrollPos + EM.scrollV * dt) % 1;   // and the cell figures themselves (mix pass, m.h.y)
+      for (const tp of taps) tp[3] -= PH.ds ?? 0;   // the spring's own step, so the trails glide (PH)
+      EM.scrollPos = ((PH.scroll.y % 1) + 1) % 1;     // and the cell figures themselves (mix pass, m.h.y)
     }
     const on = D.feedback ? 1 : 0;
     const bl = next ? tw * tw * (3 - 2 * tw) : 0, ga = study.feedback ?? 1, gain = ga + (((next ?? study).feedback ?? 1) - ga) * bl;
@@ -5090,19 +5101,43 @@ registerProcessor('master-fx', MasterFx);`;
   // he stops it sinks back over ~8 s. It scales the final picture (post a.w), so the visuals keep evolving underneath.
   // later (Kerem: "immediately appearing and dissolving with a release"): an envelope, not a build-up: a kick or a snare
   // note lights it at once, as bright as the hit, and it lets go over ~2 s; EM.fresh marks the frame of a new hit
+  // Second-order dynamics (t3ssel8r, "Giving Personality to Procedural Animations using Math"): y follows a target x as a
+  // spring-damper would; f its natural frequency (Hz), z the damping (<1 overshoots a little, 1 settles), r the response
+  // at the start (0: no jerk, it eases in). Semi-implicit Euler, with k2 clamped so it stays stable at any frame time.
+  const SOD = (f, z, r, x0 = 0) => {
+    const k1 = z / (Math.PI * f), k2 = 1 / ((2 * Math.PI * f) ** 2), k3 = r * z / (2 * Math.PI * f);
+    let xp = x0, y = x0, yd = 0;
+    return { get y() { return y; }, get v() { return yd; }, step(dt, x) {
+      if (dt <= 0) return y;
+      const xd = (x - xp) / dt; xp = x;
+      const k2s = Math.max(k2, dt * dt / 2 + dt * k1 / 2, dt * k1);
+      y += dt * yd; yd += dt * (x + k3 * xd - y - k1 * yd) / k2s;
+      return y;
+    } };
+  };
+  // 2026-12-20 (Kerem: "I want the movement to be a smooth and organic movement ... find good formulas and physics"): his
+  // kick moves targets, never the picture: the scroll (a running total, ~a third of a screen a kick), the camera's dive
+  // and a sideways sway; springs carry the picture after them, and the dive and sway drift home on their own
+  const PH = { scrollTo: 0, diveTo: 0, swayTo: 0, side: 1, scroll: SOD(0.7, 0.75, 0), dive: SOD(1.1, 0.5, 0), sway: SOD(0.5, 0.45, 0), last: 0 };
   const EM = { env: 0, hitT: null, noteT: null, fresh: false, n: 0, scrollV: 0, scrollPos: 0, base: 0, baseTo: 0 };
   const emergeTick = dt => {
     EM.fresh = false;
     if (!piece.emerge) { EM.env = 0; return; }
     const amt = (pad.amt ?? 50) / 50;
     EM.env *= Math.exp(-dt / 0.9);
+    PH.diveTo *= Math.exp(-dt / 0.7); PH.swayTo *= Math.exp(-dt / 1.2);
+    const s0 = PH.scroll.y;
+    PH.scroll.step(dt, PH.scrollTo); PH.dive.step(dt, PH.diveTo); PH.sway.step(dt, PH.swayTo);
+    PH.ds = PH.scroll.y - s0;   // how far the scroll moved this frame
     EM.baseTo *= Math.exp(-dt / 2.5);
     EM.base += (EM.baseTo - EM.base) * (1 - Math.exp(-dt / 0.1));
     const hit = pad.hits.reduce((a, h) => h && (!a || h.t > a.t) ? h : a, null);
     // (Kerem: "I want the kick completely different from the synth pad's effect"): in a scrollKick song the kick only moves
     // (the scroll, the dust, the camera); the light and the cell figures are the snare's alone
     if (hit && hit.t !== EM.hitT) {
-      EM.hitT = hit.t; EM.scrollV += 0.9 * Math.min(1, hit.vel * amt);   // a kick: ~a third of the screen down
+      EM.hitT = hit.t;
+      const kk = Math.min(1, hit.vel * amt);
+      PH.scrollTo += 0.33 * kk; PH.diveTo = Math.min(1.2, PH.diveTo + 0.7 * kk); PH.swayTo = (PH.side = -PH.side) * 0.5 * kk;
       EM.baseTo = Math.max(EM.baseTo, 0.35 * Math.min(1, hit.vel * amt));  // and a dim light to see it move by (no flash: ~0.1 s up)
       if (!piece.scrollKick) { EM.env = Math.max(EM.env, Math.min(1, hit.vel * amt)); EM.fresh = true; EM.n++; }
     }
@@ -5669,10 +5704,12 @@ registerProcessor('master-fx', MasterFx);`;
       const pn = pad.note, a = pn ? visT - pn.t : 99, k = (piece.blossom ?? 0) * (pn ? Math.min(1.3, pn.vel * padK().s) : 0);
       M.set(a < 4 && k > 0 ? [Math.min(1, k) * Math.exp(-a / 1.4), 0.1 + 0.55 * (1 - Math.exp(-a / 0.7)), ((pn.note % 12) * 7 % 12) / 12, pn.t * 1.618 + pn.note] : [0, 0, 0, 0], 40);
     }
+    // the curl flow (scrollKick songs): a slow liquid drift always, stronger while the springs carry the picture
+    M.set(piece.scrollKick ? [0.0015 + 0.01 * Math.min(1, Math.abs(PH.scroll.v) * 1.5 + PH.dive.y * 0.5), 2.2, visT * 0.6, 0] : [0, 0, 0, 0], 44);
     const enc = device.createCommandEncoder();
     for (const s of next ? [study, next] : [study]) {
       use(s);
-      D.vibe = piece.vibrate ?? 0; D.fieldDim = piece.fieldDim ?? 0;
+      D.vibe = piece.vibrate ?? 0; D.fieldDim = piece.fieldDim ?? 0; D.dive = piece.scrollKick ? PH.dive.y : null; D.sway = PH.sway.y;
       s.cpu?.(g, F, t, D, pad, padAge);
       // the shaders' music time (u.beats * 60 / u.bpm) is the concert's; the beat and bar phases are the song's
       const camB = generic ? [D.cam[0] + 0.6 * bodyNow[4], D.cam[1] + 0.15 * bodyNow[4], D.cam[2], D.cam[3]] : D.cam;   // the camera voice
