@@ -3858,10 +3858,11 @@ STUDIES.push({
 // twists and reshapes the ribs (its pitch: how many knots, which way), stains the red toward ember by pitch, and a
 // figure stands in the corridor ahead, long-armed, still, until its note dies. The song's footsteps breathe the lamp.
 const NIGHT_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, fl: vec4f, sn: vec4f, fig: vec4f, dr: vec4f, im: vec4f, asp: array<vec4f, 3> };
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, fl: vec4f, sn: vec4f, fig: vec4f, dr: vec4f, im: vec4f, asp: array<vec4f, 3>, ob: array<vec4f, 8> };
 // cam: z, sway, yaw, pitch; fl: torch yaw, pitch, torch light, red flare; sn: snare env, tone, twist, knots;
 // fig: figure z, x, its envelope, seed; dr: the song's footstep, speed, the ribs' sides, 0;
-// im: where the pictures change set, the old set, the new set, their swing; asp: each picture's aspect
+// im: where the pictures change set, the old set, the new set, their swing; asp: each picture's aspect;
+// ob: four things the pad's notes put in the corridor, two each: (x, y, z, size), (kind, spin, seed, glow)
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var pics: texture_2d_array<f32>;
 @group(0) @binding(2) var smp: sampler;
@@ -3941,9 +3942,55 @@ fn pic(p: vec3f) -> PH {                           // paintings hung between the
   o.face = abs(q.z) < hw && abs(q.y) < hh && q.x * side < 0.;
   return o;
 }
+fn box(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.); }
+fn thing(p: vec3f, k: i32) -> f32 {                 // one of the pad's things, in its own unit space (about 1 tall)
+  let c = u.ob[k * 2]; let m = u.ob[k * 2 + 1];
+  if (c.w < .02) { return 9.; }
+  var q = (p - c.xyz) / c.w;
+  if (dot(q, q) > 2.6) { return (length(q) - 1.3) * c.w; }   // far away: a bounding sphere
+  let xz = rot(m.y) * q.xz; q = vec3f(xz.x, q.y, xz.y);
+  let kind = i32(m.x); var d = 9.;
+  if (kind == 0) {                                     // a cage, hanging
+    let a = atan2(q.z, q.x); let sg = .5236; let aa = a - sg * floor(a / sg + .5);
+    let r = length(q.xz);
+    d = length(vec2f(r * sin(aa), r * cos(aa) - .45)) - .025;
+    d = max(d, abs(q.y) - .7);
+    d = min(d, length(vec2f(r - .45, abs(q.y) - .7)) - .035);
+    d = min(d, cap(q, vec3f(0., .7, 0.), vec3f(0., 3., 0.), .02));
+  } else if (kind == 1) {                              // a cross, upside down
+    d = min(box(q, vec3f(.07, .9, .07)), box(q - vec3f(0., -.45, 0.), vec3f(.45, .07, .07)));
+  } else if (kind == 2) {                              // a ball of thorns
+    let n = normalize(q);
+    let sp = pow(max(0., sin(n.x * 9. + m.z * 6.) * sin(n.y * 9.) * sin(n.z * 9. + 1.)), 3.);
+    d = (length(q) - .45 - .5 * sp) * .5;
+  } else if (kind == 3) {                              // a cocoon on a rope
+    d = length(q * vec3f(1., .45, 1.)) * .6 - .2 - .02 * sin(q.y * 30.);
+    d = min(d, cap(q, vec3f(0., .4, 0.), vec3f(0., 3., 0.), .02));
+  } else if (kind == 4) {                              // an empty chair
+    let lg = vec2f(abs(q.x) - .3, abs(q.z) - .3);
+    d = box(vec3f(lg.x, q.y + .55, lg.y), vec3f(.04, .45, .04));
+    d = min(d, box(q - vec3f(0., -.1, 0.), vec3f(.36, .04, .36)));
+    d = min(d, box(q - vec3f(0., .45, .32), vec3f(.36, .55, .04)));
+  } else if (kind == 5) {                              // a wheel of spokes, like a halo
+    let a = atan2(q.y, q.x); let sg = .7854; let aa = a - sg * floor(a / sg + .5);
+    let r = length(q.xy);
+    d = length(vec2f(r - .8, q.z)) - .05;
+    d = min(d, max(length(vec2f(r * sin(aa), q.z)) - .03, r - .8));
+    d = min(d, length(q) - .14);
+  } else {                                             // a stack of standing stones
+    let w = .2 * (1. - .4 * (q.y + 1.) * .5);
+    d = box(q, vec3f(w, 1., w)) - .02;                  // an obelisk, narrowing
+  }
+  return d * c.w;
+}
+fn things(p: vec3f) -> vec2f {
+  var b = vec2f(9., -1.);
+  for (var k = 0; k < 4; k++) { let d = thing(p, k); if (d < b.x) { b = vec2f(d, f32(k)); } }
+  return b;
+}
 fn map(p: vec3f) -> f32 {
   let fl = p.y - FLOOR - .04 * n3(p * vec3f(2., 1., 2.));
-  return min(min(min(ribs(p), fl), min(roots(p), figure(p))), pic(p).d);
+  return min(min(min(ribs(p), fl), min(roots(p), figure(p))), min(pic(p).d, things(p).x));
 }
 fn nrm(p: vec3f) -> vec3f {
   let e = vec2f(.004, -.004);
@@ -3994,7 +4041,10 @@ fn nrm(p: vec3f) -> vec3f {
     }
     var candle = 0.;                                                     // a votive candle under each picture, guttering
     if (ph.d < .01 && ph.face) { candle = (.16 + .06 * sin(u.t * 9. + f32(ph.L) * 2.) * sin(u.t * 13.7)) * smoothstep(-.1, 1., ph.uv.y); }
-    c += tr * alb * (spot * TORCH * 1.3 + red * RED * 1.2 + candle * vec3f(1., .55, .25));
+    let th = things(p);
+    var glow = vec3f(0.);
+    if (th.x < .01) { alb = vec3f(.1, .085, .08); glow = RED * u.ob[i32(th.y) * 2 + 1].w * (.06 + .7 * pow(1. - abs(dot(n, rd)), 2.5)); }   // dark iron; it smoulders when it comes
+    c += tr * (alb * (spot * TORCH * 1.3 + red * RED * 1.2 + candle * vec3f(1., .55, .25)) + glow);
   }
   c = pow(c, vec3f(1.3)) * 1.7;                                          // deep blacks
   c = c / (1. + c * .8);                                                 // a soft shoulder: the light never burns white
@@ -4006,7 +4056,7 @@ STUDIES.push({
   id: 'night', name: 'Night Film', scale: 0.6, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
   about: 'A corridor of ribs in fog, lit by a torch and a red lamp far ahead: the kick swings the torch, flares the lamp and moves the camera; the snare twists the ribs, stains the red and stands a figure in the dark.',
   init(g) {
-    this.u = new Float32Array(40);
+    this.u = new Float32Array(72);
     const dev = g.device;
     this.ub = dev.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.pipe = g.fullscreen(NIGHT_WGSL);
@@ -4024,7 +4074,8 @@ STUDIES.push({
       }).catch(e => console.warn('naga picture', k + 1, e));
     this.R = { at: 0, kick: null, note: null, z: 0, vel: 0, sway: 0, swayTo: 0, side: 1, yaw: 0, yawTo: 0, pit: 0, pitTo: 0,
       lamp: 0, flare: 0, sn: 0, tone: .3, toneTo: .3, tw: 0, twTo: 0, kn: 5, knTo: 5, sides: 5, sidesTo: 5, fz: 0, fx: 0, fe: 0, fs: 0, n: 0,
-      sw: 0, swV: 0, set: 0, oldSet: 0, swZ: -1e9 };
+      sw: 0, swV: 0, set: 0, oldSet: 0, swZ: -1e9,
+      ob: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: -99, s: 0, sTo: 0, kind: 0, spin: 0, seed: 0, e: 0 })), obN: 0, lastKind: -1 };
   },
   resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); },
   cpu(g, F, t, D, pad) {
@@ -4037,7 +4088,7 @@ STUDIES.push({
     if (kick && kick !== R.kick) {
       R.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
       R.lamp = Math.max(R.lamp, .5 + .5 * v); R.flare = Math.max(R.flare, k);
-      R.vel += 5.5 * k;                                                  // a shove forward: momentum, drag eats it (below)
+      R.vel += 11 * k;                                                   // a shove forward: momentum, drag eats it (below)
       R.swV += (R.side > 0 ? 1 : -1) * 1.1 * k;                          // the pictures swing on their strings
       R.swayTo = (R.side = -R.side) * .25 * k;
       R.yawTo = (rnd() - .5) * 1.1; R.pitTo = (rnd() - .55) * .5;        // the torch: somewhere else in the dark
@@ -4050,10 +4101,18 @@ STUDIES.push({
       R.twTo = ((note.note % 12) / 11 - .5) * 1.2; R.knTo = 3 + (note.note % 7); R.sidesTo = 3 + (note.note % 5);
       if (R.fe < .25) { R.fz = R.z + 7 + 7 * (1 - R.toneTo); R.fx = (rnd() < .5 ? -1 : 1) * (.3 + .8 * rnd()); R.fs = rnd(); }
       R.fe = Math.max(R.fe, v);
+      // (2026-12-21, Kerem: "different objects appear randomly with synth") a thing stands up in the dark ahead; a new kind each note
+      const o = R.ob[R.obN = (R.obN + 1) % 4];
+      let kind; do kind = Math.floor(rnd() * 7); while (kind === R.lastKind); R.lastKind = kind;
+      const hang = kind === 0 || kind === 3 || kind === 5;
+      o.kind = kind; o.seed = rnd(); o.spin = rnd() * 6.28; o.e = Math.max(.5, v);
+      o.sTo = .55 + .55 * v; o.s = .05;
+      o.z = R.z + 5 + 7 * rnd(); o.x = (rnd() - .5) * 2.4;
+      o.y = hang ? .3 + .6 * rnd() : -1.25 + o.sTo * (kind === 2 ? .6 : 1);   // standing on the floor
     }
     // the camera (2026-12-21, Kerem: "kick can make you move faster ... a physics engine like exponential"): each kick adds
     // speed, drag takes it away exponentially (tau .8 s: a hard kick carries it about 4.4 units, almost two ribs); it always creeps
-    R.vel *= Math.exp(-dt / .8);
+    R.vel *= Math.exp(-dt / .65);
     R.z += (R.vel + .22) * dt;
     // the pictures: a damped pendulum (about .7 Hz), kicked by the kick
     for (let s = 0; s < 2; s++) { const h = dt / 2; R.swV += (-19.3 * R.sw - .9 * R.swV) * h; R.sw += R.swV * h; }
@@ -4064,6 +4123,11 @@ STUDIES.push({
     R.yaw = glide(R.yaw, R.yawTo, .9); R.pit = glide(R.pit, R.pitTo, .9);
     R.tw = glide(R.tw, R.twTo, 1.5); R.kn = glide(R.kn, R.knTo, 1.2); R.tone = glide(R.tone, R.toneTo, 1.5);
     R.sides = glide(R.sides, R.sidesTo, .6);
+    for (const o of R.ob) {                                            // they grow in fast, smoulder, then sink back into the dark
+      o.e *= Math.exp(-dt / 1.5); o.spin += dt * .25;
+      o.s = glide(o.s, o.sTo, .12); o.sTo *= Math.exp(-dt / 6);
+      if (o.z < R.z - 2) o.s = o.sTo = 0;
+    }
     R.lamp *= Math.exp(-dt / 3); R.flare *= Math.exp(-dt / 1.2); R.sn *= Math.exp(-dt / 2.2); R.fe *= Math.exp(-dt / 2.5);
     if (R.fz < R.z + 1.5) R.fe = 0;                                      // never walk into it
     // the song's footsteps (track 11, NagaComposer's ground): the red lamp breathes with them
@@ -4077,6 +4141,7 @@ STUDIES.push({
     u.set([step, Math.min(1, R.vel / 5), R.sides, 0], 20);
     u.set([R.swZ, R.oldSet, R.set, Math.max(-.5, Math.min(.5, R.sw))], 24);
     u.set(this.asp, 28);
+    R.ob.forEach((o, k) => { u.set([o.x, o.y, o.z, o.s < .03 ? 0 : o.s], 40 + k * 8); u.set([o.kind, o.spin, o.seed, o.e], 44 + k * 8); });
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
