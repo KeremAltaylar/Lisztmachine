@@ -94,6 +94,7 @@ public:
         padDb = props.getUserSettings()->getDoubleValue("padVol", 0.0);
         levelThread.startThread();
         auto saved = props.getUserSettings()->getXmlValue("audio");
+        if (saved) { wantOut = saved->getStringAttribute("audioOutputDeviceName"); wantIn = saved->getStringAttribute("audioInputDeviceName"); }
         deviceManager.initialise(2, 4, saved.get(), true);
         // Kerem (2026-11-22): a delay between his drum pad hit and its note. The buffer is most of it (JUCE's Core Audio
         // default 512 = 10.7 ms in + 10.7 ms out at 48 kHz). 128 (2026-11-22) left the Mac crackling ("clipping in Hollow
@@ -106,7 +107,7 @@ public:
             {
                 setup.bufferSize = 256;
                 deviceManager.setAudioDeviceSetup(setup, true);
-                if (auto xml = deviceManager.createStateXml()) props.getUserSettings()->setValue("audio", xml.get());
+                saveAudio();
             }
         }
         kickIn = props.getUserSettings()->getIntValue("kickIn", 0);
@@ -301,7 +302,7 @@ public:
         for (auto& t : graveyard) t->stopThread(4000);
         graveyard.clear();
         { const std::lock_guard<std::mutex> l(loadedMutex); results.clear(); }
-        if (auto xml = deviceManager.createStateXml()) props.getUserSettings()->setValue("audio", xml.get());
+        saveAudio();
         props.getUserSettings()->setValue("seed", juce::String(seed));
         props.saveIfNeeded();
     }
@@ -565,11 +566,39 @@ private:
         auto* dev = deviceManager.getCurrentAudioDevice();
         if (!dev || dev->getCurrentSampleRate() != loadedRate || dev->getCurrentBufferSizeSamples() != loadedBlock)
             reload();
+        saveAudio();
+    }
+    // Kerem (2026-12-21: "it plays on the Mac mini speaker, not my audio interface"): when the interface is not there at
+    // launch (off, still waking), JUCE opens the Mac's defaults, and saving that overwrote his choice for good. Now only a
+    // device he picked in Audio settings is saved; a fallback is not, and the device he chose is reopened the moment it
+    // appears (checked every 2 s).
+    juce::String wantOut, wantIn;
+    bool picking = false;   // Audio settings opened this session: what is chosen there is his choice
+    int lookTicks = 0;
+    void saveAudio()
+    {
+        const auto s = deviceManager.getAudioDeviceSetup();
+        if (!picking && wantOut.isNotEmpty() && s.outputDeviceName != wantOut) return;   // a fallback: keep his device
+        wantOut = s.outputDeviceName; wantIn = s.inputDeviceName;
         if (auto xml = deviceManager.createStateXml()) props.getUserSettings()->setValue("audio", xml.get());
+    }
+    void reopenWanted()
+    {
+        if (picking || wantOut.isEmpty() || ++lookTicks < 40) return;
+        lookTicks = 0;
+        auto s = deviceManager.getAudioDeviceSetup();
+        if (s.outputDeviceName == wantOut) return;
+        auto* type = deviceManager.getCurrentDeviceTypeObject();
+        if (!type || !type->getDeviceNames(false).contains(wantOut)) return;
+        s.outputDeviceName = wantOut;
+        if (type->getDeviceNames(true).contains(wantIn)) s.inputDeviceName = wantIn;
+        s.useDefaultInputChannels = s.useDefaultOutputChannels = true;
+        deviceManager.setAudioDeviceSetup(s, true);   // the change listener then reopens the inputs and reloads
     }
 
     void showAudioSettings()
     {
+        picking = true;
         auto* sel = new juce::AudioDeviceSelectorComponent(deviceManager, 0, 0, 2, 4, false, false, true, false);
         sel->setSize(520, 420);
         juce::DialogWindow::LaunchOptions opt;
@@ -582,6 +611,7 @@ private:
 
     void timerCallback() override
     {
+        reopenWanted();
         if (engine)
         {
             meterPeak = engine->peakPost.exchange(0);
