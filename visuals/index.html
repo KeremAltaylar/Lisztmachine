@@ -237,7 +237,8 @@ const PIECES = {
     images: [1, 2, 3, 4, 5, 6, 7, 8].map(k => `media/img/stoner/${k}.jpg`),   // 2026-11-05: Library of Congress FSA/OWI photographs, public domain (two blast furnaces added 2026-11-25)
     world: { name: 'Rust', lo: [0.45, 0.22, 0.05], hi: [1.0, 0.82, 0.5],           // oil black, rust, sodium amber over the yard
       palette: [[1, 0.6, 0.15], [0.85, 0.35, 0.08], [1, 0.85, 0.5], [1, 0.95, 0.85], [0.4, 0.15, 0.05], [0.95, 0.7, 0.3]] } },
-  doom: { name: 'Doom', study: 'lumen', strobeBeats: 2, media: 'media/doom-v21', ranges: [[36, 86], [22, 64], [33, 62], [55, 80]],
+  doom: { name: 'Doom', study: 'temple',   // 2026-12-21: the temple canal (was lumen)
+    strobeBeats: 2, media: 'media/doom-v21', ranges: [[36, 86], [22, 64], [33, 62], [55, 80]],
     world: { name: 'Pyre', lo: [0.35, 0.03, 0.02], hi: [1.0, 0.55, 0.25],          // coal-black and blood shadows, fire through smoke
       palette: [[1, 0.35, 0.08], [0.9, 0.1, 0.05], [1, 0.7, 0.35], [1, 0.95, 0.85], [0.5, 0.05, 0.1], [1, 0.5, 0.15]] } },
   blackgaze: { name: 'Blackgaze', study: 'score', strobeBeats: 1, hits: 'affect',
@@ -4142,6 +4143,386 @@ STUDIES.push({
     u.set([R.swZ, R.oldSet, R.set, Math.max(-.5, Math.min(.5, R.sw))], 24);
     u.set(this.asp, 28);
     R.ob.forEach((o, k) => { u.set([o.x, o.y, o.z, o.s < .03 ? 0 : o.s], 40 + k * 8); u.set([o.kind, o.spin, o.seed, o.e], 44 + k * 8); });
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
+});
+// Doom (2026-12-21, Kerem: "improve the doom's visuals with 3d temples, Aztec visuals, in that colour palette ... the most
+// aesthetic, most depth, most light-rich and most complex visuals we did"). A canal at night through a city of step
+// pyramids (talud-tablero tiers of red-black tezontle, stairs with serpent heads, shrines with lit doorways, braziers),
+// the calendar stone hanging in the smoke ahead. Light: fire in every brazier and doorway, the stone's ember glow behind,
+// fog that catches all of it, the canal mirroring it. His kick: momentum down the canal, the fires flare, a ripple runs
+// out over the water; his pad: the carved frets of the temples catch fire tier by tier and the stone's rings turn;
+// the song: the boom flashes the stone, the guitar riff makes the fires breathe.
+const TEMPLE_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, kk: vec4f, rp: vec4f, pd: vec4f, ev: vec4f };
+// cam: z, x, yaw, pitch; kk: fire flare, kick light, speed, 0; rp: ripple x, z, age, strength;
+// pd: pad env, tone, the stone's turn, how many tiers burn; ev: boom, riff, 0, 0
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn h1(x: f32) -> f32 { return fract(sin(x * 91.7) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn h3(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
+fn n2(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f);
+  return mix(mix(h2(i), h2(i + vec2f(1., 0.)), w.x), mix(h2(i + vec2f(0., 1.)), h2(i + vec2f(1., 1.)), w.x), w.y);
+}
+fn n3(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f);
+  return mix(mix(mix(h3(i), h3(i + vec3f(1, 0, 0)), w.x), mix(h3(i + vec3f(0, 1, 0)), h3(i + vec3f(1, 1, 0)), w.x), w.y),
+             mix(mix(h3(i + vec3f(0, 0, 1)), h3(i + vec3f(1, 0, 1)), w.x), mix(h3(i + vec3f(0, 1, 1)), h3(i + vec3f(1, 1, 1)), w.x), w.y), w.z);
+}
+fn rot(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
+fn box(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.); }
+fn rbox(p: vec3f, b: vec3f, r: f32) -> f32 { return box(p, b - vec3f(r)) - r; }
+
+const CL = 18.; const CW = 4.; const PX = 14.; const GY = .7; const EXT = 2.4;
+const FIRE = vec3f(1., .38, .09);
+const KEY = vec3f(.95, .22, .08);
+const SUN = vec3f(0., .196, .981);
+
+struct Py { B: f32, th: f32, si: f32, top: f32, tw: f32, z: f32 };
+fn pyAt(c: f32) -> Py {                             // each block of the city its own pyramid (both banks mirrored)
+  var o: Py; let h = h1(c * 7.31 + 1.7);
+  o.B = 5. + 1.3 * h; o.th = 1.05 + .35 * h1(c * 3.13 + 5.1); o.si = o.B * .14;
+  o.top = 5. * o.th; o.tw = o.B - 5. * o.si; o.z = (c + .5) * CL; return o;
+}
+fn tiers(q: vec3f, P: Py) -> f32 {                  // five tiers: a sloped talud under an upright tablero
+  let i0 = clamp(floor(q.y / P.th), 0., 4.);
+  var d = 1e3;
+  for (var k = -1; k <= 1; k++) {
+    let i = clamp(i0 + f32(k), 0., 4.);
+    let w = P.B - i * P.si; let ly = q.y - i * P.th;
+    let ws = w - .35 * clamp(ly / (P.th * .62), 0., 1.);
+    d = min(d, box(vec3f(q.x, ly - P.th * .31, q.z), vec3f(ws, P.th * .31, ws)));
+    d = min(d, box(vec3f(q.x, ly - P.th * .81, q.z), vec3f(w - .22, P.th * .19, w - .22)));
+  }
+  return d;
+}
+fn stairs(q: vec3f, P: Py) -> vec2f {               // the stair down to the canal, its balustrades, the serpents' heads at the foot
+  let R = P.B - P.tw + EXT;
+  let uu = -q.x - P.tw;
+  let Hs = P.top * (1. - uu / R);
+  let sh = P.top / 24.;
+  let Hq = ceil(Hs / sh) * sh;
+  let span = max(-uu, uu - R);
+  let d = max(max(max((q.y - Hq) * .6, abs(q.z) - 1.25), span), -q.y);
+  let bl = max(max(max(abs(abs(q.z) - 1.48) - .2, (q.y - Hs - .45) * .7), span), -q.y);
+  let hd = rbox(vec3f(uu - R - .3, q.y - .42, abs(q.z) - 1.48), vec3f(.55, .42, .3), .14);
+  return vec2f(min(d, bl), hd);
+}
+fn shrine(q: vec3f, P: Py) -> f32 {
+  let s = P.tw * .6;
+  var d = box(q - vec3f(0., P.top + 1., 0.), vec3f(s, 1., s));
+  d = max(d, -box(q - vec3f(-s, P.top + .7, 0.), vec3f(.5, .7, .5)));            // the doorway, toward the canal
+  let mz = q.z - .75 * round(q.z / .75);
+  let cr = max(box(vec3f(q.x, q.y - P.top - 2.3, mz), vec3f(s * .9, .3, .2)), abs(q.z) - s * .9);   // the roof's crest
+  return min(d, cr);
+}
+fn brazier(q: vec3f, P: Py) -> f32 {
+  let r = vec3f(q.x + P.tw - .45, q.y - P.top, abs(q.z) - P.tw + .45);
+  let bowl = max(length(r.xz) - .36 + .25 * (.6 - r.y), abs(r.y - .5) - .12);
+  return min(bowl, max(length(r.xz) - .09, abs(r.y - .2) - .2));
+}
+fn pyr(p: vec3f) -> vec2f {                         // distance, material: 1 stone, 2 shrine, 3 brazier, 4 serpent
+  let px = abs(p.x); let c = floor(p.z / CL); let P = pyAt(c);
+  let q = vec3f(px - PX, p.y - GY, p.z - P.z);
+  let edge = min(p.z - c * CL, (c + 1.) * CL - p.z) + 2.6;
+  let bound = box(q - vec3f(-1.8, (P.top + 2.7) * .5, 0.), vec3f(P.B + 1.9, (P.top + 2.7) * .5, P.B + .1));
+  if (bound > .6) { return vec2f(min(bound, edge), 0.); }
+  var m = vec2f(tiers(q, P), 1.);
+  let st = stairs(q, P);
+  if (st.x < m.x) { m = vec2f(st.x, 1.); }
+  if (st.y < m.x) { m = vec2f(st.y, 4.); }
+  let sr = shrine(q, P); if (sr < m.x) { m = vec2f(sr, 2.); }
+  let br = brazier(q, P); if (br < m.x) { m = vec2f(br, 3.); }
+  return vec2f(min(m.x, edge), m.y);
+}
+fn map2(p: vec3f) -> vec2f {
+  let px = abs(p.x);
+  let gx = CW - px; let gy = p.y - GY;
+  var m = vec2f(length(max(vec2f(gx, gy), vec2f(0.))) + min(max(gx, gy), 0.), 0.);   // the banks
+  let pz = p.z - 9. * round(p.z / 9.);
+  let pr = vec3f(px - CW - .7, p.y - GY, pz);
+  let pl = min(rbox(pr - vec3f(0., .45, 0.), vec3f(.17, .45, .17), .03),
+               max(length(pr.xz) - .3 + .3 * (1.05 - pr.y), abs(pr.y - .98) - .09));   // low fire posts along the canal
+  if (pl < m.x) { m = vec2f(pl, 5.); }
+  let py = pyr(p); if (py.x < m.x) { m = py; }
+  return m;
+}
+fn map(p: vec3f) -> f32 { return map2(p).x; }
+fn nrm(p: vec3f) -> vec3f {
+  let e = vec2f(.003, -.003);
+  return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+}
+fn march(ro: vec3f, rd: vec3f, tmax: f32, n: i32) -> f32 {
+  var t = .05;
+  for (var i = 0; i < n; i++) {
+    let d = map(ro + rd * t);
+    if (d < .0015 * t) { return t; }
+    t += d * .8;
+    if (t > tmax) { break; }
+  }
+  return 1e4;
+}
+fn shadow(ro: vec3f, rd: vec3f) -> f32 {
+  var s = 1.; var t = .08;
+  for (var i = 0; i < 22; i++) {
+    let d = map(ro + rd * t);
+    s = min(s, 9. * d / t);
+    t += clamp(d, .1, 1.6);
+    if (s < .01 || t > 30.) { break; }
+  }
+  return clamp(s, 0., 1.);
+}
+fn fireI(c: f32, k: f32) -> f32 {                   // each fire flickers on its own; the kick flares them all, the riff feeds them
+  let ph = h1(c * 5.7 + k * 1.3) * 6.28;
+  return (1.1 + .25 * sin(u.t * 7. + ph) * sin(u.t * 11.3 + ph * 2.)) * (1. + 1.6 * u.kk.x + .45 * u.ev.y);
+}
+fn brz(c: f32, k: f32, sg: f32) -> vec3f {
+  let P = pyAt(c); let s = select(-1., 1., k == 1. || k == 3.);
+  if (k < 2.) { return vec3f(sg * (PX - P.tw + .45), GY + P.top + 1.05, P.z + s * (P.tw - .45)); }
+  return vec3f(sg * (PX - P.B - EXT - .55), GY + 1.2, P.z + s * 1.48);          // on the serpents' heads
+}
+fn post(z: f32, sg: f32) -> vec3f { return vec3f(sg * (CW + .7), GY + 1.3, 9. * round(z / 9.)); }
+fn door(c: f32, sg: f32) -> vec3f { let P = pyAt(c); return vec3f(sg * (PX - P.tw * .6 - .6), GY + P.top + .7, P.z); }
+fn fret(x: f32, v: f32) -> f32 {                    // the carved step-fret (xicalcoliuhqui) of a tablero
+  let sx = fract(x * .55); let k = floor(sx * 4.); let st = .2 + .6 * k / 3.;
+  var c = smoothstep(.07, .03, abs(v - .08)) + smoothstep(.07, .03, abs(v - .92));
+  c += smoothstep(.065, .025, abs(v - st)) * step(fract(sx * 4.), .85);
+  let fx = fract(sx * 4.);
+  c += smoothstep(.09, .04, fx) * step(st - .2, v) * step(v, st) * step(.5, k);
+  return clamp(c, 0., 1.);
+}
+fn lightsAt(p: vec3f, n: vec3f) -> vec3f {          // the fires near this point: two blocks of braziers and doorways
+  let c0 = floor(p.z / CL); let sg = select(-1., 1., p.x > 0.);
+  let c1 = c0 + select(-1., 1., fract(p.z / CL) > .5);
+  var acc = vec3f(0.);
+  for (var j = 0; j < 2; j++) {
+    let c = select(c0, c1, j == 1);
+    for (var k = 0; k < 4; k++) {
+      let L = brz(c, f32(k), sg) - p; let d2 = dot(L, L);
+      acc += FIRE * fireI(c, f32(k)) * max(dot(n, L * inverseSqrt(d2)), 0.) / (1. + d2 * .09);
+    }
+    let D = door(c, sg) - p; let e2 = dot(D, D);
+    acc += FIRE * (1.2 + 2.5 * u.kk.y) * max(dot(n, D * inverseSqrt(e2)), 0.) / (1. + e2 * .25);
+    let Q = post(p.z + select(-4.5, 4.5, j == 1), sg) - p; let q2 = dot(Q, Q);
+    acc += FIRE * .7 * fireI(Q.z, 5.) * max(dot(n, Q * inverseSqrt(q2)), 0.) / (1. + q2 * .2);
+  }
+  return acc;
+}
+fn surface(p: vec3f, n: vec3f, rd: vec3f, mat: f32, full: bool) -> vec3f {
+  var alb = vec3f(.07, .045, .04) * (.6 + .8 * n3(p * 2.3));
+  var emi = vec3f(0.);
+  let px = abs(p.x); let c = floor(p.z / CL); let P = pyAt(c);
+  let q = vec3f(px - PX, p.y - GY, p.z - P.z);
+  if (mat == 0.) {                                   // paving: dark stone in slabs
+    let g = abs(fract(p.xz * vec2f(.8, .55)) - .5);
+    alb *= .6 + .4 * smoothstep(.5, .45, max(g.x, g.y));
+  } else if (mat == 1. || mat == 4. || mat == 5.) {  // tezontle: red-black volcanic stone, pitted
+    alb = mix(vec3f(.13, .055, .045), vec3f(.32, .14, .1), n3(p * 1.4)) * (.65 + .55 * n3(p * 11.));
+    if (mat == 1.) {
+      let i = clamp(floor(q.y / P.th), 0., 4.); let v = (q.y / P.th - i - .62) / .38;
+      if (v > 0. && v < 1. && abs(q.x) < P.B + .1) {
+        let hc = select(q.x, q.z, abs(q.x) > abs(q.z));
+        let f = fret(hc, v);
+        alb *= 1. - .6 * f;
+        let burn = smoothstep(i - .3, i + .6, u.pd.w) * u.pd.x;
+        emi += f * (.035 + 2.6 * burn) * mix(FIRE, vec3f(1., .72, .32), u.pd.y);
+      }
+    }
+    if (mat == 4.) { emi += FIRE * 2.5 * u.pd.x * smoothstep(.12, .0, length(vec2f(q.y - .55, abs(abs(q.z) - 1.48) - .12)) ); }   // the serpents' eyes
+  } else if (mat == 2.) {                            // lime plaster, cracked; the doorway burns inside
+    alb = vec3f(.36, .3, .26) * (.55 + .45 * n3(p * 3.)) * (1. - .5 * smoothstep(.55, .62, n3(p * 6.)));
+    let s = P.tw * .6;
+    if (q.x > -s + .3 && abs(q.z) < .52 && q.y - P.top < 1.42) { emi += FIRE * (1.6 + 3. * u.kk.y) * (.8 + .2 * sin(u.t * 9. + c)); }
+  } else if (mat == 3.) { alb = vec3f(.04, .03, .025); }
+  var col = alb * lightsAt(p, n);
+  let sh = select(1., shadow(p + n * .02, SUN), full);
+  let kl = .5 + 1.4 * u.ev.x + .5 * u.kk.y;
+  col += alb * KEY * kl * max(dot(n, SUN), 0.) * sh;
+  var ao = 1.;
+  if (full) { for (var i = 1; i <= 4; i++) { let h = f32(i) * .25; ao -= (h - map(p + n * h)) * .45 / f32(i); } }
+  col += alb * vec3f(.05, .014, .012) * (.5 + .5 * n.y) * clamp(ao, 0., 1.);   // the sky's dim blood from above
+  col += alb * KEY * .25 * pow(max(dot(reflect(rd, n), SUN), 0.), 12.) * sh;  // a sheen toward the stone
+  return col * clamp(ao, .2, 1.) + emi;
+}
+fn stone(rd: vec3f) -> vec3f {                       // the calendar stone in the smoke: rings of glyphs, glowing in their cuts
+  let a = acos(clamp(dot(rd, SUN), -1., 1.)) / .18;
+  if (a > 1.1) { return vec3f(0.); }
+  let side = normalize(cross(SUN, vec3f(0., 1., 0.))); let up = cross(side, SUN);
+  let ang = atan2(dot(rd, up), dot(rd, side));
+  let T = u.pd.z; let TAU = 6.2832;
+  var g = 0.;
+  g += smoothstep(.2, .16, a) * (.5 + .5 * smoothstep(.12, .02, abs(a - .1)));                      // the face
+  let a1 = fract((ang + T) / TAU * 4.); g += step(.26, a) * step(a, .4) * smoothstep(.2, .1, abs(a1 - .5)) * .9;   // four movements
+  let a2 = fract((ang - T * .6) / TAU * 20.); g += step(.45, a) * step(a, .55) * step(.25, a2) * step(a2, .75) * .6;   // twenty days
+  let a3 = abs(fract((ang + T * .35) / TAU * 8.) - .5) * 2.; g += step(.6, a) * step(a, .82) * step(a3, .4 * (1. - (a - .6) / .22)) * .8;   // eight pointed rays
+  let a4 = fract((ang - T * .2) / TAU * 48.); g += step(.86, a) * step(a, .97) * smoothstep(.3, .1, abs(a4 - .5)) * .7;   // beads
+  g += smoothstep(.03, .0, abs(a - 1.)) * 1.2 + smoothstep(.02, .0, abs(a - .57)) + smoothstep(.02, .0, abs(a - .84));
+  let body = smoothstep(1.02, .98, a);
+  return (vec3f(.03, .006, .004) * body + KEY * g * body * .55) * (.6 + 2. * u.ev.x + .5 * u.kk.y + .7 * u.pd.x);
+}
+fn sky(rd: vec3f) -> vec3f {
+  var c = vec3f(.02, .004, .003) * (1. - smoothstep(-.05, .4, rd.y)) + vec3f(.002, .0005, .0005);
+  c += KEY * .12 * pow(max(dot(rd, SUN), 0.), 5.) * (1. + 1.5 * u.ev.x);
+  let smoke = n2(rd.xy * 5. + vec2f(u.t * .01, 0.)) * n2(rd.xy * 11. - vec2f(0., u.t * .02));
+  c += stone(rd) * (1. - .75 * smoke);
+  return c * (.7 + .6 * smoke);
+}
+fn flames(ro: vec3f, rd: vec3f, tmax: f32, cells: i32) -> vec3f {   // every brazier's flame and its halo, met along the ray
+  var acc = vec3f(0.);
+  let c0 = floor(ro.z / CL);
+  for (var i = 0; i < cells; i++) {
+    let c = c0 + f32(i);
+    for (var j = 0; j < 12; j++) {
+      let k = f32(j & 3); let sg = select(-1., 1., (j & 4) != 0);
+      var b = brz(c, k, sg) - vec3f(0., .45, 0.);
+      if (j >= 8) { b = post(c * CL + f32(j & 1) * 9., select(-1., 1., j >= 10)) - vec3f(0., .35, 0.); }
+      let s = dot(b - ro, rd);
+      if (s < .3 || s > tmax + .6) { continue; }
+      let o = ro + rd * s - b;
+      let fi = fireI(c, k);
+      if (dot(o, o) > 3.) { acc += FIRE * .07 / (1. + dot(o, o) * 3.) * fi * exp(-s * .012); continue; }
+      let H = 1.05 * (1. + .6 * u.kk.x + .25 * u.ev.y);
+      let yy = o.y / H;
+      let hx = length(o.xz) * sign(dot(o.xz, vec2f(rd.z, -rd.x)) + 1e-4);
+      let nz = n2(vec2f(yy * 3. - u.t * 3.5, c * 3.1 + k * 7. + sg)) - .5;
+      let w = .3 * pow(max(1. - yy, 0.), .7) * (.75 + .5 * n2(vec2f(yy * 5. - u.t * 6., c + k)));
+      let core = smoothstep(w, w * .15, abs(hx + nz * .35 * yy)) * smoothstep(-.06, .06, o.y) * smoothstep(1., .55, yy);
+      let hot = mix(FIRE, vec3f(1., .8, .45), smoothstep(.5, .0, yy) * smoothstep(w, 0., abs(hx)));
+      acc += (hot * core * 2.2 + FIRE * .07 / (1. + dot(o, o) * 3.)) * fi * exp(-s * .012);
+    }
+  }
+  return acc;
+}
+fn ripple(x: vec2f) -> f32 {                         // the canal's surface: slow swell, and the kick's ring running out
+  var h = .014 * n2(x * 1.3 + vec2f(u.t * .25, u.t * .1)) + .006 * n2(x * 3.1 - vec2f(0., u.t * .4));
+  let rr = length(x - u.rp.xy); let front = u.rp.z * 7.;
+  h += u.rp.w * exp(-u.rp.z * 1.2) * sin((rr - front) * 4.5) * smoothstep(1.8, 0., abs(rr - front)) * .09;
+  return h;
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let asp = u.res.x / u.res.y;
+  let uv = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
+  let ro = vec3f(u.cam.y, 1.45 + .05 * sin(u.t * .7), u.cam.x);
+  var rd = normalize(vec3f(uv, 1.35 - .25 * u.kk.z));
+  let ryz = rot(u.cam.w) * rd.yz; rd = vec3f(rd.x, ryz);
+  let rxz = rot(u.cam.z) * rd.xz; rd = vec3f(rxz.x, rd.y, rxz.y);
+  let tmax = 110.;
+  var t = march(ro, rd, tmax, 120);
+  // the canal: a plane under the banks
+  var water = false; var tw = 1e4;
+  if (rd.y < 0.) { tw = -ro.y / rd.y; let wx = ro.x + rd.x * tw; if (abs(wx) < CW && tw < t) { water = true; } }
+  let tend = select(min(t, tmax), tw, water);
+  var col: vec3f;
+  if (water) {
+    let wp = ro + rd * tw;
+    let e = .05; let h0 = ripple(wp.xz);
+    let n = normalize(vec3f(-(ripple(wp.xz + vec2f(e, 0.)) - h0) / e, 1., -(ripple(wp.xz + vec2f(0., e)) - h0) / e));
+    var rrd = reflect(rd, n); rrd.y = abs(rrd.y); let rro = wp + vec3f(0., .02, 0.);
+    let tr = march(rro, rrd, 80., 60);
+    var rc: vec3f;
+    if (tr < 80.) { let p = rro + rrd * tr; rc = surface(p, nrm(p), rrd, map2(p).y, false); rc *= exp(-tr * .025); }
+    else { rc = sky(rrd); }
+    rc += flames(rro, rrd, tr, 4);
+    let F = .06 + .94 * pow(1. - max(dot(n, -rd), 0.), 5.);
+    col = mix(vec3f(.004, .001, .001), rc, .35 + .65 * F);
+  } else if (t < tmax) {
+    let p = ro + rd * t; let m = map2(p);
+    col = surface(p, nrm(p), rd, m.y, true);
+  } else { col = sky(rd); }
+  // the smoke: it hangs low, drifts, and catches every fire and the stone's glow
+  var acc = vec3f(0.); var trn = 1.;
+  let N = 26; let dt = min(tend, 70.) / f32(N);
+  var tt = dt * h2(i.p.xy + fract(u.t) * 37.);
+  let ph = .25 + 2. * pow(max(dot(rd, SUN), 0.), 8.);
+  for (var k = 0; k < N; k++) {
+    let p = ro + rd * tt;
+    let dens = (.004 + .04 * n3(p * .22 + vec3f(u.t * .04, -u.t * .03, u.t * .02))) * exp(-max(p.y - GY, 0.) * .3) * (.8 + .5 * u.energy);
+    let c0 = floor(p.z / CL); let sg = select(-1., 1., p.x > 0.);
+    var L = KEY * ph * (.12 + .8 * u.ev.x + .2 * u.kk.y);
+    for (var j = 0; j < 2; j++) {
+      let c = c0 + f32(j);
+      let b0 = brz(c, 0., sg) - p; let b1 = brz(c, 1., sg) - p; let b2 = brz(c, 2., sg) - p; let b3 = brz(c, 3., sg) - p;
+      let pp = post(p.z + select(-4.5, 4.5, j == 1), sg) - p;
+      L += FIRE * (fireI(c, 0.) / (1. + dot(b0, b0) * .3) + fireI(c, 1.) / (1. + dot(b1, b1) * .3)
+                 + fireI(c, 2.) / (1. + dot(b2, b2) * .3) + fireI(c, 3.) / (1. + dot(b3, b3) * .3) + .7 / (1. + dot(pp, pp) * .4)) * 1.4;
+    }
+    acc += trn * dens * dt * L;
+    trn *= exp(-dens * dt);
+    tt += dt;
+  }
+  var c = col * trn + acc + flames(ro, rd, tend, 6);
+  // embers rising, three depths
+  for (var l = 0; l < 3; l++) {
+    let s = 6. + f32(l) * 5.;
+    let g = vec2f(i.uv.x * asp, i.uv.y + u.t * (.06 + .03 * f32(l)) + u.cam.x * .004 * f32(l + 1)) * s;
+    let id = floor(g); let f = fract(g) - .5;
+    let hh = h2(id + f32(l) * 17.);
+    let o = vec2f(sin(u.t * 1.3 + hh * 20.) * .3, (h2(id * 1.7) - .5) * .6);
+    let dd = length(f - o);
+    c += FIRE * step(.82 - .1 * u.energy - .15 * u.kk.x, hh) * smoothstep(.06, .0, dd) * (.6 + .4 * sin(u.t * 9. + hh * 40.)) * (.5 + .5 * f32(l));
+  }
+  c = vec3f(1.) - exp(-c * 1.3);                                           // filmic: highlights roll off, never white-out
+  c = pow(c, vec3f(1.12)) + vec3f(.006, .001, .001);                     // deep blacks with a trace of blood
+  c *= 1. - .6 * pow(length(i.uv - .5) * 1.25, 2.4);
+  c += (h2(i.p.xy + fract(u.t * 23.) * 91.) - .5) * .03 * (.3 + c);
+  return vec4f(max(c, vec3f(0.)), 1.);
+}`;
+STUDIES.push({
+  id: 'temple', name: 'Temple Canal', scale: 0.5, exposure: 1.0, bloom: 0.16, feedback: 0, ownLook: true,
+  about: 'A canal at night through a city of Aztec step pyramids, braziers and lit shrines, the calendar stone in the smoke: the kick drives the boat and flares the fires, the pad burns the carved frets and turns the stone.',
+  init(g) {
+    this.u = new Float32Array(24);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.pipe = g.fullscreen(TEMPLE_WGSL);
+    this.R = { at: 0, kick: null, note: null, z: 0, vel: 0, x: 0, xTo: 0, yaw: 0, yawTo: 0, pit: .04, pitTo: .04, side: 1,
+      flare: 0, kl: 0, rx: 0, rz: -99, ra: 9, rs: 0, pd: 0, tone: .3, toneTo: .3, turn: 0, turnTo: 0, burn: 0, n: 0 };
+  },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const u = this.u, R = this.R, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
+    R.at = now;
+    const glide = (x, to, tau) => x + (to - x) * (1 - Math.exp(-dt / tau));
+    const rnd = () => { const x = Math.sin(++R.n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+    const kick = pad?.hits?.[0];
+    if (kick && kick !== R.kick) {                                       // his kick: a shove down the canal, the fires flare, a ripple
+      R.kick = kick; const v = Math.min(1, kick.vel ?? .7);
+      R.vel += 9 * v; R.flare = Math.max(R.flare, v); R.kl = Math.max(R.kl, .5 + .5 * v);
+      R.xTo = (R.side = -R.side) * .9 * v; R.yawTo = (rnd() - .5) * .35; R.pitTo = .02 + (rnd() - .3) * .12;
+      R.rx = R.x; R.rz = R.z + 5; R.ra = 0; R.rs = v;
+    }
+    const note = pad?.note;
+    if (note && note !== R.note) {                                       // his pad: the frets burn tier by tier, the stone turns
+      R.note = note; const v = Math.min(1, note.vel ?? .6);
+      R.pd = Math.max(R.pd, v);
+      R.toneTo = Math.max(0, Math.min(1, (note.note - 48) / 36));
+      R.turnTo += 0.5236 * (1 + (note.note % 3));
+    }
+    R.vel *= Math.exp(-dt / .7);
+    R.z += (R.vel + .9) * dt;                                            // the boat always drifts
+    R.x = glide(R.x, R.xTo, 1.4); R.xTo *= Math.exp(-dt / 4);
+    R.yaw = glide(R.yaw, R.yawTo, 1.1); R.yawTo *= Math.exp(-dt / 5); R.pit = glide(R.pit, R.pitTo, 1.1);
+    R.flare *= Math.exp(-dt / .5); R.kl *= Math.exp(-dt / .9); R.ra += dt;
+    R.pd *= Math.exp(-dt / 2.5); R.tone = glide(R.tone, R.toneTo, 1.2); R.turn = glide(R.turn, R.turnTo, .8);
+    R.burn = glide(R.burn, 5.6 * R.pd, R.pd * 5.6 > R.burn ? .45 : 1.5);   // climbs fast, sinks slowly
+    // the song: the boom (track 19) flashes the stone, the guitar riff (track 16) feeds the fires
+    const N = F.notes ?? []; let boom = 0, riff = 0;
+    for (let i = lowerBound(N, t + 1e-6) - 1; i >= 0 && t - N[i][0] < 2; i--) {
+      const e = N[i][4] * Math.exp(-(t - N[i][0]) * 2.5);
+      if (N[i][5] === 19) boom = Math.max(boom, e); else if (N[i][5] === 16) riff = Math.max(riff, e);
+    }
+    u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
+    u.set([R.z, R.x, R.yaw, R.pit], 4);
+    u.set([R.flare, R.kl, Math.min(1, R.vel / 8), 0], 8);
+    u.set([R.rx, R.rz, R.ra, R.rs], 12);
+    u.set([R.pd, R.tone, R.turn, R.burn], 16);
+    u.set([boom, riff, 0, 0], 20);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
