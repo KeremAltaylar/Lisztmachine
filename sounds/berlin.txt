@@ -16,7 +16,7 @@ amp pad   0.25 2000 0.35
 # a few of the approved dark synths kept between them. Gains from the other songs' in-context levels.
 pad      20.8     714  sfz/vsco2/FHorn-sus.sfz
 # (the tuba out, 2026-11-02: its samples stop at D3 and the pad plays up to E5, pitched up they ran out in 3-5 s and left the pad silent)
-bass     25.5     624  sfz/DSmolken.double_bass.v1.001/dsmolken_double_bass/d_smolken_rubner_bass_arco.sfz
+bass     20.5     624  sfz/DSmolken.double_bass.v1.001/dsmolken_double_bass/d_smolken_rubner_bass_arco.sfz   # 2026-12-21 Kerem: "-5 dB the cello" (the bowed bass; was 25.5)
 # 2026-12-07: the pizzicato double bass out (a plucked short note; the bass is now a held line)
 seq       8.4    1413  sfz/Karoryfer.Scarypiano.v1.002/Scarypiano/Programs/Scarypiano.sfz
 seq       5.8    1421  sfz/steel-drum/jSteelDrum.sfz
