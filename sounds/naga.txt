@@ -15,7 +15,7 @@ fx       0.0    1000  sfz/naga/naga-wood.sfz
 
 # not used
 pad      0.0      60  internal/none
-pulse    0.0      60  internal/none
+pulse    0.0    1000  sfz/naga/naga-wood.sfz       # 2026-12-21: the Euclidean wood (NagaComposer), the wood sample on its own track
 bass     0.0      60  internal/none
 sub      0.0      60  internal/none
 arp      0.0      60  internal/none
@@ -28,6 +28,13 @@ boom     0.0      60  internal/none
 
 send all reverb 0
 send all delay 0
+# 2026-12-21 (Kerem: "do all of them"): rhythm attributes of the song itself. The Euclidean wood sits muffled underneath
+# (its low-pass parked at about 870 Hz); every shaker and djembe hit opens its own low-pass to a height of its own
+wobble pulse 300 2500
+wobble texture 1200 16000
+glide texture 0.003
+wobble mallet 400 12000
+glide mallet 0.003
 master 23      # the approved render's glue: the summed hits pushed into the master's soft clip
 
 # ---- His drums play it (2026-12-19, Kerem: "add this bass sub hits to kick to every song ... input 1 is kick and sub ...

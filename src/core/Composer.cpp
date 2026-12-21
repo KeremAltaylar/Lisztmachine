@@ -1585,9 +1585,15 @@ public:
                                             GenreComposer::Tick, GenreComposer::Mallet, GenreComposer::Texture, GenreComposer::Impact, GenreComposer::Fx };
         const int64_t t0 = int64_t(bar) * kBarTicks;
         for (int v = 0; v < kV; ++v) out.push_back({ t0, Event::Level, uint8_t(kTrack[v]), 0, 1.0f });
+        if (!gorgon_) out.push_back({ t0, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f }); // the Euclidean wood (below)
         auto hitAt = [&](double beats, int v, float vel) {
             const auto at = int64_t(std::llround(beats * kPPQ));
             const float g = std::clamp(vel * float(1 + (rng_.uniform() * .1 - .05)), .01f, 1.0f);
+            if (!gorgon_ && (v == Ghost || v == Djembe)) // (2026-12-21, Kerem: "do all of them") the tone moves: every shaker and djembe hit
+            {                                              // opens the track's low-pass (palette: wobble) to its own height, from a hash of the moment
+                const double h = std::fmod(std::sin(double(at) * 12.9898 + v * 78.233) * 43758.5453, 1.0);
+                out.push_back({ std::max<int64_t>(0, at - kPPQ / 32), Event::Filter, uint8_t(kTrack[v]), 0, float(-.3 + 1.3 * std::abs(h)) });
+            }
             out.push_back({ at, Event::NoteOn, uint8_t(kTrack[v]), 60, g });
             out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(kTrack[v]), 60, 0 }); // one-shots: the off only frees the key
         };
@@ -1620,6 +1626,36 @@ public:
             { {1,.3f},{2,1},{3,.3f},{4,1},{5,1},{5.5,.35f} }, { {3,1},{4,.3f},{5,1},{8,1},{9,.3f},{11,1},{11.5,.35f} } };
         const auto& sec = sectionAt(bar);
         const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
+        // (2026-12-21, Kerem: "do all of them": four rhythm attributes of the song itself, not following his playing; Naga only)
+        // 1. silence before every change: the bar before each call is empty, so the call lands out of nothing
+        if (!gorgon_ && bar + 2 == sec.startBar + sec.bars && std::string(sec.name) != "Out" && bar >= 10) return;
+        // 2. a Euclidean wood part on its own track (Pulse, the wood sample): k hits spread over the bar's 12 pulses (16 in Kuku),
+        //    turned to a new start every 8 bars
+        if (!gorgon_ && !callBar && bar >= 16 && bar < 100)
+        {
+            const bool kuku = bar >= 56 && bar < 72, space = bar >= 72 && bar < 80;
+            const int n = kuku ? 16 : 12, k = space ? 3 : sec.energy > .72f ? 7 : 5, rot = (bar / 8) * 5;
+            for (int i = 0; i < n; ++i)
+                if ((i * k) % n < k)
+                {
+                    const int p = (i + rot) % n;
+                    const auto at = int64_t(std::llround((kuku ? at16(p) : at12(p)) * kPPQ));
+                    out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Pulse), 60, i == 0 ? .55f : .38f });
+                    out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Pulse), 60, 0 });
+                }
+        }
+        // 3. a stutter fill at the end of every 8-bar phrase: the last beat repeats the pulse before it, then half of that
+        if (!gorgon_ && !callBar && bar % 8 == 7 && bar >= 12 && bar < 100)
+        {
+            const double pulse = bar >= 56 && bar < 72 ? .25 : 1.0 / 3;
+            for (int v = 0; v < kV; ++v)
+            {
+                const auto tr = uint8_t(kTrack[v]);
+                out.push_back({ t0 + 3 * kPPQ, Event::Cut, tr, 2, float(pulse) });                 // Cutter::Repeat
+                out.push_back({ t0 + 3 * kPPQ + kPPQ / 2, Event::Cut, tr, 2, float(pulse / 2) });
+                out.push_back({ t0 + kBarTicks, Event::Cut, tr, 0, 0.0f });                        // Cutter::Open
+            }
+        }
         if (callBar)
         {
             const bool trip = bar == 27 || bar == 55 || bar == 71 || bar == 99;
