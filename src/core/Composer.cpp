@@ -1574,6 +1574,11 @@ public:
     NagaComposer(uint64_t seed, bool gorgon) : Composer(seed + (gorgon ? 7717 : 0)), gorgon_(gorgon)
     {
         bpm_ = gorgon ? 133 : 100;
+        if (!gorgon) { // 2026-12-21 (Kerem: "improve the rhythmicality and form"; the concept: a confession, then a catharsis party)
+            add("Confession", 16, .20f); add("Penance", 16, .45f); add("Trial", 12, .70f); add("Absolution", 4, .10f);
+            add("Catharsis", 24, .95f); add("Ecstasy", 16, 1.0f); add("Ashes", 8, .15f);
+            return;
+        }
         add("Walk in", 12, .25f); add("Kenkeni", 16, .45f); add("Ensemble", 16, .70f); add("Three over four", 12, .75f);
         add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
     }
@@ -1619,6 +1624,87 @@ public:
         static const std::vector<P> djSolo = { { {0,1},{.5,.3f},{1,.6f},{2,1},{3,.3f},{4,1} }, { {6,1},{7,1},{7.5,.3f},{8,.6f},{9,.3f},{10,1},{11,.6f} },
             { {1,.3f},{2,1},{3,.3f},{4,1},{5,1},{5.5,.35f} }, { {3,1},{4,.3f},{5,1},{8,1},{9,.3f},{11,1},{11.5,.35f} } };
         const auto& sec = sectionAt(bar);
+        if (!gorgon_)
+        {   // Naga's own form (2026-12-21, Kerem: "improve the rhythmicality and form"): a confession, then a catharsis party.
+            // A ritual's arc (the Gnawa lila: the music follows the stages of the trance, escalating, until the participants
+            // are cleansed): it confesses in a whisper (a tolling footstep, the bell's sparse timeline), does penance (the
+            // ensemble gathers), is tried (three over four: the sangban and dundun group the twelve pulses in fours against
+            // the dance's sixes, the two beat-spans at once), is absolved in silence (the bell alone, then a whole bar of
+            // nothing: the change lands on it), and the party bursts in at once, in 4/4, the lead djembe calling every
+            // fourth bar and the whole ensemble answering; then back to 12/8, everything, doubling into the frenzy; then
+            // ashes. Every four-bar phrase leans into its last bar (velocity). Gorgon keeps the old score below.
+            const std::string nm = sec.name;
+            const int k = bar - sec.startBar;
+            const float ph = std::array<float, 4> { .84f, .9f, .96f, 1.0f }[size_t(k % 4)];
+            auto pl = [&](int v, const P& pat, float vel = 1, bool four = false) { play(v, pat, vel * ph, four); };
+            const bool last = k + 1 == sec.bars;
+            static const P dsolo4[2] = { { {0,1},{1,.3f},{2,.7f},{3,1},{4,1},{6,.6f},{7,1} }, { {0,1},{2,1},{3,.35f},{4,1},{5,.35f},{6,1},{7,.6f} } };
+            static const P answer4 = { {8,1},{10,.9f},{11,1},{14,1} };
+            if (nm == "Absolution")
+            {
+                if (k < 2) { play(Bell, bell2, .7f - .2f * k); play(Ghost, ghost, .35f - .15f * k); if (k == 0) play(Dance, { {0, .8f} }); }
+                else if (k == 2) play(Bell, { {0, .55f} });
+            }
+            else if (last && nm != "Confession" && nm != "Ashes")
+            {   // the call: the ensemble in unison; out of the trial, the penance and the frenzy on three low attacks
+                const bool trip = nm != "Catharsis";
+                const P call = trip ? P(brk.begin(), brk.begin() + 4) : brk;
+                for (int v : { Dance, Dun, San, Ken, Bell, Djembe }) play(v, call, .9f);
+                if (trip) for (int j = 0; j < 3; ++j) { const float g = std::array<float, 3> { .85f, .92f, 1.0f }[size_t(j)];
+                    hitAt(bar * 4.0 + 2 + j * 2.0 / 3, Dance, g); hitAt(bar * 4.0 + 2 + j * 2.0 / 3, Dun, g * .7f); }
+                play(Ghost, P(ghost.begin() + 7, ghost.end()), .6f);
+            }
+            else if (nm == "Confession")
+            {
+                if (k < 8) play(Dance, { {0, .9f} }); else pl(Dance, dance);          // a tolling step, then the walk
+                if (k >= 4) pl(Bell, bell2, std::min(.7f, (k - 3) / 6.0f));
+                if (k >= 8) pl(Ghost, ghost, .5f);
+                if (k >= 12) pl(Ken, ken, .6f);
+                if (last) play(Ghost, pickups, 1.4f);                                  // a pickup into the penance
+            }
+            else if (nm == "Penance")
+            {
+                pl(Dance, dance); pl(Bell, bell); pl(Ken, ken); pl(Ghost, ghost);
+                if (k >= 4) pl(Dun, bar % 2 == 0 ? dunA : dunB);
+                if (k >= 8) { pl(Djembe, dj1, .8f); pl(Stick, k % 2 == 0 ? stick : stickB, .7f); }
+                if (k >= 12) pl(Wood, wood, .7f);
+            }
+            else if (nm == "Trial")
+            {
+                pl(Dance, dance); pl(Bell, bell); pl(San, san3); pl(Ken, k % 2 ? san3 : ken); pl(Ghost, ghost);
+                pl(Dun, k >= 6 ? san3 : dunA, k >= 6 ? .85f : 1); pl(Djembe, dj2); pl(Stick, stickB); pl(Wood, k % 4 < 2 ? wood : woodB, .8f);
+                if (k >= 6) play(Ghost, pickups);
+            }
+            else if (nm == "Catharsis")
+            {
+                pl(Dance, d4, 1, true); pl(Bell, b4, 1, true); pl(Ghost, g4, 1, true); pl(Stick, st4, 1, true); pl(Wood, w4, 1, true);
+                if (k % 4 == 3)
+                {   // the lead calls (the first half bar), everyone answers (the second)
+                    play(Djembe, dsolo4[size_t(k / 4 % 2)], 1, true);
+                    for (int v : { Dance, Dun, San, Ken }) play(v, answer4, .95f, true);
+                }
+                else
+                {
+                    pl(Ken, k4, 1, true); pl(Dun, bar % 2 == 0 ? dA4 : dB4, 1, true); pl(San, s4, 1, true);
+                    pl(Djembe, k >= 12 && k % 4 == 2 ? dsolo4[size_t(k / 4 % 2)] : dj4, 1, true);
+                }
+            }
+            else if (nm == "Ecstasy")
+            {
+                pl(Dance, dance); pl(Bell, bell); pl(Ken, ken); pl(Ghost, ghost); play(Ghost, pickups);
+                pl(Dun, bar % 2 == 0 ? dunA : dunB); pl(Stick, bar % 2 == 0 ? stick : stickB); pl(Wood, k % 4 < 2 ? wood : woodB);
+                pl(San, k % 4 < 2 ? san : solo[size_t(rng_.range(0, int(solo.size()) - 1))]);
+                pl(Djembe, k % 4 >= 2 ? djSolo[size_t(rng_.range(0, int(djSolo.size()) - 1))] : dj2);
+                if (k >= 10) { P dbl; for (int p = 0; p < 12; ++p) dbl.push_back({ p + .5, .16f + .02f * (k - 10) }); play(Ghost, dbl); }   // the frenzy: the shaker doubles
+            }
+            else if (nm == "Ashes")
+            {
+                if (k < 6) { play(Bell, bell2, (6 - k) / 7.0f); play(Ghost, ghost, (6 - k) / 12.0f); }
+                if (k < 7) play(Dance, dance, 1 - k * .08f); else play(Dance, { {0, 1} }); // the last step, left ringing
+            }
+            if (bar + 1 == totalBars()) for (int v = 0; v < kV; ++v) out.push_back({ t0 + kBarTicks, Event::Level, uint8_t(kTrack[v]), 0, 0.0f });
+            return;
+        }
         const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
         if (callBar)
         {

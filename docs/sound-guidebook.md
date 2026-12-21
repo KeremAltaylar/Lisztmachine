@@ -171,6 +171,27 @@ Chopped breaks, Reese bass (detuned saws, distorted mids, clean sub), multiband 
 
 ---
 
+## 4.7 Ritual rhythm and form (West African ensembles, trance rites) **[used]** (Naga Diablo, 2026-12-21)
+- **A ritual's arc.** A Gnawa lila is a strictly encoded sequence of suites, and its music follows the stages of the
+  trance: the motifs vary and escalate to a new level at each stage until the participants are cleansed
+  ([Sum 2013, African Music](https://journal.ru.ac.za/index.php/africanmusic/article/view/1915), [Gnawa](https://en.wikipedia.org/wiki/Gnawa_music)).
+  Form = stages of one process, not verse/chorus. Naga: Confession → Penance → Trial → Absolution (silence) →
+  Catharsis (4/4 party) → Ecstasy (12/8, the shaker doubling) → Ashes.
+- **Timeline + roles.** A bell timeline anchors; dundun/sangban/kenkeni interlock; the lead drum calls, the ensemble
+  answers, and a signal (the call) marks every transition ([Rochester](https://sas.rochester.edu/mur/ensembles/westafricandrummingensemble),
+  [Jacoby, Polak, London, Malian jembe](https://pmc.ncbi.nlm.nih.gov/articles/PMC8380984)). Naga: a unison call ends each stage; in the party
+  the djembe calls every fourth bar (first half) and the whole ensemble answers (second half).
+- **Two beat-spans at once.** Ghanaian groove phrases along the 6- and 8-pulse cycle simultaneously (Stover's beat-span
+  theory, [Oslo thesis](https://duo.uio.no/handle/10852/90633)). Naga's Trial: sangban and dundun group the 12 pulses in
+  fours (3 per bar) against the dance's sixes.
+- **Non-isochronous pulse, not "swing".** Mande pulses are unequal by design (long-short-medium), not a deviation to
+  humanise ([MTO 29.3](https://mtosmt.org/issues/mto.23.29.3/mto.23.29.3.morforddavid.pdf)); random micro-timing ("participatory
+  discrepancies") shows weak or no groove effect in listening studies ([Frontiers 2015](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2015.01232/full)).
+  So: keep the fixed lilt (Naga: .35/.68 of a beat), vary velocity, not timing.
+- **Phrase dynamics.** Every 4-bar phrase leans into its last bar (velocity .84 → .9 → .96 → 1): the ear hears the
+  phrase as a gesture toward the next downbeat.
+- **Silence before the release.** A bar of nothing before the party (the transitions memory: silence makes a change land).
+
 ## 5. Balance (mixing and gain staging)
 
 - **Mono below ~120 Hz** (sub, kick): stereo lows cancel across club subs. Width only up top.

@@ -3740,9 +3740,40 @@ STUDIES.push({
 // out from the foot that fell (left, right); the dundunba and sangban strobe slats across and down; kenkeni and the bell
 // light cells of a grid, a new pattern each hit; the djembe throws rays; the shaker is grain, the stick sparks, the wood
 // a seam. One hue: black, blood, a hot red, and red-white only where it blinds.
+// 2026-12-21 (Kerem: "keep this dark red but add some images, find a concept for this song: a confession, then a
+// catharsis party, ritual photos"): twelve public-domain pictures (visuals/cells/naga/CREDITS.txt) lie under the light,
+// in the same one red. The confession's six (Crespi's confessional, La Tour's and Caravaggio's Magdalens, Goya's
+// flagellants, Rembrandt's denial, Bruegel's Lent) are seen through a confessional's screen; from the Catharsis on, the
+// party's six (Goya's pilgrimage, sabbath and burial of the sardine, Bruegel's dance, Ensor's carnival, the dervishes)
+// with the screen gone. His kick is the lamp and the camera: it lights the picture at once (fading over ~5 s), swings a
+// raking light across its relief, pushes in and pans, gliding (fast response, slow movement); alone (no snare) it is the
+// whole show, with the snare it steps back. His snare is the structure and the colour: it engraves the picture's lines
+// in light, opens the screen's holes (its pitch sets the screen), in the party breaks the picture into shards, tints
+// the red toward ember by pitch, and a hard note turns to the next picture. The song's own drums keep their shapes, low.
 const BLIND_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, s0: vec4f, s1: vec4f, ring: array<vec4f, 4> };
+struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, s0: vec4f, s1: vec4f, ring: array<vec4f, 4>,
+  f: vec4f, g: vec4f, c: vec4f, h: vec4f };   // f: picture A, B, their mix, rite (0 confession .. 1 party); g: A's and B's aspect, the
+                                              // lamp, the light's angle; c: camera x, y, zoom, the snare's envelope; h: screen cells, tone, show, alone
 @group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var pics: texture_2d_array<f32>;
+@group(0) @binding(2) var smp: sampler;
+fn lum(uv: vec2f, k: i32) -> f32 { return dot(textureSampleLevel(pics, smp, uv, k, 0.).rgb, vec3f(.3, .59, .11)); }
+fn pic(p: vec2f, k: i32, asp: f32) -> vec3f {          // x the picture's light, y its lines (DoG), z its relief lit by the lamp
+  let fa = u.res.x / u.res.y; let kk = max(1., fa / asp);   // cover the frame
+  let z = u.c.z; let hz = .5 - .5 / z;
+  let uv = vec2f(p.x / (kk * asp), p.y / kk) / z + .5 + clamp(u.c.xy, vec2f(-hz), vec2f(hz));
+  let px = vec2f(1. / 1024.);
+  let c = lum(uv, k);
+  var b1 = c; var b2 = 0.;
+  for (var j = 0; j < 8; j++) { let a = f32(j) * .7854; let d = vec2f(cos(a), sin(a)); b1 += lum(uv + d * px * 1.6, k); b2 += lum(uv + d * px * 5., k); }
+  b1 /= 9.; b2 /= 8.;
+  let e = smoothstep(.035, .1, b2 - b1);              // XDoG: only the dark side, so smooth gradients stay clean
+  let gx = lum(uv + vec2f(px.x * 3., 0.), k) - lum(uv - vec2f(px.x * 3., 0.), k);
+  let gy = lum(uv - vec2f(0., px.y * 3.), k) - lum(uv + vec2f(0., px.y * 3.), k);
+  let n = normalize(vec3f(-gx * 10., -gy * 10., 1.));
+  let L = normalize(vec3f(cos(u.g.w), sin(u.g.w), .7));
+  return vec3f(smoothstep(.02, .55, c), e, max(dot(n, L), 0.));   // old paintings are dark: their range stretched
+}
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
   var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
@@ -3805,21 +3836,56 @@ fn sdBox(p: vec2f, b: vec2f) -> f32 { let q = abs(p) - b; return length(max(q, v
   l += u.e1.w * step(.9988, h2(floor(i.p.xy / 2.) + floor(u.s1.y * 71.))) * 3.;           // the stick: sparks
   let sx = (fract(u.s1.z * 13.7) - .5) * asp * .9;                                         // the wood: a seam
   l += u.e2.x * (aa(abs(p.x - sx), .0015) * 1.6 + exp(-abs(p.x - sx) * 70.) * .4);
+  // the pictures (2026-12-21): the drums above stay, low under them (a whisper in the confession, more in the party)
+  let rite = u.f.w; let sn = u.c.w; let alone = u.h.w;
+  l *= mix(.35, .75, rite);
+  var pp = p;                                            // the party: the snare breaks the picture into shards
+  let sc = floor(p * 5. + 50.);
+  pp += (vec2f(h2(sc), h2(sc + 3.7)) - .5) * .09 * sn * rite;
+  let A = pic(pp, i32(u.f.x), u.g.x); let B = pic(pp, i32(u.f.y), u.g.y);
+  let P = mix(A, B, u.f.z);
+  let lamp = u.g.z;
+  // the confession: a confessional's screen (diamond holes), its size the snare's pitch, opened by the snare
+  let gq = mat2x2f(.7071, .7071, -.7071, .7071) * p * u.h.x;
+  let gf = fract(gq) - .5;
+  let hole = .39 + .07 * sn;                             // thin wooden bars; the snare thins them more
+  let screen = smoothstep(hole + .02, hole, max(abs(gf.x), abs(gf.y)));   // diamond holes, thin bars between
+  let see = mix(mix(.12, 1., screen), 1., rite);
+  let lit = lamp * (.35 + (.55 + .9 * alone) * P.z) + .1 + .15 * u.energy;   // the kick's lamp, raking across the relief
+  l += u.h.z * see * (pow(P.x, 1.5) * lit * 1.4 + P.y * sn * (.8 + .5 * u.h.y) * 1.1);
+  l += u.h.z * (1. - screen) * (1. - rite) * lamp * .06;   // the screen's lattice, caught by the lamp
   l *= 1. - .55 * pow(dot(i.uv - .5, i.uv - .5) * 2., 1.3);                               // vignette
   var c = ramp(max(l, 0.));
+  let em = vec3f(c.r, c.g * 1.9, c.b * .5);               // ember: the high notes warm the red
+  c = mix(c, em, u.h.y * .4);
   c += (h2(i.p.xy * .5 + fract(t * 23.) * 41.) - .5) * .012;                               // film grain, fine
   return vec4f(max(c, vec3f(0.)) * u.e2.y, 1.);
 }`;
 STUDIES.push({
   id: 'blind', name: 'Red Blind', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
   about: 'Only light, one red. Each drum of the song lights its own shape as it is struck: the footsteps blind the frame and send shockwaves from the foot that fell; slats, cells, rays, grain, sparks and a seam for the others.',
+  N: 12, CATHARSIS: ['Catharsis', 'Ecstasy', 'Ashes'],
   init(g) {
-    this.u = new Float32Array(44);
+    this.u = new Float32Array(56);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.pipe = g.fullscreen(BLIND_WGSL);
     this.frameN = 0;
+    const dev = g.device;
+    this.tex = dev.createTexture({ size: [1024, 1024, this.N], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    this.tv = this.tex.createView({ dimension: '2d-array' });
+    this.smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'mirror-repeat', addressModeV: 'mirror-repeat' });
+    this.asp = new Array(this.N).fill(1);
+    for (let k = 0; k < this.N; k++)
+      fetch(`cells/naga/${k + 1}.jpg`).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => createImageBitmap(b)).then(async bm => {
+        const rs = await createImageBitmap(bm, { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' });
+        dev.queue.copyExternalImageToTexture({ source: rs }, { texture: this.tex, origin: [0, 0, k] }, [1024, 1024]);
+        this.asp[k] = bm.width / bm.height;
+      }).catch(e => console.warn('naga picture', k + 1, e));
+    // his kick and snare: the lamp, the light's angle, the camera (each glides to its target: it moves at once, then slows)
+    this.R = { at: 0, kick: null, note: null, lamp: 0, ang: .8, angTo: .8, zoom: 1.15, zoomTo: 1.15, cam: [0, 0], camTo: [0, 0], sn: 0,
+      tone: 0, toneTo: 0, cells: 9, rite: 0, show: 1, img: [0, 0], mix: 1, imgT: 0, kicks: 0 };
   },
-  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); },
   cpu(g, F, t, D, pad) {
     const u = this.u, N = F.notes ?? [];
     // the song's tracks: ground the footsteps, body dundunba, perc sangban, metal kenkeni, tick bell, mallet djembe,
@@ -3846,6 +3912,41 @@ STUDIES.push({
       const side = (beat(n) >> 1) % 2 ? .38 : -.38;                                          // left foot, right foot
       u.set([side * (g.W && g.H ? g.W / g.H : 1.78) * .5, .28, t - n[0], n[4]], 24 + r * 4);
     }
+    // the pictures (2026-12-21): his kick (pad.hits) and snare (pad.note); real seconds, so it is the same at any frame rate
+    const R = this.R, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
+    R.at = now;
+    const glide = (x, to, tau) => x + (to - x) * (1 - Math.exp(-dt / tau));
+    const name = F.section?.name ?? '', party = this.CATHARSIS.includes(name);
+    const set = party ? 6 : 0, alone = Math.max(0, 1 - R.sn * 2.5);
+    const next = () => { R.img = [R.img[1], set + (((R.img[1] - set + 1) % 6) + 6) % 6]; R.mix = 0; R.imgT = now; };
+    if (Math.floor(R.img[1] / 6) !== set / 6) { R.img = [R.img[1], set]; R.mix = 0; R.imgT = now; }   // into the party: its pictures
+    const kick = pad?.hits?.[0];
+    if (kick && kick !== R.kick) {
+      R.kick = kick; const v = Math.min(1, kick.vel ?? 0.7), k = (.4 + .6 * alone) * v;
+      R.lamp = Math.max(R.lamp, .55 + .45 * v);
+      R.angTo += .9 + .6 * v;                                           // the raking light swings round
+      R.zoomTo = Math.min(1.7, R.zoomTo + .1 * k);                      // a push in
+      const h = j => { const x = Math.sin((++R.kicks) * 12.9898 + j * 78.233) * 43758.5453; return x - Math.floor(x) - .5; };
+      R.camTo = [h(1) * .5, h(2) * .5];                                 // and a pan to somewhere else in the picture
+    }
+    const note = pad?.note;
+    if (note && note !== R.note) {
+      R.note = note; const v = Math.min(1, note.vel ?? .6);
+      R.sn = Math.max(R.sn, v);
+      R.toneTo = Math.max(0, Math.min(1, (note.note - 48) / 36));
+      R.cells = 6 + (note.note % 12) * .9;                              // the screen's size: the note's pitch class
+      if (v > .6 && now - R.imgT > 4) next();                           // a hard note: the next picture
+    }
+    if (now - R.imgT > 8 * 240 / F.show.bpm) next();                    // otherwise one every eight bars
+    R.lamp *= Math.exp(-dt / 5); R.sn *= Math.exp(-dt / 2.2); R.zoomTo = glide(R.zoomTo, 1.15, 8);
+    R.ang = glide(R.ang, R.angTo, 1.1); R.zoom = glide(R.zoom, R.zoomTo, 1.4);
+    R.cam = R.cam.map((c, j) => glide(c, R.camTo[j], 1.6)); R.tone = glide(R.tone, R.toneTo, 1.5);
+    R.mix = Math.min(1, R.mix + dt / 1.5);
+    R.rite = glide(R.rite, party ? 1 : 0, 2); R.show = glide(R.show, name === 'Absolution' ? .12 : name === 'Ashes' ? .6 : 1, 1.5);
+    u.set([R.img[0], R.img[1], R.mix * R.mix * (3 - 2 * R.mix), R.rite], 40);
+    u.set([this.asp[R.img[0]], this.asp[R.img[1]], R.lamp, R.ang], 44);
+    u.set([R.cam[0], R.cam[1], R.zoom, R.sn], 48);
+    u.set([R.cells, R.tone, R.show, alone], 52);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },

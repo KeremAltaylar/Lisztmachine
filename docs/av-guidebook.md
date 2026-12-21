@@ -206,6 +206,19 @@ Source: [Moments in Graphics blue noise](https://momentsingraphics.de/BlueNoise.
 Public-domain only (NIH, CDC, NASA, NOAA, LoC, Met CC0 via Wikimedia Commons; API rate-limits: 5-6 s between calls).
 Look at every picture before shipping; crop panels, insets, mounts. Tracked in git under `visuals/cells/<song>/` with
 CREDITS.txt (the media zip needs a release; small sets do not).
+Paintings work too (Naga, 2026-12-21: Crespi, La Tour, Caravaggio, Goya, Rembrandt, Bruegel, Ensor, an 1870 photo):
+old paintings are dark, so stretch each one's levels once in the file (1st-99.5th percentile, mid tone ~.42) or the
+lamp lights nothing (measured: Crespi's mean luma .07 → black frame). A concept's pictures belong to its parts (the
+confession's six behind a confessional screen, the party's six with it gone).
+
+### 5.7 A picture lit by the drums (Naga) **[used]**
+Inside the study's own one-red ramp: picture luma (levels stretched) × the kick's lamp (on at once, ~5 s fade) with a
+raking light on the relief (normal from the luma gradient, angle swung by each kick, glides τ 1.1 s); each kick also
+pushes in (+.1 zoom, home over 8 s) and pans to a new spot (τ 1.6 s): "fast response, slow movement" as
+`x += (to - x)(1 - e^(-dt/τ))`, which starts at full speed and glides. The snare: XDoG lines of the picture (dark side
+only: both sides drew contour noise on smooth gradients), the screen's holes and size by pitch, shards in the party,
+ember tint by pitch, a hard note turns the picture. Checked offline (wgpu render of the WGSL with set uniforms): mean
+and white% per case, then looked at.
 
 ---
 
