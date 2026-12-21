@@ -211,7 +211,15 @@ old paintings are dark, so stretch each one's levels once in the file (1st-99.5t
 lamp lights nothing (measured: Crespi's mean luma .07 → black frame). A concept's pictures belong to its parts (the
 confession's six behind a confessional screen, the party's six with it gone).
 
-### 5.7 A picture lit by the drums (Naga) **[used]**
+### 5.8 Night film (Naga, 2026-12-21) **[used]**
+His ask: "an aesthetical value like a dark horror movie and lights and generative visuals". Raymarched corridor of
+rough bone ribs and hanging roots in wispy fog (density = .008 + .11 noise², so beams show and the rest stays black);
+two lights only: a torch from the camera (the kick swings it, brightens it; it mostly lights surfaces, .4 in fog) and a
+red lamp far ahead backlighting the fog (the kick flares it, the song's footsteps breathe it), so anything standing in
+the corridor is a silhouette. Snare: twists and re-knots the ribs (pitch), stains the red toward ember, stands a
+long-armed figure ahead until its note dies. Grade: pow 1.3 for deep blacks, soft shoulder, film grain, dark corners.
+
+### 5.7 A picture lit by the drums (Naga) **[rejected 2026-12-21]** (paintings under a confessional screen, shards, tiles: "not aesthetic and visually attractive at all"; also Red Blind's tiles/slats/fixed shapes rejected)
 Inside the study's own one-red ramp: picture luma (levels stretched) × the kick's lamp (on at once, ~5 s fade) with a
 raking light on the relief (normal from the luma gradient, angle swung by each kick, glides τ 1.1 s); each kick also
 pushes in (+.1 zoom, home over 8 s) and pans to a new spot (τ 1.6 s): "fast response, slow movement" as

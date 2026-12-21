@@ -271,7 +271,7 @@ const PIECES = {
   gorgon: { name: 'Gorgon Diablo', study: 'vault', strobeBeats: 1, media: 'media/gorgon1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],   // Naga's rite, faster (2026-12-06)
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
-  naga: { name: 'Naga Diablo', study: 'blind', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
+  naga: { name: 'Naga Diablo', study: 'night', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],                 // a single dark red (Kerem, 2026-12-06)
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
   mycelium: { name: 'Mycelium', study: 'dust', strobeBeats: 1, media: 'media/mycelium1', ranges: [[36, 86], [22, 64], [48, 88], [48, 72]],
@@ -3740,40 +3740,9 @@ STUDIES.push({
 // out from the foot that fell (left, right); the dundunba and sangban strobe slats across and down; kenkeni and the bell
 // light cells of a grid, a new pattern each hit; the djembe throws rays; the shaker is grain, the stick sparks, the wood
 // a seam. One hue: black, blood, a hot red, and red-white only where it blinds.
-// 2026-12-21 (Kerem: "keep this dark red but add some images, find a concept for this song: a confession, then a
-// catharsis party, ritual photos"): twelve public-domain pictures (visuals/cells/naga/CREDITS.txt) lie under the light,
-// in the same one red. The confession's six (Crespi's confessional, La Tour's and Caravaggio's Magdalens, Goya's
-// flagellants, Rembrandt's denial, Bruegel's Lent) are seen through a confessional's screen; from the Catharsis on, the
-// party's six (Goya's pilgrimage, sabbath and burial of the sardine, Bruegel's dance, Ensor's carnival, the dervishes)
-// with the screen gone. His kick is the lamp and the camera: it lights the picture at once (fading over ~5 s), swings a
-// raking light across its relief, pushes in and pans, gliding (fast response, slow movement); alone (no snare) it is the
-// whole show, with the snare it steps back. His snare is the structure and the colour: it engraves the picture's lines
-// in light, opens the screen's holes (its pitch sets the screen), in the party breaks the picture into shards, tints
-// the red toward ember by pitch, and a hard note turns to the next picture. The song's own drums keep their shapes, low.
 const BLIND_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, s0: vec4f, s1: vec4f, ring: array<vec4f, 4>,
-  f: vec4f, g: vec4f, c: vec4f, h: vec4f };   // f: picture A, B, their mix, rite (0 confession .. 1 party); g: A's and B's aspect, the
-                                              // lamp, the light's angle; c: camera x, y, zoom, the snare's envelope; h: screen cells, tone, show, alone
+struct U { res: vec2f, t: f32, energy: f32, e0: vec4f, e1: vec4f, e2: vec4f, s0: vec4f, s1: vec4f, ring: array<vec4f, 4> };
 @group(0) @binding(0) var<uniform> u: U;
-@group(0) @binding(1) var pics: texture_2d_array<f32>;
-@group(0) @binding(2) var smp: sampler;
-fn lum(uv: vec2f, k: i32) -> f32 { return dot(textureSampleLevel(pics, smp, uv, k, 0.).rgb, vec3f(.3, .59, .11)); }
-fn pic(p: vec2f, k: i32, asp: f32) -> vec3f {          // x the picture's light, y its lines (DoG), z its relief lit by the lamp
-  let fa = u.res.x / u.res.y; let kk = max(1., fa / asp);   // cover the frame
-  let z = u.c.z; let hz = .5 - .5 / z;
-  let uv = vec2f(p.x / (kk * asp), p.y / kk) / z + .5 + clamp(u.c.xy, vec2f(-hz), vec2f(hz));
-  let px = vec2f(1. / 1024.);
-  let c = lum(uv, k);
-  var b1 = c; var b2 = 0.;
-  for (var j = 0; j < 8; j++) { let a = f32(j) * .7854; let d = vec2f(cos(a), sin(a)); b1 += lum(uv + d * px * 1.6, k); b2 += lum(uv + d * px * 5., k); }
-  b1 /= 9.; b2 /= 8.;
-  let e = smoothstep(.035, .1, b2 - b1);              // XDoG: only the dark side, so smooth gradients stay clean
-  let gx = lum(uv + vec2f(px.x * 3., 0.), k) - lum(uv - vec2f(px.x * 3., 0.), k);
-  let gy = lum(uv - vec2f(0., px.y * 3.), k) - lum(uv + vec2f(0., px.y * 3.), k);
-  let n = normalize(vec3f(-gx * 10., -gy * 10., 1.));
-  let L = normalize(vec3f(cos(u.g.w), sin(u.g.w), .7));
-  return vec3f(smoothstep(.02, .55, c), e, max(dot(n, L), 0.));   // old paintings are dark: their range stretched
-}
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
   var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
@@ -3836,56 +3805,21 @@ fn sdBox(p: vec2f, b: vec2f) -> f32 { let q = abs(p) - b; return length(max(q, v
   l += u.e1.w * step(.9988, h2(floor(i.p.xy / 2.) + floor(u.s1.y * 71.))) * 3.;           // the stick: sparks
   let sx = (fract(u.s1.z * 13.7) - .5) * asp * .9;                                         // the wood: a seam
   l += u.e2.x * (aa(abs(p.x - sx), .0015) * 1.6 + exp(-abs(p.x - sx) * 70.) * .4);
-  // the pictures (2026-12-21): the drums above stay, low under them (a whisper in the confession, more in the party)
-  let rite = u.f.w; let sn = u.c.w; let alone = u.h.w;
-  l *= mix(.35, .75, rite);
-  var pp = p;                                            // the party: the snare breaks the picture into shards
-  let sc = floor(p * 5. + 50.);
-  pp += (vec2f(h2(sc), h2(sc + 3.7)) - .5) * .09 * sn * rite;
-  let A = pic(pp, i32(u.f.x), u.g.x); let B = pic(pp, i32(u.f.y), u.g.y);
-  let P = mix(A, B, u.f.z);
-  let lamp = u.g.z;
-  // the confession: a confessional's screen (diamond holes), its size the snare's pitch, opened by the snare
-  let gq = mat2x2f(.7071, .7071, -.7071, .7071) * p * u.h.x;
-  let gf = fract(gq) - .5;
-  let hole = .39 + .07 * sn;                             // thin wooden bars; the snare thins them more
-  let screen = smoothstep(hole + .02, hole, max(abs(gf.x), abs(gf.y)));   // diamond holes, thin bars between
-  let see = mix(mix(.12, 1., screen), 1., rite);
-  let lit = lamp * (.35 + (.55 + .9 * alone) * P.z) + .1 + .15 * u.energy;   // the kick's lamp, raking across the relief
-  l += u.h.z * see * (pow(P.x, 1.5) * lit * 1.4 + P.y * sn * (.8 + .5 * u.h.y) * 1.1);
-  l += u.h.z * (1. - screen) * (1. - rite) * lamp * .06;   // the screen's lattice, caught by the lamp
   l *= 1. - .55 * pow(dot(i.uv - .5, i.uv - .5) * 2., 1.3);                               // vignette
   var c = ramp(max(l, 0.));
-  let em = vec3f(c.r, c.g * 1.9, c.b * .5);               // ember: the high notes warm the red
-  c = mix(c, em, u.h.y * .4);
   c += (h2(i.p.xy * .5 + fract(t * 23.) * 41.) - .5) * .012;                               // film grain, fine
   return vec4f(max(c, vec3f(0.)) * u.e2.y, 1.);
 }`;
 STUDIES.push({
   id: 'blind', name: 'Red Blind', scale: 0.75, exposure: 1.0, bloom: 0.12, feedback: 0, ownLook: true,   // its own single red: no recursion, white balance or colour world
   about: 'Only light, one red. Each drum of the song lights its own shape as it is struck: the footsteps blind the frame and send shockwaves from the foot that fell; slats, cells, rays, grain, sparks and a seam for the others.',
-  N: 12, CATHARSIS: ['Catharsis', 'Ecstasy', 'Ashes'],
   init(g) {
-    this.u = new Float32Array(56);
+    this.u = new Float32Array(44);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.pipe = g.fullscreen(BLIND_WGSL);
     this.frameN = 0;
-    const dev = g.device;
-    this.tex = dev.createTexture({ size: [1024, 1024, this.N], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
-    this.tv = this.tex.createView({ dimension: '2d-array' });
-    this.smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'mirror-repeat', addressModeV: 'mirror-repeat' });
-    this.asp = new Array(this.N).fill(1);
-    for (let k = 0; k < this.N; k++)
-      fetch(`cells/naga/${k + 1}.jpg`).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => createImageBitmap(b)).then(async bm => {
-        const rs = await createImageBitmap(bm, { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' });
-        dev.queue.copyExternalImageToTexture({ source: rs }, { texture: this.tex, origin: [0, 0, k] }, [1024, 1024]);
-        this.asp[k] = bm.width / bm.height;
-      }).catch(e => console.warn('naga picture', k + 1, e));
-    // his kick and snare: the lamp, the light's angle, the camera (each glides to its target: it moves at once, then slows)
-    this.R = { at: 0, kick: null, note: null, lamp: 0, ang: .8, angTo: .8, zoom: 1.15, zoomTo: 1.15, cam: [0, 0], camTo: [0, 0], sn: 0,
-      tone: 0, toneTo: 0, cells: 9, rite: 0, show: 1, img: [0, 0], mix: 1, imgT: 0, kicks: 0 };
   },
-  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
   cpu(g, F, t, D, pad) {
     const u = this.u, N = F.notes ?? [];
     // the song's tracks: ground the footsteps, body dundunba, perc sangban, metal kenkeni, tick bell, mallet djembe,
@@ -3912,41 +3846,172 @@ STUDIES.push({
       const side = (beat(n) >> 1) % 2 ? .38 : -.38;                                          // left foot, right foot
       u.set([side * (g.W && g.H ? g.W / g.H : 1.78) * .5, .28, t - n[0], n[4]], 24 + r * 4);
     }
-    // the pictures (2026-12-21): his kick (pad.hits) and snare (pad.note); real seconds, so it is the same at any frame rate
-    const R = this.R, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
+});
+// Naga Diablo, the night film (2026-12-21, Kerem: "I want an aesthetical value like a dark horror movie and lights and
+// generative visuals towards it"; Red Blind's tiles and fixed shapes "not aesthetic"): a corridor of ribs in fog, endless,
+// lit by a torch from the camera and a red lamp far ahead that backlights the fog, so what stands in it is a silhouette.
+// His kick is the light and the camera: the torch swings to somewhere else and brightens, the red lamp flares, the camera
+// creeps forward and sways (each glides there: at once, then slow). His snare is the structure and the colour: it
+// twists and reshapes the ribs (its pitch: how many knots, which way), stains the red toward ember by pitch, and a
+// figure stands in the corridor ahead, long-armed, still, until its note dies. The song's footsteps breathe the lamp.
+const NIGHT_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, fl: vec4f, sn: vec4f, fig: vec4f, dr: vec4f };
+// cam: z, sway, yaw, pitch; fl: torch yaw, pitch, torch light, red flare; sn: snare env, tone, twist, knots;
+// fig: figure z, x, its envelope, seed; dr: the song's footstep, 0, 0, 0
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn h1(x: f32) -> f32 { return fract(sin(x * 91.7) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn h3(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
+fn n3(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f);
+  return mix(mix(mix(h3(i), h3(i + vec3f(1, 0, 0)), w.x), mix(h3(i + vec3f(0, 1, 0)), h3(i + vec3f(1, 1, 0)), w.x), w.y),
+             mix(mix(h3(i + vec3f(0, 0, 1)), h3(i + vec3f(1, 0, 1)), w.x), mix(h3(i + vec3f(0, 1, 1)), h3(i + vec3f(1, 1, 1)), w.x), w.y), w.z);
+}
+fn rot(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
+fn cap(p: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 { let pa = p - a; let ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)) - r; }
+const S = 2.4; const FLOOR = -1.25;
+fn ribs(p: vec3f) -> f32 {
+  let cz = floor(p.z / S + .5);
+  let q = vec3f(p.xy, p.z - cz * S);
+  let xy = rot(u.sn.z * (1. + .6 * sin(cz * 1.7)) + sin(cz * 2.1) * .12) * q.xy;   // the snare twists them
+  let a = atan2(xy.y, xy.x);
+  let R = 1.95 + .22 * sin(cz * 2.3) + .05 * sin(a * 3. + u.t * .3);
+  let knot = .5 + .5 * sin(a * u.sn.w + cz * 1.3);
+  return length(vec2f(length(xy) - R, q.z * (1. + .4 * knot))) - (.07 + .08 * knot * knot) - .025 * n3(p * 9.);   // rough, like bone
+}
+fn roots(p: vec3f) -> f32 {                        // threads hanging from the dark above, swaying
+  let c = floor(p.xz / 1.3 + .5);
+  let h = h2(c);
+  var q = p; q.x -= c.x * 1.3; q.z -= c.y * 1.3;
+  q.x += sin(p.y * 1.7 + u.t * .35 + h * 6.) * .07; q.z += cos(p.y * 1.3 + u.t * .3 + h * 4.) * .05;
+  let len = select(.02, .6 + 2.2 * h, h > .45 && abs(c.x) > .5);   // an empty cell keeps a stub up in the dark (an exact distance)
+  let y = clamp(p.y, 2.3 - len, 2.3);
+  return length(vec3f(q.x, p.y - y, q.z)) - .018 - .012 * h;
+}
+fn figure(p: vec3f) -> f32 {
+  if (u.fig.z < .01) { return 9.; }
+  let q = p - vec3f(u.fig.y, FLOOR, u.fig.x);
+  if (dot(q.xz, q.xz) > 1.) { return length(q.xz) - .5; }
+  let lean = sin(u.fig.w * 6.) * .06;
+  var d = cap(q, vec3f(0., .1, 0.), vec3f(lean, 1.42, 0.), .13);
+  d = min(d, length(q - vec3f(lean * 1.2 + .05, 1.6, 0.)) - .1);   // the head, tilted
+  d = min(d, cap(q, vec3f(-.19 + lean, 1.36, 0.), vec3f(-.25, .38, .04), .035));    // long arms, hanging
+  d = min(d, cap(q, vec3f(.19 + lean, 1.36, 0.), vec3f(.24, .42, -.03), .035));
+  d = min(d, cap(q, vec3f(-.08, .1, 0.), vec3f(-.1, -.02, 0.), .06));
+  return min(d, cap(q, vec3f(.08, .1, 0.), vec3f(.1, -.02, 0.), .06));
+}
+fn map(p: vec3f) -> f32 {
+  let fl = p.y - FLOOR - .04 * n3(p * vec3f(2., 1., 2.));
+  return min(min(ribs(p), fl), min(roots(p), figure(p)));
+}
+fn nrm(p: vec3f) -> vec3f {
+  let e = vec2f(.004, -.004);
+  return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let asp = u.res.x / u.res.y;
+  let uv = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
+  let ro = vec3f(u.cam.y, -.15, u.cam.x);
+  var rd = normalize(vec3f(uv, 1.5));
+  let ryz = rot(u.cam.w) * rd.yz; rd = vec3f(rd.x, ryz);
+  let rxz = rot(u.cam.z) * rd.xz; rd = vec3f(rxz.x, rd.y, rxz.y);
+  var fd = vec3f(0., 0., 1.);                       // the torch, from the camera
+  let fyz = rot(u.fl.y) * fd.yz; fd = vec3f(fd.x, fyz);
+  let fxz = rot(u.fl.x) * fd.xz; fd = vec3f(fxz.x, fd.y, fxz.y);
+  let lamp = vec3f(0., .5, u.cam.x + 15.);
+  let RED = mix(vec3f(.85, .02, .035), vec3f(1., .2, .04), u.sn.y);
+  let TORCH = vec3f(1., .78, .72);
+  let redI = 1.2 + 3. * u.fl.w + .7 * u.dr.x;
+  var acc = vec3f(0.); var tr = 1.; var t = .05; var hit = false;
+  for (var k = 0; k < 72; k++) {
+    let p = ro + rd * t;
+    let d = map(p);
+    if (d < .002 * t) { hit = true; break; }
+    let st = clamp(d * .75, .06, .6);
+    let wisp = n3(p * .5 + vec3f(u.t * .03, -u.t * .02, 0.));
+    let dens = (.008 + .11 * wisp * wisp) * smoothstep(2.6, -1., p.y);   // wisps: the beams show in them, the rest stays black
+    let v = p - ro; let dv = length(v);
+    let spot = u.fl.z * smoothstep(.88, .97, dot(v / dv, fd)) / (1. + dv * dv * .06);
+    let lp = p - lamp; let red = redI / (1. + dot(lp, lp) * .06);
+    acc += tr * dens * st * (spot * TORCH * .4 + red * RED);   // the torch mostly lights what it hits
+    tr *= exp(-dens * st);
+    t += st;
+    if (t > 32. || tr < .02) { break; }
+  }
+  var c = acc;
+  if (hit) {
+    let p = ro + rd * t; let n = nrm(p);
+    let v = p - ro; let dv = length(v);
+    let spot = u.fl.z * smoothstep(.86, .97, dot(v / dv, fd)) / (1. + dv * dv * .06) * max(dot(n, -v / dv), 0.);
+    let lp = lamp - p; let dl = length(lp);
+    let red = redI / (1. + dl * dl * .06) * max(dot(n, lp / dl), 0.);
+    let alb = .18 + .1 * n3(p * 7.);
+    c += tr * alb * (spot * TORCH * 1.3 + red * RED * 1.2);
+  }
+  c = pow(c, vec3f(1.3)) * 1.7;                                          // deep blacks
+  c = c / (1. + c * .8);                                                 // a soft shoulder: the light never burns white
+  c *= 1. - .7 * pow(length(i.uv - .5) * 1.3, 2.2);                      // the lens's dark corners
+  c += (h2(i.p.xy + fract(u.t * 23.) * 91.) - .5) * .035 * (.4 + c);    // film grain
+  return vec4f(max(c, vec3f(0.)), 1.);
+}`;
+STUDIES.push({
+  id: 'night', name: 'Night Film', scale: 0.6, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
+  about: 'A corridor of ribs in fog, lit by a torch and a red lamp far ahead: the kick swings the torch, flares the lamp and moves the camera; the snare twists the ribs, stains the red and stands a figure in the dark.',
+  init(g) {
+    this.u = new Float32Array(24);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.pipe = g.fullscreen(NIGHT_WGSL);
+    this.R = { at: 0, kick: null, note: null, base: 0, zTo: 0, z: 0, sway: 0, swayTo: 0, side: 1, yaw: 0, yawTo: 0, pit: 0, pitTo: 0,
+      lamp: 0, flare: 0, sn: 0, tone: .3, toneTo: .3, tw: 0, twTo: 0, kn: 5, knTo: 5, fz: 0, fx: 0, fe: 0, fs: 0, n: 0 };
+  },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const u = this.u, R = this.R, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
     R.at = now;
     const glide = (x, to, tau) => x + (to - x) * (1 - Math.exp(-dt / tau));
-    const name = F.section?.name ?? '', party = this.CATHARSIS.includes(name);
-    const set = party ? 6 : 0, alone = Math.max(0, 1 - R.sn * 2.5);
-    const next = () => { R.img = [R.img[1], set + (((R.img[1] - set + 1) % 6) + 6) % 6]; R.mix = 0; R.imgT = now; };
-    if (Math.floor(R.img[1] / 6) !== set / 6) { R.img = [R.img[1], set]; R.mix = 0; R.imgT = now; }   // into the party: its pictures
+    const rnd = () => { const x = Math.sin(++R.n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+    const alone = Math.max(0, 1 - R.sn * 2.5);
     const kick = pad?.hits?.[0];
     if (kick && kick !== R.kick) {
-      R.kick = kick; const v = Math.min(1, kick.vel ?? 0.7), k = (.4 + .6 * alone) * v;
-      R.lamp = Math.max(R.lamp, .55 + .45 * v);
-      R.angTo += .9 + .6 * v;                                           // the raking light swings round
-      R.zoomTo = Math.min(1.7, R.zoomTo + .1 * k);                      // a push in
-      const h = j => { const x = Math.sin((++R.kicks) * 12.9898 + j * 78.233) * 43758.5453; return x - Math.floor(x) - .5; };
-      R.camTo = [h(1) * .5, h(2) * .5];                                 // and a pan to somewhere else in the picture
+      R.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
+      R.lamp = Math.max(R.lamp, .5 + .5 * v); R.flare = Math.max(R.flare, k);
+      R.zTo += 1.4 * k;                                                  // a step forward
+      R.swayTo = (R.side = -R.side) * .25 * k;
+      R.yawTo = (rnd() - .5) * 1.1; R.pitTo = (rnd() - .55) * .5;        // the torch: somewhere else in the dark
     }
     const note = pad?.note;
     if (note && note !== R.note) {
       R.note = note; const v = Math.min(1, note.vel ?? .6);
       R.sn = Math.max(R.sn, v);
       R.toneTo = Math.max(0, Math.min(1, (note.note - 48) / 36));
-      R.cells = 6 + (note.note % 12) * .9;                              // the screen's size: the note's pitch class
-      if (v > .6 && now - R.imgT > 4) next();                           // a hard note: the next picture
+      R.twTo = ((note.note % 12) / 11 - .5) * 1.2; R.knTo = 3 + (note.note % 7);
+      if (R.fe < .25) { R.fz = R.z + 7 + 7 * (1 - R.toneTo); R.fx = (rnd() < .5 ? -1 : 1) * (.3 + .8 * rnd()); R.fs = rnd(); }
+      R.fe = Math.max(R.fe, v);
     }
-    if (now - R.imgT > 8 * 240 / F.show.bpm) next();                    // otherwise one every eight bars
-    R.lamp *= Math.exp(-dt / 5); R.sn *= Math.exp(-dt / 2.2); R.zoomTo = glide(R.zoomTo, 1.15, 8);
-    R.ang = glide(R.ang, R.angTo, 1.1); R.zoom = glide(R.zoom, R.zoomTo, 1.4);
-    R.cam = R.cam.map((c, j) => glide(c, R.camTo[j], 1.6)); R.tone = glide(R.tone, R.toneTo, 1.5);
-    R.mix = Math.min(1, R.mix + dt / 1.5);
-    R.rite = glide(R.rite, party ? 1 : 0, 2); R.show = glide(R.show, name === 'Absolution' ? .12 : name === 'Ashes' ? .6 : 1, 1.5);
-    u.set([R.img[0], R.img[1], R.mix * R.mix * (3 - 2 * R.mix), R.rite], 40);
-    u.set([this.asp[R.img[0]], this.asp[R.img[1]], R.lamp, R.ang], 44);
-    u.set([R.cam[0], R.cam[1], R.zoom, R.sn], 48);
-    u.set([R.cells, R.tone, R.show, alone], 52);
+    R.base += dt * .22;                                                  // the camera always creeps
+    R.z = glide(R.z, R.base + R.zTo, 1.3);
+    R.sway = glide(R.sway, R.swayTo, 1.2); R.swayTo *= Math.exp(-dt / 3);
+    R.yaw = glide(R.yaw, R.yawTo, .9); R.pit = glide(R.pit, R.pitTo, .9);
+    R.tw = glide(R.tw, R.twTo, 1.5); R.kn = glide(R.kn, R.knTo, 1.2); R.tone = glide(R.tone, R.toneTo, 1.5);
+    R.lamp *= Math.exp(-dt / 3); R.flare *= Math.exp(-dt / 1.2); R.sn *= Math.exp(-dt / 2.2); R.fe *= Math.exp(-dt / 2.5);
+    if (R.fz < R.z + 1.5) R.fe = 0;                                      // never walk into it
+    // the song's footsteps (track 11, NagaComposer's ground): the red lamp breathes with them
+    const N = F.notes ?? []; let step = 0;
+    for (let i = lowerBound(N, t + 1e-6) - 1; i >= 0 && t - N[i][0] < 1; i--) if (N[i][5] === 11) { step = N[i][4] * Math.exp(-(t - N[i][0]) * 5); break; }
+    u[0] = g.W || 1; u[1] = g.H || 1; u[2] = t; u[3] = F.energy ?? .5;
+    u.set([R.z, R.sway, R.yaw * .3, R.pit * .3 - .04], 4);               // the camera looks a little after the torch
+    u.set([R.yaw, R.pit, .45 + 1.1 * R.lamp * (.5 + .5 * alone), R.flare], 8);
+    u.set([R.sn, R.tone, R.tw, R.kn], 12);
+    u.set([R.fz, R.fx, Math.min(1, R.fe * 1.5), R.fs], 16);
+    u.set([step, 0, 0, 0], 20);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },

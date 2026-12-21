@@ -171,7 +171,7 @@ Chopped breaks, Reese bass (detuned saws, distorted mids, clean sub), multiband 
 
 ---
 
-## 4.7 Ritual rhythm and form (West African ensembles, trance rites) **[used]** (Naga Diablo, 2026-12-21)
+## 4.7 Ritual rhythm and form (West African ensembles, trance rites) **[rejected for Naga 2026-12-21]** ("I didn't like the new things at all": the old score is back; knowledge kept)
 - **A ritual's arc.** A Gnawa lila is a strictly encoded sequence of suites, and its music follows the stages of the
   trance: the motifs vary and escalate to a new level at each stage until the participants are cleansed
   ([Sum 2013, African Music](https://journal.ru.ac.za/index.php/africanmusic/article/view/1915), [Gnawa](https://en.wikipedia.org/wiki/Gnawa_music)).
