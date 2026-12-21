@@ -3858,10 +3858,13 @@ STUDIES.push({
 // twists and reshapes the ribs (its pitch: how many knots, which way), stains the red toward ember by pitch, and a
 // figure stands in the corridor ahead, long-armed, still, until its note dies. The song's footsteps breathe the lamp.
 const NIGHT_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, fl: vec4f, sn: vec4f, fig: vec4f, dr: vec4f };
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, fl: vec4f, sn: vec4f, fig: vec4f, dr: vec4f, im: vec4f, asp: array<vec4f, 3> };
 // cam: z, sway, yaw, pitch; fl: torch yaw, pitch, torch light, red flare; sn: snare env, tone, twist, knots;
-// fig: figure z, x, its envelope, seed; dr: the song's footstep, 0, 0, 0
+// fig: figure z, x, its envelope, seed; dr: the song's footstep, speed, the ribs' sides, 0;
+// im: where the pictures change set, the old set, the new set, their swing; asp: each picture's aspect
 @group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var pics: texture_2d_array<f32>;
+@group(0) @binding(2) var smp: sampler;
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
   var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
@@ -3885,14 +3888,17 @@ fn ribs(p: vec3f) -> f32 {
   let a = atan2(xy.y, xy.x);
   let R = 1.95 + .22 * sin(cz * 2.3) + .05 * sin(a * 3. + u.t * .3);
   let knot = .5 + .5 * sin(a * u.sn.w + cz * 1.3);
-  return length(vec2f(length(xy) - R, q.z * (1. + .4 * knot))) - (.07 + .08 * knot * knot) - .025 * n3(p * 9.);   // rough, like bone
+  let N = u.dr.z; let seg = 6.2832 / N;                                    // the pad's note: a polygon of N sides, while it sounds
+  let poly = cos(seg * .5) / cos(a - seg * floor(a / seg) - seg * .5);
+  let r = length(xy) * mix(1., poly, .85 * u.sn.x);
+  return length(vec2f(r - R * (1. - .12 * u.sn.x), q.z * (1. + .4 * knot))) - (.07 + .08 * knot * knot + .07 * u.sn.x) - .025 * n3(p * 9.);   // rough, like bone
 }
 fn roots(p: vec3f) -> f32 {                        // threads hanging from the dark above, swaying
   let c = floor(p.xz / 1.3 + .5);
   let h = h2(c);
   var q = p; q.x -= c.x * 1.3; q.z -= c.y * 1.3;
   q.x += sin(p.y * 1.7 + u.t * .35 + h * 6.) * .07; q.z += cos(p.y * 1.3 + u.t * .3 + h * 4.) * .05;
-  let len = select(.02, .6 + 2.2 * h, h > .45 && abs(c.x) > .5);   // an empty cell keeps a stub up in the dark (an exact distance)
+  let len = select(.02, (.6 + 2.2 * h) * (1. + .9 * u.sn.x), h > .45 && abs(c.x) > .5);   // the pad lets them down   // an empty cell keeps a stub up in the dark (an exact distance)
   let y = clamp(p.y, 2.3 - len, 2.3);
   return length(vec3f(q.x, p.y - y, q.z)) - .018 - .012 * h;
 }
@@ -3908,9 +3914,36 @@ fn figure(p: vec3f) -> f32 {
   d = min(d, cap(q, vec3f(-.08, .1, 0.), vec3f(-.1, -.02, 0.), .06));
   return min(d, cap(q, vec3f(.08, .1, 0.), vec3f(.1, -.02, 0.), .06));
 }
+struct PH { d: f32, uv: vec2f, L: i32, face: bool };
+fn pic(p: vec3f) -> PH {                           // paintings hung between the ribs, on strings, swinging with the kick
+  var o: PH; o.L = -1; o.face = false;
+  let c = floor(p.z / S);
+  let edge = min(p.z - c * S, (c + 1.) * S - p.z) + .2;   // a neighbour's picture is at least this far
+  let h = h1(c * 7.31 + 2.);
+  if (h < .3) { o.d = edge; return o; }
+  let side = select(-1., 1., h1(c * 3.7) > .5);
+  let grp = select(u.im.y, u.im.z, (c + .5) * S > u.im.x);
+  let L = i32(grp) + i32(c - 6. * floor(c / 6.));
+  var a = u.asp[L / 4][L % 4]; if (a <= 0.) { a = 1.; }
+  let sq = sqrt(clamp(a, .55, 1.9)); let hw = min(1.05, .7 * sq); let hh = .7 / sq;
+  var q = p - vec3f(side * 1.4, .1 + .2 * h, (c + .5) * S);
+  let fxz = rot(-side * .9) * q.xz; q = vec3f(fxz.x, q.y, fxz.y);   // turned to face whoever walks in
+  let piv = hh + .35;
+  let ang = u.im.w * (.6 + .8 * h) * side + .03 * sin(u.t * .5 + h * 6.);
+  let yz = rot(ang) * vec2f(q.y - piv, q.z); q = vec3f(q.x, yz.x + piv, yz.y);
+  let b = abs(q) - vec3f(.02, hh + .05, hw + .05);
+  var d = length(max(b, vec3f(0.))) + min(max(b.x, max(b.y, b.z)), 0.);
+  d = min(d, cap(q, vec3f(0., hh + .05, hw * .7), vec3f(0., piv, 0.), .008));    // the strings
+  d = min(d, cap(q, vec3f(0., hh + .05, -hw * .7), vec3f(0., piv, 0.), .008));
+  d = min(d, cap(q, vec3f(0., piv, 0.), vec3f(0., 2.4, 0.), .008));
+  o.d = min(d, edge);
+  o.uv = vec2f(.5 - side * q.z / (2. * hw), .5 - q.y / (2. * hh)); o.L = L;
+  o.face = abs(q.z) < hw && abs(q.y) < hh && q.x * side < 0.;
+  return o;
+}
 fn map(p: vec3f) -> f32 {
   let fl = p.y - FLOOR - .04 * n3(p * vec3f(2., 1., 2.));
-  return min(min(ribs(p), fl), min(roots(p), figure(p)));
+  return min(min(min(ribs(p), fl), min(roots(p), figure(p))), pic(p).d);
 }
 fn nrm(p: vec3f) -> vec3f {
   let e = vec2f(.004, -.004);
@@ -3920,7 +3953,7 @@ fn nrm(p: vec3f) -> vec3f {
   let asp = u.res.x / u.res.y;
   let uv = vec2f((i.uv.x - .5) * asp, .5 - i.uv.y);
   let ro = vec3f(u.cam.y, -.15, u.cam.x);
-  var rd = normalize(vec3f(uv, 1.5));
+  var rd = normalize(vec3f(uv, 1.5 - .3 * u.dr.y));   // speed widens the lens
   let ryz = rot(u.cam.w) * rd.yz; rd = vec3f(rd.x, ryz);
   let rxz = rot(u.cam.z) * rd.xz; rd = vec3f(rxz.x, rd.y, rxz.y);
   var fd = vec3f(0., 0., 1.);                       // the torch, from the camera
@@ -3953,8 +3986,15 @@ fn nrm(p: vec3f) -> vec3f {
     let spot = u.fl.z * smoothstep(.86, .97, dot(v / dv, fd)) / (1. + dv * dv * .06) * max(dot(n, -v / dv), 0.);
     let lp = lamp - p; let dl = length(lp);
     let red = redI / (1. + dl * dl * .06) * max(dot(n, lp / dl), 0.);
-    let alb = .18 + .1 * n3(p * 7.);
-    c += tr * alb * (spot * TORCH * 1.3 + red * RED * 1.2);
+    var alb = vec3f(.18 + .1 * n3(p * 7.));
+    let ph = pic(p);
+    if (ph.d < .01 && ph.L >= 0) {
+      alb = vec3f(.07, .05, .04);                                        // the frame: dark wood
+      if (ph.face) { alb = textureSampleLevel(pics, smp, ph.uv, ph.L, 0.).rgb * .9; }
+    }
+    var candle = 0.;                                                     // a votive candle under each picture, guttering
+    if (ph.d < .01 && ph.face) { candle = (.16 + .06 * sin(u.t * 9. + f32(ph.L) * 2.) * sin(u.t * 13.7)) * smoothstep(-.1, 1., ph.uv.y); }
+    c += tr * alb * (spot * TORCH * 1.3 + red * RED * 1.2 + candle * vec3f(1., .55, .25));
   }
   c = pow(c, vec3f(1.3)) * 1.7;                                          // deep blacks
   c = c / (1. + c * .8);                                                 // a soft shoulder: the light never burns white
@@ -3966,13 +4006,27 @@ STUDIES.push({
   id: 'night', name: 'Night Film', scale: 0.6, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
   about: 'A corridor of ribs in fog, lit by a torch and a red lamp far ahead: the kick swings the torch, flares the lamp and moves the camera; the snare twists the ribs, stains the red and stands a figure in the dark.',
   init(g) {
-    this.u = new Float32Array(24);
-    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.u = new Float32Array(40);
+    const dev = g.device;
+    this.ub = dev.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.pipe = g.fullscreen(NIGHT_WGSL);
-    this.R = { at: 0, kick: null, note: null, base: 0, zTo: 0, z: 0, sway: 0, swayTo: 0, side: 1, yaw: 0, yawTo: 0, pit: 0, pitTo: 0,
-      lamp: 0, flare: 0, sn: 0, tone: .3, toneTo: .3, tw: 0, twTo: 0, kn: 5, knTo: 5, fz: 0, fx: 0, fe: 0, fs: 0, n: 0 };
+    // the paintings (2026-12-21, Kerem: "you can add image textures as objects"): twelve public-domain pictures,
+    // visuals/cells/naga/CREDITS.txt; 1-6 the confession, 7-12 the catharsis. Each keeps its aspect (asp, in the uniform).
+    this.tex = dev.createTexture({ size: [768, 768, 12], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    this.tv = this.tex.createView({ dimension: '2d-array' });
+    this.smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    this.asp = new Array(12).fill(0);
+    for (let k = 0; k < 12; k++)
+      fetch(`cells/naga/${k + 1}.jpg`).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => createImageBitmap(b)).then(async bm => {
+        const rs = await createImageBitmap(bm, { resizeWidth: 768, resizeHeight: 768, resizeQuality: 'high' });
+        dev.queue.copyExternalImageToTexture({ source: rs }, { texture: this.tex, origin: [0, 0, k] }, [768, 768]);
+        this.asp[k] = bm.width / bm.height;
+      }).catch(e => console.warn('naga picture', k + 1, e));
+    this.R = { at: 0, kick: null, note: null, z: 0, vel: 0, sway: 0, swayTo: 0, side: 1, yaw: 0, yawTo: 0, pit: 0, pitTo: 0,
+      lamp: 0, flare: 0, sn: 0, tone: .3, toneTo: .3, tw: 0, twTo: 0, kn: 5, knTo: 5, sides: 5, sidesTo: 5, fz: 0, fx: 0, fe: 0, fs: 0, n: 0,
+      sw: 0, swV: 0, set: 0, oldSet: 0, swZ: -1e9 };
   },
-  resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); },
   cpu(g, F, t, D, pad) {
     const u = this.u, R = this.R, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
     R.at = now;
@@ -3983,7 +4037,8 @@ STUDIES.push({
     if (kick && kick !== R.kick) {
       R.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
       R.lamp = Math.max(R.lamp, .5 + .5 * v); R.flare = Math.max(R.flare, k);
-      R.zTo += 1.4 * k;                                                  // a step forward
+      R.vel += 5.5 * k;                                                  // a shove forward: momentum, drag eats it (below)
+      R.swV += (R.side > 0 ? 1 : -1) * 1.1 * k;                          // the pictures swing on their strings
       R.swayTo = (R.side = -R.side) * .25 * k;
       R.yawTo = (rnd() - .5) * 1.1; R.pitTo = (rnd() - .55) * .5;        // the torch: somewhere else in the dark
     }
@@ -3992,15 +4047,23 @@ STUDIES.push({
       R.note = note; const v = Math.min(1, note.vel ?? .6);
       R.sn = Math.max(R.sn, v);
       R.toneTo = Math.max(0, Math.min(1, (note.note - 48) / 36));
-      R.twTo = ((note.note % 12) / 11 - .5) * 1.2; R.knTo = 3 + (note.note % 7);
+      R.twTo = ((note.note % 12) / 11 - .5) * 1.2; R.knTo = 3 + (note.note % 7); R.sidesTo = 3 + (note.note % 5);
       if (R.fe < .25) { R.fz = R.z + 7 + 7 * (1 - R.toneTo); R.fx = (rnd() < .5 ? -1 : 1) * (.3 + .8 * rnd()); R.fs = rnd(); }
       R.fe = Math.max(R.fe, v);
     }
-    R.base += dt * .22;                                                  // the camera always creeps
-    R.z = glide(R.z, R.base + R.zTo, 1.3);
+    // the camera (2026-12-21, Kerem: "kick can make you move faster ... a physics engine like exponential"): each kick adds
+    // speed, drag takes it away exponentially (tau .8 s: a hard kick carries it about 4.4 units, almost two ribs); it always creeps
+    R.vel *= Math.exp(-dt / .8);
+    R.z += (R.vel + .22) * dt;
+    // the pictures: a damped pendulum (about .7 Hz), kicked by the kick
+    for (let s = 0; s < 2; s++) { const h = dt / 2; R.swV += (-19.3 * R.sw - .9 * R.swV) * h; R.sw += R.swV * h; }
+    // the confession pictures, then the catharsis ones when the song gets loud; the change happens far ahead, in the fog
+    const want = (F.energy ?? .5) > .62 ? 6 : (F.energy ?? .5) < .42 ? 0 : R.set;
+    if (want !== R.set && R.z > R.swZ) { R.oldSet = R.set; R.set = want; R.swZ = R.z + 26; }
     R.sway = glide(R.sway, R.swayTo, 1.2); R.swayTo *= Math.exp(-dt / 3);
     R.yaw = glide(R.yaw, R.yawTo, .9); R.pit = glide(R.pit, R.pitTo, .9);
     R.tw = glide(R.tw, R.twTo, 1.5); R.kn = glide(R.kn, R.knTo, 1.2); R.tone = glide(R.tone, R.toneTo, 1.5);
+    R.sides = glide(R.sides, R.sidesTo, .6);
     R.lamp *= Math.exp(-dt / 3); R.flare *= Math.exp(-dt / 1.2); R.sn *= Math.exp(-dt / 2.2); R.fe *= Math.exp(-dt / 2.5);
     if (R.fz < R.z + 1.5) R.fe = 0;                                      // never walk into it
     // the song's footsteps (track 11, NagaComposer's ground): the red lamp breathes with them
@@ -4011,7 +4074,9 @@ STUDIES.push({
     u.set([R.yaw, R.pit, .45 + 1.1 * R.lamp * (.5 + .5 * alone), R.flare], 8);
     u.set([R.sn, R.tone, R.tw, R.kn], 12);
     u.set([R.fz, R.fx, Math.min(1, R.fe * 1.5), R.fs], 16);
-    u.set([step, 0, 0, 0], 20);
+    u.set([step, Math.min(1, R.vel / 5), R.sides, 0], 20);
+    u.set([R.swZ, R.oldSet, R.set, Math.max(-.5, Math.min(.5, R.sw))], 24);
+    u.set(this.asp, 28);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },
