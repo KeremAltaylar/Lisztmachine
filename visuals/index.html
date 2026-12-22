@@ -4155,10 +4155,11 @@ STUDIES.push({
 // out over the water; his pad: the carved frets of the temples catch fire tier by tier and the stone's rings turn;
 // the song: the boom flashes the stone, the guitar riff makes the fires breathe.
 const TEMPLE_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, kk: vec4f, rp: vec4f, pd: vec4f, ev: vec4f, gd: vec4f };
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, kk: vec4f, rp: vec4f, pd: vec4f, ev: vec4f, gd: vec4f, gn: vec4f };
 // cam: z, x, yaw, pitch; kk: fire flare, kick light, speed, 0; rp: ripple x, z, age, strength;
 // pd: pad env, tone, the stone's turn, how many tiers burn; ev: boom, riff, 0, 0;
-// gd: the gold idols' two fold angles (the pad morphs them), their spin (the kick throws it), a note's flash
+// gd: the gold genome's two fold angles, the rings' spin (the kick throws it), growth (a pad hit's extra folds, faded);
+// gn: the genome's fold scale and offset (each pitch class its own, the same note always the same sculpture)
 @group(0) @binding(0) var<uniform> u: U;
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
@@ -4231,11 +4232,11 @@ fn brazier(q: vec3f, P: Py) -> f32 {
   let bowl = max(length(r.xz) - .36 + .25 * (.6 - r.y), abs(r.y - .5) - .12);
   return min(bowl, max(length(r.xz) - .09, abs(r.y - .2) - .2));
 }
-fn pyr(p: vec3f) -> vec2f {                         // distance, material: 1 stone, 2 shrine, 3 brazier, 4 serpent
+fn pyr(p: vec3f) -> vec2f {                         // distance, material: 1 stone, 2 shrine, 3 brazier, 4 serpent, 8 crown
   let px = abs(p.x); let c = floor(p.z / CL); let P = pyAt(c);
   let q = vec3f(px - PX, p.y - GY, p.z - P.z);
   let edge = min(p.z - c * CL, (c + 1.) * CL - p.z) + 2.6;
-  let bound = box(q - vec3f(-1.8, (P.top + 2.7) * .5, 0.), vec3f(P.B + 1.9, (P.top + 2.7) * .5, P.B + .1));
+  let bound = box(q - vec3f(-1.8, (P.top + 5.2) * .5, 0.), vec3f(P.B + 1.9, (P.top + 5.2) * .5, P.B + .1));
   if (bound > .6) { return vec2f(min(bound, edge), 0.); }
   var m = vec2f(tiers(q, P), 1.);
   let st = stairs(q, P);
@@ -4243,9 +4244,34 @@ fn pyr(p: vec3f) -> vec2f {                         // distance, material: 1 sto
   if (st.y < m.x) { m = vec2f(st.y, 4.); }
   let sr = shrine(q, P); if (sr < m.x) { m = vec2f(sr, 2.); }
   let br = brazier(q, P); if (br < m.x) { m = vec2f(br, 3.); }
+  let cr = crownAt(q, P, c).x; if (cr < m.x) { m = vec2f(cr, 8.); }
   return vec2f(min(m.x, edge), m.y);
 }
-fn gold() -> f32 { return .5 + 2.4 * u.pd.x + 1.3 * u.kk.y + 1.6 * u.ev.x + 1.5 * u.gd.w; }   // how bright the gold burns
+fn gold() -> f32 { return min(.8 + 1.2 * u.kk.y + 1.3 * u.ev.x, 2.4); }   // the gold's light: the kick and the boom (the pad shapes it)
+var<private> LOD: f32;                              // 1 in reflections and shadows: fewer folds
+fn kifs(p0: vec3f, sc: f32) -> vec2f {              // the shared gold genome, a turned Menger fold: distance, edge (1 on a block's edge)
+  var k = p0 / sc; var s = 1.;
+  let g = clamp(u.gd.w, 0., 3.);
+  let n = 1 + i32(g) - i32(LOD); let fr = fract(g);
+  var dA = box(k, vec3f(1.)); var dB = dA;
+  let ra = rot(u.gd.x); let rb = rot(u.gd.y); let S = u.gn.x; let O = u.gn.yzw * (S - 1.);
+  for (var i = 0; i < 5; i++) {
+    if (i > n) { break; }
+    k = abs(k);
+    if (k.x < k.y) { k = k.yxz; }
+    if (k.x < k.z) { k = k.zyx; }
+    if (k.y < k.z) { k = k.xzy; }
+    let a = ra * k.xy; k = vec3f(a, k.z); let b = rb * k.yz; k = vec3f(k.x, b);
+    k = k * S - O; s *= S;
+    if (k.z < -.5 * O.z) { k.z += O.z; }
+    let d = box(k, vec3f(1.)) / s;
+    if (i == n - 1) { dA = d; }
+    if (i == n) { dB = d; }
+  }
+  let e = abs(k);
+  let edge = max(min(e.x, e.y), min(max(e.x, e.y), e.z));
+  return vec2f(mix(dA, dB, fr) * sc, edge);
+}
 fn gateZ(z: f32) -> f32 { return CL * round((z - GZ) / CL) + GZ; }
 fn idolZ(z: f32) -> f32 { return CL * round((z - IZ) / CL) + IZ; }
 fn gate2(p: vec3f) -> vec2f {                       // a corbelled gateway over the canal: distance, distance to its opening
@@ -4265,6 +4291,22 @@ fn gate2(p: vec3f) -> vec2f {                       // a corbelled gateway over 
   return vec2f(d, hole);
 }
 fn gate(p: vec3f) -> f32 { return gate2(p).x; }
+fn crest(p: vec3f) -> vec2f {                       // a fretwork of the genome along each gate's top, a relief one hand deep
+  let q = vec3f(p.x, p.y - GY - 7.05, p.z - gateZ(p.z));
+  let bd = box(q, vec3f(CW + 1.1, 1.75, 1.75));
+  if (bd > .4) { return vec2f(bd, 0.); }
+  let ix = clamp(round(q.x / 2.05), -2., 2.);        // five blocks of the genome along the crest, each turned its own way
+  var k = vec3f(q.x - ix * 2.05, q.y, q.z);
+  let r = rot(ix * .9 + .3) * k.xz; k = vec3f(r.x, k.y, r.y);
+  return kifs(k, .95);
+}
+fn crownAt(q: vec3f, P: Py, c: f32) -> vec2f {     // a gold crown of the genome over each shrine
+  var k = q - vec3f(0., P.top + 4.1, 0.);
+  let bd = length(k) - 2.4;
+  if (bd > .4) { return vec2f(bd, 0.); }
+  let r = rot(h1(c * 9.1) * 6.28) * k.xz; k = vec3f(r.x, k.y, r.y);
+  return kifs(k, 1.35);
+}
 fn ring(q: vec3f, R: f32, N: f32) -> f32 {          // a square-sectioned gold ring with teeth around its rim
   let l = length(q.xz);
   let rr = abs(vec2f(l - R, q.y)) - vec2f(.06, .12);
@@ -4283,19 +4325,11 @@ fn idol(p: vec3f) -> vec2f {                        // an armillary of three too
   var q1 = q; r = rot(B - S * 1.3) * q1.yz; q1 = vec3f(q1.x, r); r = rot(A * .7) * q1.xy; q1 = vec3f(r, q1.z);
   var q2 = q; r = rot(S * 1.7) * q2.xz; q2 = vec3f(r.x, q2.y, r.y); r = rot(B + 1.57) * q2.xy; q2 = vec3f(r, q2.z);
   let rg = min(ring(q0, 1.85, 24.), min(ring(q1, 1.4, 18.), ring(q2, .98, 12.)));
-  var k = q / .62; var s = 1.; var tr = 9.;          // the core: a small folded figure the pad refolds
-  for (var i = 0; i < 4; i++) {
-    k = abs(k);
-    if (k.x < k.y) { k = k.yxz; }
-    if (k.x < k.z) { k = k.zyx; }
-    if (k.y < k.z) { k = k.xzy; }
-    r = rot(A * .3) * k.xy; k = vec3f(r, k.z); r = rot(B * .2) * k.yz; k = vec3f(k.x, r);
-    k = k * 2. - vec3f(1., .7, .35); s *= 2.;
-    tr = min(tr, abs(length(k) - 1.));
-  }
-  let core = max(box(k, vec3f(.9, .2, .2)) * .62 / s, length(q) - .7);
+  var kq = q; r = rot(c * 2.1 + u.t * .05) * kq.xz; kq = vec3f(r.x, kq.y, r.y);
+  let kc = kifs(kq, .6);                              // the core: the genome's figure
+  let core = kc.x; let tr = kc.y;
   let d = min(rg, core);
-  let glow = select(smoothstep(.1, .0, tr), .0, rg < core);
+  let glow = select(smoothstep(.84, .96, tr), .0, rg < core);
   return vec2f(max(d, bd), glow);
 }
 fn map2(p: vec3f) -> vec2f {
@@ -4309,6 +4343,7 @@ fn map2(p: vec3f) -> vec2f {
   if (pl < m.x) { m = vec2f(pl, 5.); }
   let py = pyr(p); if (py.x < m.x) { m = py; }
   let gt = gate(p); if (gt < m.x) { m = vec2f(gt, 6.); }
+  let cs = crest(p).x; if (cs < m.x) { m = vec2f(cs, 9.); }
   let id = idol(p).x; if (id < m.x) { m = vec2f(id, 7.); }
   return m;
 }
@@ -4328,6 +4363,7 @@ fn march(ro: vec3f, rd: vec3f, tmax: f32, n: i32) -> f32 {
   return 1e4;
 }
 fn shadow(ro: vec3f, rd: vec3f) -> f32 {
+  let keep = LOD; LOD = 1.;
   var s = 1.; var t = .08;
   for (var i = 0; i < 22; i++) {
     let d = map(ro + rd * t);
@@ -4335,6 +4371,7 @@ fn shadow(ro: vec3f, rd: vec3f) -> f32 {
     t += clamp(d, .1, 1.6);
     if (s < .01 || t > 30.) { break; }
   }
+  LOD = keep;
   return clamp(s, 0., 1.);
 }
 fn fireI(c: f32, k: f32) -> f32 {                   // each fire flickers on its own; the kick flares them all, the riff feeds them
@@ -4366,6 +4403,8 @@ fn lightsAt(p: vec3f, n: vec3f) -> vec3f {          // the fires near this point
       let L = brz(c, f32(k), sg) - p; let d2 = dot(L, L);
       acc += FIRE * fireI(c, f32(k)) * max(dot(n, L * inverseSqrt(d2)), 0.) / (1. + d2 * .09);
     }
+    let P = pyAt(c); let Cw = vec3f(sg * PX, GY + P.top + 4.1, P.z) - p; let w2 = dot(Cw, Cw);   // the crown's gold
+    acc += GOLD * 2. * gold() * max(dot(n, Cw * inverseSqrt(w2)) * .8 + .2, 0.) / (1. + w2 * .04);
     let D = door(c, sg) - p; let e2 = dot(D, D);
     acc += FIRE * (1.2 + 2.5 * u.kk.y) * max(dot(n, D * inverseSqrt(e2)), 0.) / (1. + e2 * .25);
     let Q = post(p.z + select(-4.5, 4.5, j == 1), sg) - p; let q2 = dot(Q, Q);
@@ -4375,8 +4414,8 @@ fn lightsAt(p: vec3f, n: vec3f) -> vec3f {          // the fires near this point
   for (var j = -1; j <= 1; j++) {
     let I = vec3f(0., GY + 4.5, idolZ(p.z) + f32(j) * CL) - p; let i2 = dot(I, I);
     acc += GOLD * 2.2 * G * max(dot(n, I * inverseSqrt(i2)) * .8 + .2, 0.) / (1. + i2 * .035);
-    let T = vec3f(0., GY + 4.6, gateZ(p.z) + f32(j) * CL) - p; let t2 = dot(T, T);
-    acc += GOLD * .9 * G * max(dot(n, T * inverseSqrt(t2)) * .8 + .2, 0.) / (1. + t2 * .05);
+    let T = vec3f(0., GY + 7., gateZ(p.z) + f32(j) * CL) - p; let t2 = dot(T, T);
+    acc += GOLD * 1.4 * G * max(dot(n, T * inverseSqrt(t2)) * .8 + .2, 0.) / (1. + t2 * .04);
   }
   return acc;
 }
@@ -4418,10 +4457,17 @@ fn surface(p: vec3f, n: vec3f, rd: vec3f, mat: f32, full: bool) -> vec3f {
     let fb = fret(p.x * 1.3, (y - 4.15) / .95) * band;
     emi += GOLD * fb * (.1 + .8 * gold()) + GOLD * smoothstep(.05, .0, abs(y - 5.32 + .14)) * .6 * gold();   // the lintel's frieze
     alb = mix(alb, vec3f(.45, .28, .08), max(fb, smoothstep(.08, .0, abs(ho)) * face));
+  } else if (mat == 8. || mat == 9.) {               // the crowns and crests: dark gold, their folds' seams burning
+    let tr = select(crest(p).y, crownAt(q, P, c).y, mat == 8.);
+    alb = vec3f(.42, .26, .08);
+    let inner = 1. - clamp(map(p + n * .1) / .1, 0., 1.);       // a face deep in a hole: the light pours out of the perforations
+    emi += GOLD * gold() * (.03 + 1.3 * smoothstep(.84, .96, tr) + 1.4 * inner);
+    emi += vec3f(1., .85, .5) * .3 * pow(1. - abs(dot(n, rd)), 4.) * gold();
   } else if (mat == 7.) {                            // the idol: polished gold, the core's seams glowing
     let gl = idol(p).y;
     alb = vec3f(.6, .38, .12);
-    emi += GOLD * gold() * (.03 + 1.6 * gl);
+    let inner = 1. - clamp(map(p + n * .07) / .07, 0., 1.);
+    emi += GOLD * gold() * (.03 + 1.6 * gl + 1.4 * inner);
     emi += vec3f(1., .85, .5) * .35 * pow(1. - abs(dot(n, rd)), 4.) * gold();
     emi += vec3f(1., .8, .45) * .5 * pow(max(dot(reflect(rd, n), normalize(vec3f(0., GY + 4.5, idolZ(p.z)) - p)), 0.), 2.) * gold() * .3;
   }
@@ -4492,6 +4538,13 @@ fn halos(ro: vec3f, rd: vec3f, tmax: f32, cells: i32) -> vec3f {   // the gold i
     if (s < .3 || s > tmax + 2.5) { continue; }
     let o = ro + rd * s - b;
     acc += GOLD * G * (.05 / (1. + dot(o, o) * .5) + .25 / (1. + dot(o, o) * 6.)) * exp(-s * .015);
+    let P = pyAt(floor(ro.z / CL) + f32(i));
+    for (var sd = -1.; sd <= 1.; sd += 2.) {          // and the crowns' glow over the shrines
+      let cb = vec3f(sd * PX, GY + P.top + 4.1, P.z); let cs = dot(cb - ro, rd);
+      if (cs < .3 || cs > tmax + 2.) { continue; }
+      let co = ro + rd * cs - cb;
+      acc += GOLD * G * .04 / (1. + dot(co, co) * .4) * exp(-cs * .015);
+    }
   }
   return acc;
 }
@@ -4509,6 +4562,7 @@ fn ripple(x: vec2f) -> f32 {                         // the canal's surface: slo
   let ryz = rot(u.cam.w) * rd.yz; rd = vec3f(rd.x, ryz);
   let rxz = rot(u.cam.z) * rd.xz; rd = vec3f(rxz.x, rd.y, rxz.y);
   let tmax = 110.;
+  LOD = 0.;
   var t = march(ro, rd, tmax, 120);
   // the canal: a plane under the banks
   var water = false; var tw = 1e4;
@@ -4520,11 +4574,13 @@ fn ripple(x: vec2f) -> f32 {                         // the canal's surface: slo
     let e = .05; let h0 = ripple(wp.xz);
     let n = normalize(vec3f(-(ripple(wp.xz + vec2f(e, 0.)) - h0) / e, 1., -(ripple(wp.xz + vec2f(0., e)) - h0) / e));
     var rrd = reflect(rd, n); rrd.y = abs(rrd.y); let rro = wp + vec3f(0., .02, 0.);
+    LOD = 1.;
     let tr = march(rro, rrd, 80., 60);
     var rc: vec3f;
     if (tr < 80.) { let p = rro + rrd * tr; rc = surface(p, nrm(p), rrd, map2(p).y, false); rc *= exp(-tr * .025); }
     else { rc = sky(rrd); }
     rc += flames(rro, rrd, tr, 4) + halos(rro, rrd, tr, 4);
+    LOD = 0.;
     let F = .06 + .94 * pow(1. - max(dot(n, -rd), 0.), 5.);
     col = mix(vec3f(.004, .001, .001), rc, .35 + .65 * F);
   } else if (t < tmax) {
@@ -4578,12 +4634,13 @@ STUDIES.push({
   id: 'temple', name: 'Temple Canal', scale: 0.5, exposure: 1.0, bloom: 0.16, feedback: 0.9,
   about: 'A canal at night through a city of Aztec step pyramids, braziers and lit shrines, the calendar stone in the smoke: the kick drives the boat and flares the fires, the pad burns the carved frets and turns the stone.',
   init(g) {
-    this.u = new Float32Array(28);
+    this.u = new Float32Array(32);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.pipe = g.fullscreen(TEMPLE_WGSL);
     this.R = { at: 0, kick: null, note: null, z: 0, vel: 0, x: 0, xTo: 0, yaw: 0, yawTo: 0, pit: .04, pitTo: .04, side: 1,
       flare: 0, kl: 0, rx: 0, rz: -99, ra: 9, rs: 0, pd: 0, tone: .3, toneTo: .3, turn: 0, turnTo: 0, burn: 0, n: 0,
-      fa: 0, faTo: 0, fb: 0, fbTo: 0, spin: 0, spinV: 0, gf: 0 };
+      fa: .1, faTo: .1, fb: -.08, fbTo: -.08, spin: 0, spinV: 0, grow: 0,
+      gn: [2.8, 1, 1, 1], gnTo: [2.8, 1, 1, 1] };
   },
   resize(g) { this.bg = g.bind(this.pipe, [this.ub]); },
   cpu(g, F, t, D, pad) {
@@ -4605,8 +4662,11 @@ STUDIES.push({
       R.pd = Math.max(R.pd, v);
       R.toneTo = Math.max(0, Math.min(1, (note.note - 48) / 36));
       R.turnTo += 0.5236 * (1 + (note.note % 3));
-      R.faTo += (rnd() - .5) * 2.4; R.fbTo += (rnd() - .5) * 2.4;          // and refolds the gold idols into a new figure
-      R.gf = Math.max(R.gf, v);
+      const pc = note.note % 12, hh = k => { const x = Math.sin((pc + 1) * k) * 43758.5453; return x - Math.floor(x); };
+      R.faTo = (hh(12.9) - .5) * .7; R.fbTo = (hh(78.2) - .5) * .7;                      // each pitch class its own gold genome
+      R.gnTo = [2.7 + .45 * hh(37.7), .85 + .3 * hh(5.3), .8 + .35 * hh(9.1), .45 + .6 * hh(3.7)];
+      R.grow = Math.max(R.grow, 3 * v);                                    // a hit grows up to three more folds at once
+
     }
     R.vel *= Math.exp(-dt / .7);
     R.z += (R.vel + .9) * dt;                                            // the boat always drifts
@@ -4615,7 +4675,8 @@ STUDIES.push({
     R.flare *= Math.exp(-dt / .5); R.kl *= Math.exp(-dt / .9); R.ra += dt;
     R.pd *= Math.exp(-dt / 2.5); R.tone = glide(R.tone, R.toneTo, 1.2); R.turn = glide(R.turn, R.turnTo, .8);
     R.burn = glide(R.burn, 5.6 * R.pd, R.pd * 5.6 > R.burn ? .45 : 1.5);   // climbs fast, sinks slowly
-    R.fa = glide(R.fa, R.faTo, .5); R.fb = glide(R.fb, R.fbTo, .5); R.gf *= Math.exp(-dt / .35);
+    R.fa = glide(R.fa, R.faTo, .5); R.fb = glide(R.fb, R.fbTo, .5); R.grow *= Math.exp(-dt / 2.5);
+    for (let i = 0; i < 4; i++) R.gn[i] = glide(R.gn[i], R.gnTo[i], .5);
     R.spinV *= Math.exp(-dt / 1.2); R.spin += (R.spinV + .12) * dt;
     // the song: the boom (track 19) flashes the stone, the guitar riff (track 16) feeds the fires
     const N = F.notes ?? []; let boom = 0, riff = 0;
@@ -4629,7 +4690,8 @@ STUDIES.push({
     u.set([R.rx, R.rz, R.ra, R.rs], 12);
     u.set([R.pd, R.tone, R.turn, R.burn], 16);
     u.set([boom, riff, 0, 0], 20);
-    u.set([R.fa, R.fb, R.spin, R.gf], 24);
+    u.set([R.fa, R.fb, R.spin, R.grow], 24);
+    u.set(R.gn, 28);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { g.draw(enc, this.pipe, this.bg); },

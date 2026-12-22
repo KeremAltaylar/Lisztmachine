@@ -137,6 +137,7 @@ refraction = "sampling the frame at a slightly wrong place" ([GameDev.net](https
 | Hard hit → log-polar (spiral) space | [used] | Hertz |
 | Neon cell figure per note (XDoG lines + skin) | [used] | Hertz, section 5 |
 | Gold → orange → red by pitch, gliding | [used] | Hertz "Gold on Ice" |
+| Pitch class → Menger-fold gold genome (scale 2.7-3.15, offset, two turns); hit grows up to 3 folds, faded; inner faces of the holes glow (lantern) | [used] | Doom temple 2026-12-22: idol cores, gate crests, pyramid crowns; their gold lights the scene. Fold scale ≤ 2.2 fills space (solid blobs); 2.5 gives cushions |
 | Blossom overlay in the feedback pass | [rejected] | "approach is so wrong" (and nave has no feedback) |
 | Rings for the pad | [rejected] | 2026-11-20 |
 
