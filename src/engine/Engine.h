@@ -94,7 +94,8 @@ struct Palette
     // "kickbass <dB> <drive> <toneHz> <kickDb>" (Kerem, 2026-12-25: "add good kick for their kick bass, add to it and combine
     // it"): a clean tuned kick drum on the same strike and note, under the driven 808, not through its drive
     float kickHitDb = -200;
-    juce::String kickVoice = "internal/808"; // 6th field (2026-12-25, Naga): the struck voice instead of the 808, e.g. internal/boom
+    juce::String kickVoice = "internal/808"; // 6th field (2026-12-25, Naga): the struck voice instead of the 808, e.g. internal/modal-log
+    int kickVoiceShift = 0;             // 7th field: semitones the voice plays above the E1..D#2 root (the kick drum stays there)
     // "snare <sound> <dB> <mode> [base] [splitDb] [amp 0..1]" (Kerem, 2026-12-19, a trial: "input 2 connected to snare ...
     // I hit a lot to the snare with different velocities"): input 2 plays this sound instead of the drum pad's note.
     // sound: internal/<kind> (as a track's), sfz/..., or a Surge patch. mode: note (the root), chord (root fifth octave),
@@ -656,7 +657,8 @@ private:
     Drive kickDrive_;
     juce::MidiBuffer kickBassMidi_;
     std::vector<float> kickBassBuf_[4]; // 0-1 the 808, 2-3 the kick drum
-    int kickBassNote_ = -1;
+    int kickBassNote_ = -1, kickVoiceNote_ = -1;
+    juce::MidiBuffer kickVoiceMidi_;
     int64_t kickBassLeft_ = 0;
     InternalSynth snareSynth_;
     std::unique_ptr<juce::AudioPluginInstance> snarePlug_;

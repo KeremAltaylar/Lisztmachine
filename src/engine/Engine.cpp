@@ -965,6 +965,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     kickBassDrive = { 0.8f, 2500 };
     kickHitDb = -200;
     kickVoice = "internal/808";
+    kickVoiceShift = 0;
     padMelody = false;
     snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
     snareAmp = { 0, 2500, 0 };
@@ -1071,6 +1072,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             if (tokens.size() >= 4) kickBassDrive.toneHz = juce::jlimit(200.0f, 20000.0f, tokens[3].getFloatValue());
             if (tokens.size() >= 5 && !tokens[4].startsWith("#")) kickHitDb = tokens[4].getFloatValue();
             if (tokens.size() >= 6 && tokens[5].startsWith("internal/")) kickVoice = tokens[5];
+            if (tokens.size() >= 7 && !tokens[6].startsWith("#")) kickVoiceShift = juce::jlimit(-12, 36, tokens[6].getIntValue());
             continue;
         }
         if (tokens[0] == "livefollow" && tokens.size() >= 8)
@@ -1392,7 +1394,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     fbBus_.prepare(sampleRate);
     reverbBus_.setSize(busChannels(*reverb_), maxBlock);
 
-    kickBass_.prepare(sampleRate, internalKind(palette.kickVoice));
+    kickBass_.prepare(sampleRate, internalKind(palette.kickVoice), palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
     kickHit_.prepare(sampleRate, InternalSynth::Kick);
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
@@ -1737,7 +1739,7 @@ void Engine::start(uint64_t seed, int startBar, bool play)
     follow_ = palette_.follow;
     follow_.reset();
     liveHits_ = 0; liveNew_ = 0; liveKick_ = 0; liveAt_ = -1;
-    kickBass_.allOff(); kickHit_.allOff(); kickBassNote_ = -1;
+    kickBass_.allOff(); kickHit_.allOff(); kickBassNote_ = kickVoiceNote_ = -1;
     snareSynth_.allOff(); for (int& n : snareNotes_) n = -1; snareDbOver_ = 0; snareWalk_ = 0; snareEnv_ = 1; snareEnvInc_ = 0;
     {
         const int lock = followLock.load(), lv = lock >= 0 ? lock : 0;
@@ -2390,6 +2392,10 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
                 if (kickBassNote_ >= 0) kickBassMidi_.addEvent(juce::MidiMessage::noteOff(1, kickBassNote_), 0); // a new strike, not a slide
                 kickBassMidi_.addEvent(juce::MidiMessage::noteOn(1, note, kickVel), 0);
                 kickBassNote_ = note;
+                const int vn = note + palette_.kickVoiceShift;
+                if (kickVoiceNote_ >= 0) kickVoiceMidi_.addEvent(juce::MidiMessage::noteOff(1, kickVoiceNote_), 0);
+                kickVoiceMidi_.addEvent(juce::MidiMessage::noteOn(1, vn, kickVel), 0);
+                kickVoiceNote_ = vn;
                 kickBassLeft_ = int64_t(0.75 * kPPQ * samplesPerTick_);
             }
         }
@@ -2397,10 +2403,13 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         {
             kickBassMidi_.addEvent(juce::MidiMessage::noteOff(1, kickBassNote_), 0);
             kickBassNote_ = -1;
+            if (kickVoiceNote_ >= 0) kickVoiceMidi_.addEvent(juce::MidiMessage::noteOff(1, kickVoiceNote_), 0);
+            kickVoiceNote_ = -1;
         }
         float* kb[2] = { kickBassBuf_[0].data(), kickBassBuf_[1].data() };
         for (auto* b : kb) std::fill(b, b + len, 0.0f);
-        kickBass_.render(kickBassMidi_, kb[0], kb[1], len);
+        kickBass_.render(kickVoiceMidi_, kb[0], kb[1], len); // the voice, shifted (the 808: no shift)
+        kickVoiceMidi_.clear();
         const float g = juce::Decibels::decibelsToGain(palette_.kickBassDb);
         for (int c = 0; c < 2; ++c)
         {
