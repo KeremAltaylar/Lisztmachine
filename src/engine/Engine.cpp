@@ -964,6 +964,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     kickBassDb = -200;
     kickBassDrive = { 0.8f, 2500 };
     kickHitDb = -200;
+    kickVoice = "internal/808";
     padMelody = false;
     snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
     snareAmp = { 0, 2500, 0 };
@@ -1069,6 +1070,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             if (tokens.size() >= 3) kickBassDrive.amount = juce::jlimit(0.0f, 1.0f, tokens[2].getFloatValue());
             if (tokens.size() >= 4) kickBassDrive.toneHz = juce::jlimit(200.0f, 20000.0f, tokens[3].getFloatValue());
             if (tokens.size() >= 5 && !tokens[4].startsWith("#")) kickHitDb = tokens[4].getFloatValue();
+            if (tokens.size() >= 6 && tokens[5].startsWith("internal/")) kickVoice = tokens[5];
             continue;
         }
         if (tokens[0] == "livefollow" && tokens.size() >= 8)
@@ -1390,7 +1392,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     fbBus_.prepare(sampleRate);
     reverbBus_.setSize(busChannels(*reverb_), maxBlock);
 
-    kickBass_.prepare(sampleRate, InternalSynth::Bass808);
+    kickBass_.prepare(sampleRate, internalKind(palette.kickVoice));
     kickHit_.prepare(sampleRate, InternalSynth::Kick);
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
