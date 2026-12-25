@@ -963,6 +963,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     follow = {};
     kickBassDb = -200;
     kickBassDrive = { 0.8f, 2500 };
+    kickHitDb = -200;
     padMelody = false;
     snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
     snareAmp = { 0, 2500, 0 };
@@ -1067,6 +1068,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             kickBassDb = tokens[1].getFloatValue();
             if (tokens.size() >= 3) kickBassDrive.amount = juce::jlimit(0.0f, 1.0f, tokens[2].getFloatValue());
             if (tokens.size() >= 4) kickBassDrive.toneHz = juce::jlimit(200.0f, 20000.0f, tokens[3].getFloatValue());
+            if (tokens.size() >= 5 && !tokens[4].startsWith("#")) kickHitDb = tokens[4].getFloatValue();
             continue;
         }
         if (tokens[0] == "livefollow" && tokens.size() >= 8)
@@ -1389,6 +1391,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     reverbBus_.setSize(busChannels(*reverb_), maxBlock);
 
     kickBass_.prepare(sampleRate, InternalSynth::Bass808);
+    kickHit_.prepare(sampleRate, InternalSynth::Kick);
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
     // the snare's voice (the trial): the engine's own sound, an sfz, or a Surge patch
@@ -1732,7 +1735,7 @@ void Engine::start(uint64_t seed, int startBar, bool play)
     follow_ = palette_.follow;
     follow_.reset();
     liveHits_ = 0; liveNew_ = 0; liveKick_ = 0; liveAt_ = -1;
-    kickBass_.allOff(); kickBassNote_ = -1;
+    kickBass_.allOff(); kickHit_.allOff(); kickBassNote_ = -1;
     snareSynth_.allOff(); for (int& n : snareNotes_) n = -1; snareDbOver_ = 0; snareWalk_ = 0; snareEnv_ = 1; snareEnvInc_ = 0;
     {
         const int lock = followLock.load(), lv = lock >= 0 ? lock : 0;
@@ -2396,14 +2399,23 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         float* kb[2] = { kickBassBuf_[0].data(), kickBassBuf_[1].data() };
         for (auto* b : kb) std::fill(b, b + len, 0.0f);
         kickBass_.render(kickBassMidi_, kb[0], kb[1], len);
-        kickBassMidi_.clear();
         const float g = juce::Decibels::decibelsToGain(palette_.kickBassDb);
         for (int c = 0; c < 2; ++c)
         {
             if (kickDrive_.on()) for (int n = 0; n < len; ++n) kb[c][n] = kickDrive_.process(kb[c][n], c);
-            juce::FloatVectorOperations::addWithMultiply(pa[c], kb[c], g, len);
+            for (int n = 0; n < len; ++n) kb[c][n] *= g;
         }
-        for (int n = 0; n < len; ++n) measKickSq += double(kb[0][n] * g) * (kb[0][n] * g);
+        if (palette_.kickHitDb > -100)                    // the kick drum on the same strike and note, clean, summed in
+        {
+            const float gk = juce::Decibels::decibelsToGain(palette_.kickHitDb);
+            float* kh[2] = { kickBassBuf_[2].data(), kickBassBuf_[3].data() };
+            for (auto* b : kh) std::fill(b, b + len, 0.0f);
+            kickHit_.render(kickBassMidi_, kh[0], kh[1], len);
+            for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::addWithMultiply(kb[c], kh[c], gk, len);
+        }
+        kickBassMidi_.clear();
+        for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::add(pa[c], kb[c], len);
+        for (int n = 0; n < len; ++n) measKickSq += double(kb[0][n]) * kb[0][n];
     }
     // The snare's voice (a trial, 2026-12-19): his snare on input 2 plays the palette's sound on the chord heard now, as
     // hard as the hit; under the split a ghost (short), over it an accent (a beat). It shows as the drum pad's note in the
