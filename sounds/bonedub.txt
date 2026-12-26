@@ -6,7 +6,7 @@ pad      -6.0    600  Pads/Ghost Pad           # measured at Bonefire: as loud a
 harm      5.0   1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
 chord     3.9   1000  sfz/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz   # the skank
 bass      0.0   1000  Basses/Deep End          # the round sub; the wobble below is the engine's own low-pass
-drone    16.0   1000  sfz/vsco2/TenorTrombone-sus.sfz   # the soloist: a low trombone, long notes
+drone    13.2   1400  sfz/Weresax/Programs/wcc-bass-sax.sfz   # the soloist (Kerem, 2026-12-26: the trombone "with a darker sounding thing, feed feedback"): a low bass saxophone, darkened, into the feedback bus
 fx       -5.7    286  FX/Unsettler
 metal     0.0   1000  sfz/TubularBells small SFZ+FLAC-20241130/TubularBells small 20241130.sfz
 tick      0.0   6000  internal/none            # Kerem's mix (2026-12-26): the ticks muted
@@ -57,6 +57,7 @@ send drone reverb 0.45
 send metal reverb 0.50
 feedback 0.75 0.95
 feed chord 0.5
+feed drone 0.5
 return feedback 13.3   # Kerem's mix: +10.3
 release pad    5.0
 release harm   5.0
