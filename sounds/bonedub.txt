@@ -9,8 +9,9 @@ bass      0.0   1000  Basses/Deep End          # the round sub; the wobble below
 drone    16.0   1000  sfz/vsco2/TenorTrombone-sus.sfz   # the soloist: a low trombone, long notes
 fx       -5.7    286  FX/Unsettler
 metal     0.0   1000  sfz/TubularBells small SFZ+FLAC-20241130/TubularBells small 20241130.sfz
-tick      0.0   6000  internal/click
+tick      0.0   6000  internal/none            # Kerem's mix (2026-12-26): the ticks muted
 perc      0.0   1000  internal/deep
+sub       0.0   1000  internal/sub             # the pressure (Kerem, 2026-12-26: "a sound that makes the foundation, a pressure sub"): a pure held sine on the root, no wobble
 ground    0.0   1000  internal/modal-log
 body      0.0   1000  internal/modal-skin
 mallet    0.0   1000  internal/modal-kalimba
@@ -20,7 +21,6 @@ boom     -3.0   1000  internal/boom
 
 # not used
 pulse     0.0     60  internal/none
-sub       0.0     60  internal/none
 arp       0.0     60  internal/none
 riff      0.0     60  internal/none
 lead      0.0     60  internal/none
@@ -30,11 +30,12 @@ gain tick     2.0
 gain perc    -6.0
 gain ground -18.0
 gain body   -12.0
-gain mallet  -6.0
-gain texture -14.0
-gain impact  -8.0
-gain fx      -8.0
-crush tick  8 3 0.3
+gain mallet -28.5   # Kerem's mix: -22.5
+gain texture -38.0   # Kerem's mix: -24
+gain impact -13.0   # Kerem's mix: -5
+gain fx       3.0   # Kerem's mix: +11
+gain bass     3.9   # Kerem's mix
+gain drone    7.2   # Kerem's mix: the trombone up
 
 # the bass: smooth, dry, in the middle. Tape warmth only, no grind; the wobble a low resonant low-pass (70-900 Hz) that
 # the composer sweeps at a rate shifting every half bar; glide 30 ms: the sweep curves, it does not step
@@ -56,7 +57,7 @@ send drone reverb 0.45
 send metal reverb 0.50
 feedback 0.75 0.95
 feed chord 0.5
-return feedback 3
+return feedback 13.3   # Kerem's mix: +10.3
 release pad    5.0
 release harm   5.0
 release chord  0.6
@@ -65,7 +66,7 @@ release metal  4.0
 release mallet 2.0
 send all reverb 0.25
 return reverb 14
-return delay 10
+return delay 22     # Kerem's mix: +12
 master 4.0
 hush 3.0
 

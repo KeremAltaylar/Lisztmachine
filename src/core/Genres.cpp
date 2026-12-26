@@ -500,10 +500,11 @@ const G::Spec kBonedub {
     .scene = "bonedub", .title = "Bonedub",
     .bpmLo = 68, .bpmHi = 72, .mode = &kPhrygian, .tonics = { 4, 2, 9, 7, 5 },
     .progs = { { { 0, 0, 1, 0 }, { 0, 5, 0, 6 }, { 0, 3, 1, 0 } } }, .preRoot = 1,
-    .form = { { { "Marrow", 8, .20f, "PTF" }, { "Ossein", 16, .45f, "PBTGD" }, { "Femur", 16, .70f, "PBDTGYW" },
-                { "Hollow", 16, .35f, "PDFT" }, { "Ribcage", 24, .85f, "PBDTGYMHW" }, { "Ash Sermon", 16, .40f, "PBFT" },
-                { "Bonefire", 32, 1.0f, "PSBDTGYMHIW" }, { "Dust Dub", 16, .55f, "PBDFTG" },
-                { "Grave Wax", 24, .95f, "PBDTGYMIW" }, { "Bones", 8, .15f, "PFT" } } },
+    // U, the pressure sub (Kerem, 2026-12-26: "a sound that makes the foundation, a pressure sub"), wherever the bass plays
+    .form = { { { "Marrow", 8, .20f, "PTF" }, { "Ossein", 16, .45f, "PBUTGD" }, { "Femur", 16, .70f, "PBUDTGYW" },
+                { "Hollow", 16, .35f, "PDFT" }, { "Ribcage", 24, .85f, "PBUDTGYMHW" }, { "Ash Sermon", 16, .40f, "PBUFT" },
+                { "Bonefire", 32, 1.0f, "PSBUDTGYMHIW" }, { "Dust Dub", 16, .55f, "PBUDFTG" },
+                { "Grave Wax", 24, .95f, "PBUDTGYMIW" }, { "Bones", 8, .15f, "PFT" } } },
     .pulse = part("", "", ""), // no ghost kick: his real kick ducks the mix
     .metal = part("", "..........1.....", "......1.......2."),
     .tick = part("", "..2...2...2...2.", "..2.2.2...2.2.2."),
@@ -511,7 +512,7 @@ const G::Spec kBonedub {
     .bass = part("x---------------", "x-------....3-2-", "x-..x-.5-.6-5-3-"),
     // the skank: chords on the backbeat, short, into the echo
     .chord = part("", "....x.......x...", "....x.......x.x."),
-    .sub = part("", "", ""),
+    .sub = part("x---------------", "x---------------", "x---------------"), // held a whole bar: the floor, the root
     .ground = part("1...............", "1.........1.....", "1.....1...1....."),
     .body = part("", "....o.......o...", "..o.o...o...o.o."),
     .mallet = part("", "1.......3.......", "1...3...2...5..."),
