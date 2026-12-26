@@ -1,0 +1,76 @@
+# Lisztmachine sound palette: Bonedub (2026-12-26, Kerem: "a dark powerful bassy atmospheric dub, a wobbling sub, rich
+# dark bass and parts with it"; "mean, sinister, dark, body-moving wobble basses, smooth and shifty, not very edgy").
+# Composed by GenreComposer (kBonedub, Genres.cpp). Levels are first guesses: not yet heard, Kerem sets them at the kit.
+# part   gain   bright  patch
+pad       0.0    600  Pads/Ghost Pad
+harm      5.0   1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
+chord     3.9   1000  sfz/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz   # the skank
+bass      0.0   1000  Basses/Deep End          # the round sub; the wobble below is the engine's own low-pass
+drone    16.0   1000  sfz/vsco2/TenorTrombone-sus.sfz   # the soloist: a low trombone, long notes
+fx       -5.7    286  FX/Unsettler
+metal     0.0   1000  sfz/TubularBells small SFZ+FLAC-20241130/TubularBells small 20241130.sfz
+tick      0.0   6000  internal/click
+perc      0.0   1000  internal/deep
+ground    0.0   1000  internal/modal-log
+body      0.0   1000  internal/modal-skin
+mallet    0.0   1000  internal/modal-kalimba
+texture   0.0   1000  internal/modal-crackle     # the vinyl
+impact    0.0   1000  internal/modal-plate
+boom     -3.0   1000  internal/boom
+
+# not used
+pulse     0.0     60  internal/none
+sub       0.0     60  internal/none
+arp       0.0     60  internal/none
+riff      0.0     60  internal/none
+lead      0.0     60  internal/none
+
+gain metal   -2.0
+gain tick     2.0
+gain perc    -6.0
+gain ground -18.0
+gain body   -12.0
+gain mallet  -6.0
+gain texture -14.0
+gain impact  -8.0
+gain fx      -8.0
+crush tick  8 3 0.3
+
+# the bass: smooth, dry, in the middle. Tape warmth only, no grind; the wobble a low resonant low-pass (70-900 Hz) that
+# the composer sweeps at a rate shifting every half bar; glide 30 ms: the sweep curves, it does not step
+drive bass 0.20 3000
+glide bass 0.03
+wobble bass 70 900
+release bass 0.8
+duck bass 0.20
+
+# the dub: the skank and the metal thrown into long filtered echoes, the reverb is the room
+delay chord  0.75 0.60 0.40
+delay drone  1.5  0.50 0.30
+delay metal  0.75 0.60 0.40 throws
+delay perc   1.0  0.55 0.35 throws
+delay impact 1.5  0.60 0.45 throws
+delay mallet 0.75 0.45 0.25
+send chord reverb 0.35
+send drone reverb 0.45
+send metal reverb 0.50
+feedback 0.75 0.95
+feed chord 0.5
+return feedback 3
+release pad    5.0
+release harm   5.0
+release chord  0.6
+release drone  3.5
+release metal  4.0
+release mallet 2.0
+send all reverb 0.25
+return reverb 14
+return delay 10
+master 4.0
+hush 3.0
+
+# ---- His drums play it. Input 1: his kick is a clean thump (the kick drum layer only: the 808 muted, its voice none),
+# so it never fights the bassline. Input 2: his snare plays the drum pad's voice as a long melody in the song's key.
+kickbass -60 0 2500 -6 internal/none
+drumpad 0.0 Pads/Semihaunt
+padmelody

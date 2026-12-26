@@ -489,6 +489,52 @@ const G::Spec kBasilica {
 // layer by layer as he plays, the machine's percussion stepping back where he plays dense. Its sounds are Hollow
 // Wake's for now. A Swans-like slow crescendo: one minor progression returning, i VI III VII, the drone guitar
 // re-picking, the choir and the cello singing long notes over it. Moderate tempo, so he can drive it or hold it.
+// ---- 2026-12-26 (Kerem: "a totally new song, a dark powerful bassy atmospheric dub, a wobbling sub, rich dark bass and
+// parts with it; the name is bonedub"; then "mean and sinisterest and dark and body-moving wobble basses, smooth and
+// shifty, not very edgy"): heavy sound-system dub, after King Tubby, Jah Shaka and The Bug's slow pressure. 70 bpm,
+// phrygian (the flat second leaning on the root), the loud parts locrian (the flat fifth as well) on the storm
+// progression. The bass carries the song: a round sub in the middle, dry, its own line in every part, its filter
+// wobbling at a rate that shifts every half bar. Sparse skanks into the echo, a trombone low and long, the drop parts
+// (Hollow, Ash Sermon) the dub-out: the band pulled away, the echoes left. His kick a clean thump, his snare the pad.
+const G::Spec kBonedub {
+    .scene = "bonedub", .title = "Bonedub",
+    .bpmLo = 68, .bpmHi = 72, .mode = &kPhrygian, .tonics = { 4, 2, 9, 7, 5 },
+    .progs = { { { 0, 0, 1, 0 }, { 0, 5, 0, 6 }, { 0, 3, 1, 0 } } }, .preRoot = 1,
+    .form = { { { "Marrow", 8, .20f, "PTF" }, { "Ossein", 16, .45f, "PBTGD" }, { "Femur", 16, .70f, "PBDTGYW" },
+                { "Hollow", 16, .35f, "PDFT" }, { "Ribcage", 24, .85f, "PBDTGYMHW" }, { "Ash Sermon", 16, .40f, "PBFT" },
+                { "Bonefire", 32, 1.0f, "PSBDTGYMHIW" }, { "Dust Dub", 16, .55f, "PBDFTG" },
+                { "Grave Wax", 24, .95f, "PBDTGYMIW" }, { "Bones", 8, .15f, "PFT" } } },
+    .pulse = part("", "", ""), // no ghost kick: his real kick ducks the mix
+    .metal = part("", "..........1.....", "......1.......2."),
+    .tick = part("", "..2...2...2...2.", "..2.2.2...2.2.2."),
+    .perc = part("", "........1.......", "....1.......1..."),
+    .bass = part("x---------------", "x-------....3-2-", "x-..x-.5-.6-5-3-"),
+    // the skank: chords on the backbeat, short, into the echo
+    .chord = part("", "....x.......x...", "....x.......x.x."),
+    .sub = part("", "", ""),
+    .ground = part("1...............", "1.........1.....", "1.....1...1....."),
+    .body = part("", "....o.......o...", "..o.o...o...o.o."),
+    .mallet = part("", "1.......3.......", "1...3...2...5..."),
+    .texture = part("x---------------", "x---------------", "x-------x-------"),
+    .arpLo = 55, .arpHi = 79, .percLo = 33, .percHi = 48, .ext = 0, .hook = false,
+    .swing = .12f, .summit = G::Summit::Theme,
+    .lead = G::Drone, .leadLo = 46, .leadHi = 65, .sing = true, .pedal = true, // the trombone, low
+    .wobble = 4, .darkMode = &kLocrian, .darkProg = { 0, 4, 1, 0 }, // the root, the flat fifth, the flat second
+    // the parts' basslines (two bars each; 1-8 the scale degrees, - holds, . rests): space between the notes, the
+    // flat second and (locrian, in the loud parts) the flat fifth leaning on the root
+    .secBass = { nullptr,
+                 "x-------....3-2-x-------..7-....",   // Ossein: the root, falling back to it
+                 "x-..x-.5-.6-5-3-x-..x-...7-8-...",   // Femur: it starts to walk
+                 nullptr,                               // Hollow: the drop, no bass
+                 "x---.2--x-..5---x---.2--6-5-2-..",   // Ribcage: the flat second and fifth
+                 "x---------------........5---2---",   // Ash Sermon: one long note, slow wobble
+                 "x-.2x-..5-.6-5-.x-.2x-..8-7-5-2-",   // Bonefire: the full line
+                 "x-------3---2---x---------..7-..",   // Dust Dub
+                 "x--2--x-..5--2--x--2--x-.6-5-2-.",   // Grave Wax
+                 nullptr },
+    .shifty = true,
+};
+
 const G::Spec kSummon {
     .scene = "summon", .title = "Summoning",
     .bpmLo = 104, .bpmHi = 108, .mode = &kAeolian, .tonics = { 4, 9, 2, 11, 7 },
@@ -527,7 +573,7 @@ const std::vector<const G::Spec*>& GenreComposer::all()
 
 const std::vector<const G::Spec*>& GenreComposer::extra()
 {
-    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica, &kSummon };
+    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica, &kSummon, &kBonedub };
     return v;
 }
 
@@ -901,8 +947,25 @@ void GenreComposer::emitAutomation(int bar, std::vector<Event>& out)
     const float e0 = energyAt(bar), e1 = bar + 1 < totalBars() ? energyAt(bar + 1) : e0;
     const bool next = bar + 1 < totalBars();
     const bool rise = next && sectionAt(bar + 1).energy > sec.energy;
-    const bool wobbles = spec_.wobble > 0 && sec.energy >= .6f && active(Bass, bar) && !attackBar(bar);
-    if (wobbles) // Culprate's growl: the bass's filter opening and closing on the grid
+    const bool wobbles = spec_.wobble > 0 && sec.energy >= (spec_.shifty ? .35f : .6f) && active(Bass, bar) && !attackBar(bar);
+    if (wobbles && spec_.shifty) // Bonedub: the rate shifts every half bar, smooth (24 points a beat, the palette's glide)
+    {
+        static constexpr double kRates[][2] = { { .5, .5 }, { 1, 1 }, { 2, 2 }, { 3, 3 }, { 1, 3 }, { 2, 1 } }; // cycles a beat, for its two beats
+        const double depth = .5 + .35 * e0, base = -.35 + .45 * e0;
+        for (int half = 0; half < 2; ++half)
+        {
+            uint64_t z = uint64_t(bar * 2 + half + 1) * 0x9E3779B97F4A7C15ull ^ uint64_t(tonicPc_ + 1) * 0xBF58476D1CE4E5B9ull;
+            z = (z ^ (z >> 31)) * 0x94D049BB133111EBull; z ^= z >> 29;
+            const int choices = e0 < .5f ? 2 : e0 < .8f ? 4 : 6; // calmer: the slow lean and one a beat only
+            const auto& r = kRates[z % uint64_t(choices)];
+            double phase = 0;
+            for (int beat = 0; beat < 2; ++beat)
+                for (int k = 0; k < 24; ++k, phase += kTwoPi * r[beat] / 24)
+                    out.push_back({ t0 + ((half * 2 + beat) * 24 + k) * (kPPQ / 24), Event::Filter, uint8_t(Bass), 0,
+                                    float(std::clamp(base + depth * std::cos(phase), -1.0, 1.0)) });
+        }
+    }
+    else if (wobbles) // Culprate's growl: the bass's filter opening and closing on the grid
     {
         const int cycle = spec_.wobble * (sec.energy >= .95f ? 1 : 2);
         for (int s = 0; s < 16; ++s)
@@ -1186,7 +1249,12 @@ void GenreComposer::emitPart(int track, const Part& part, int bar, std::vector<E
         throwIt(t0 + 15 * six, .5f);
     }
 
-    const Pat& pat = part.tier[size_t(tier(bar))];
+    const char* own = nullptr; // the part's own bassline (Bonedub)
+    if (track == Bass)
+        for (size_t f = 0; f < spec_.form.size() && spec_.form[f].name; ++f)
+            if (std::strcmp(spec_.form[f].name, sec.name) == 0) own = spec_.secBass[f];
+    const Pat ownPat { own ? own : "", 16 };
+    const Pat& pat = own ? ownPat : part.tier[size_t(tier(bar))];
     const int len = int(std::strlen(pat.s));
     if (len == 0) return;
     const int P = pat.perBar;

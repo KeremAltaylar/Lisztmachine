@@ -122,7 +122,7 @@ int main()
                   }), "%s: same seed must give the same piece", spec->scene);
             const double minutes = c.totalBars() * 4 / c.bpm();
             // Doom, the concert's last song since 2026-11-25, runs about 10 min (its new parts); Halftime cut to about 3 (Kerem); Liquid and Ecstatic a minute shorter (2026-11-26)
-            CHECK(minutes > (std::string(spec->scene) == "halftime" || std::string(spec->scene) == "jungle" || std::string(spec->scene) == "ecstatic" ? 2.8 : 3.5) && minutes < (std::string(spec->scene) == "doom" ? 11 : std::string(spec->scene) == "basilica" ? 10 : 6), "%s length %.1f min (the concert is about 43)", spec->scene, minutes);
+            CHECK(minutes > (std::string(spec->scene) == "halftime" || std::string(spec->scene) == "jungle" || std::string(spec->scene) == "ecstatic" ? 2.8 : 3.5) && minutes < (std::string(spec->scene) == "doom" || std::string(spec->scene) == "bonedub" ? 11 : std::string(spec->scene) == "basilica" ? 10 : 6), "%s length %.1f min (the concert is about 43)", spec->scene, minutes);
             std::map<std::pair<int, int>, int> held;
             int notes[G::kGenreTracks] = {}, slides = 0, subHeld = 0;
             // a walk's approach may leave the key: by a half step into the track's next note
@@ -179,7 +179,7 @@ int main()
                 CHECK(booms > c.totalBars() / 4 && booms < c.totalBars() * 2, "%s: %d low hits in %d bars", spec->scene, booms, c.totalBars());
             }
             const bool padOnly = std::string(spec->scene) == "summon"; // the pad alone: his kick and pad play the rest
-            if (!padOnly) CHECK(slides > 10, "%s: the 808 never slides (%d)", spec->scene, slides);
+            if (!padOnly && std::string(spec->scene) != "bonedub") CHECK(slides > 10, /* Bonedub: no 808, the bass is the sub */ "%s: the 808 never slides (%d)", spec->scene, slides);
             CHECK(notes[G::Harm] > 20, "%s: the choir never sings", spec->scene);
             // the fills throw their last hit into the echo
             const auto throws = std::count_if(ev.begin(), ev.end(), [](auto& x) { return x.type == Event::Throw && x.value > 0; });

@@ -275,6 +275,11 @@ const PIECES = {
   naga: { name: 'Naga Diablo', study: 'night', strobeBeats: 1, media: 'media/naga1', ranges: [[36, 86], [22, 64], [33, 64], [55, 80]],
     world: { name: 'One Red', lo: [0.1, 0.0, 0.01], hi: [1.0, 0.35, 0.28],                 // a single dark red (Kerem, 2026-12-06)
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
+  // 2026-12-26: Bonedub (Kerem: "a dark powerful bassy atmospheric dub"): a first look, live from the app only (no
+  // recording yet): smoke and bone, the bass the size of everything
+  bonedub: { name: 'Bonedub', study: 'horizon', strobeBeats: 2, ranges: [[36, 86], [28, 64], [33, 64], [46, 72]],
+    world: { name: 'Bone Smoke', lo: [0.06, 0.05, 0.04], hi: [0.92, 0.86, 0.72],     // soot black, bone white, one ember
+      palette: [[0.92, 0.86, 0.72], [0.6, 0.55, 0.45], [0.95, 0.35, 0.12], [1, 0.97, 0.9], [0.3, 0.27, 0.22], [0.75, 0.2, 0.08]] } },
   mycelium: { name: 'Mycelium', study: 'dust', strobeBeats: 1, media: 'media/mycelium1', ranges: [[36, 86], [22, 64], [48, 88], [48, 72]],
     world: { name: 'Spore', lo: [0.1, 0.16, 0.08], hi: [0.9, 1.0, 0.7],              // rot green, spore yellow, a bruise of violet
       palette: [[0.8, 1, 0.5], [1, 0.95, 0.6], [0.4, 0.6, 0.25], [1, 1, 0.9], [0.6, 0.35, 0.7], [0.95, 0.8, 0.4]] } },
@@ -310,6 +315,7 @@ const BODIES = {
   ossuary:       { pad: 'light', harm: 'colour', lead: 'camera', arp: 'glow', riff: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the organ lights, the voice steers
   phantasmagoria:{ pad: 'light', harm: 'colour', lead: 'camera', chord: 'glow', arp: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the accordion glows, the ocarina steers
   basilica:      { pad: 'light', harm: 'colour', lead: 'camera', arp: 'glow', riff: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the three worlds' voices
+  bonedub:       { pad: 'light', harm: 'colour', drone: 'camera', chord: 'glow', mallet: 'speed', bass: 'size', boom: 'shock' },   // the trombone steers, the skank glows, the bass is the size
   mycelium:      { pad: 'light', harm: 'colour', lead: 'camera', mallet: 'glow', arp: 'speed', bass: 'size', sub: 'gravity', boom: 'shock' },   // the marimba drives, the kalimba glows
 };
 for (const k in BODIES) PIECES[k].body = BODIES[k];

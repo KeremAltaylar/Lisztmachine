@@ -120,6 +120,11 @@ public:
     struct MotifNote { int8_t step, len, deg; float vel; };
     std::array<MotifNote, 16> motif {};
     int motifN = 0;
+    // Bonedub (Kerem, 2026-12-26: "mean, sinister, dark and body-moving wobble basses, but smooth and shifty, not very
+    // edgy"): every part its own bassline (secBass, by the form's order; nullptr: the tiers'), and a wobble that shifts:
+    // its rate changes every half bar (a slow lean, one a beat, eighths, triplets) and it also wobbles in the calmer parts
+    std::array<const char*, 10> secBass {};
+    bool shifty = false;
     };
     // the hook: sixteenths over two bars, degrees above the chord's root
     struct Note { int step, len, deg; float vel; };

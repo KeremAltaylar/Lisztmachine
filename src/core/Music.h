@@ -50,6 +50,7 @@ inline constexpr Mode kHarmonicMinor     { "harmonic minor",    { 0, 2, 3, 5, 7,
 inline constexpr Mode kMelodicMinor      { "melodic minor",     { 0, 2, 3, 5, 7, 9, 11 } };
 inline constexpr Mode kPhrygianDominant  { "phrygian dominant", { 0, 1, 4, 5, 7, 8, 10 } };
 inline constexpr Mode kHungarianMinor    { "hungarian minor",   { 0, 2, 3, 6, 7, 8, 11 } };
+inline constexpr Mode kLocrian           { "locrian",           { 0, 1, 3, 5, 6, 8, 10 } }; // the flat fifth too (Bonedub's loud parts)
 
 inline int floorDiv(int a, int b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 
