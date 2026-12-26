@@ -2,7 +2,7 @@
 # dark bass and parts with it"; "mean, sinister, dark, body-moving wobble basses, smooth and shifty, not very edgy").
 # Composed by GenreComposer (kBonedub, Genres.cpp). Levels are first guesses: not yet heard, Kerem sets them at the kit.
 # part   gain   bright  patch
-pad       0.0    600  Pads/Ghost Pad
+pad      -6.0    600  Pads/Ghost Pad           # measured at Bonefire: as loud as the bass (rms -14.7 vs -15.0); the bass must lead
 harm      5.0   1000  sfz/SynthPadChoir SFZ+FLAC-20200516/SynthPadChoir 20200516.sfz
 chord     3.9   1000  sfz/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz   # the skank
 bass      0.0   1000  Basses/Deep End          # the round sub; the wobble below is the engine's own low-pass
