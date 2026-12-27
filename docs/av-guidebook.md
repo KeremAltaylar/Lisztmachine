@@ -220,6 +220,18 @@ red lamp far ahead backlighting the fog (the kick flares it, the song's footstep
 the corridor is a silhouette. Snare: twists and re-knots the ribs (pitch), stains the red toward ember, stands a
 long-armed figure ahead until its note dies. Grade: pow 1.3 for deep blacks, soft shoulder, film grain, dark corners.
 
+### 5.9 Relic collage: cut-outs as the parts of generative figures (Bonedub, 2026-12-27) **[used]**
+His ask: real things, not abstract shapes; photos "deconstructed", cut along the object's own outline ("if there is a
+tree you cut the tree's shape"), the pieces becoming parts of procedural, recursive, feedback figures. 31 public-domain
+Commons photos cut with rembg (isnet-general-use; tools/cutouts.py; a cut covering <2% or >90% of the frame is skipped),
+512 px transparent squares in a mipmapped texture array, drawn as instanced quads with premultiplied "over" blending
+(never additive: the pieces must occlude, not burn white), big pieces underneath. Figures rebuilt every frame on the
+CPU: a recursive tree (each branch a bone, skulls/shells at the tips, depth 4-7 by energy), a golden-angle bloom, a
+k-fold mandala with mirrored alternates, a double spine, a droste of rings falling in forever. Kick: springs throw the
+pieces outward (about 1 Hz, settles in 1.5 s), push-in and turn, a dim light lift (capped .85). Snare: a new figure
+(symmetry k and spread from the pitch), the pieces glide into it (tau .07 + .75 * morph). First kick tuning burned the
+frame cream-white (push .16, light +.5); halved. Photos keep 80-100% of their own colour.
+
 ### 5.7 A picture lit by the drums (Naga) **[rejected 2026-12-21]** (paintings under a confessional screen, shards, tiles: "not aesthetic and visually attractive at all"; also Red Blind's tiles/slats/fixed shapes rejected)
 Inside the study's own one-red ramp: picture luma (levels stretched) × the kick's lamp (on at once, ~5 s fade) with a
 raking light on the relief (normal from the luma gradient, angle swung by each kick, glides τ 1.1 s); each kick also
