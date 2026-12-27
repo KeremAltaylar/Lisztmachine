@@ -122,5 +122,137 @@
 {
 "f": "31.png",
 "k": "bird"
+},
+{
+"f": "32.png",
+"k": "statue"
+},
+{
+"f": "33.png",
+"k": "statue"
+},
+{
+"f": "34.png",
+"k": "statue"
+},
+{
+"f": "35.png",
+"k": "statue"
+},
+{
+"f": "36.png",
+"k": "statue"
+},
+{
+"f": "37.png",
+"k": "unused"
+},
+{
+"f": "38.png",
+"k": "plaster"
+},
+{
+"f": "39.png",
+"k": "plaster"
+},
+{
+"f": "40.png",
+"k": "plaster"
+},
+{
+"f": "41.png",
+"k": "brick"
+},
+{
+"f": "42.png",
+"k": "stone"
+},
+{
+"f": "43.png",
+"k": "stone"
+},
+{
+"f": "44.png",
+"k": "stone"
+},
+{
+"f": "45.png",
+"k": "cobble"
+},
+{
+"f": "46.png",
+"k": "window"
+},
+{
+"f": "47.png",
+"k": "window"
+},
+{
+"f": "48.png",
+"k": "window"
+},
+{
+"f": "49.png",
+"k": "window"
+},
+{
+"f": "50.png",
+"k": "window"
+},
+{
+"f": "51.png",
+"k": "window"
+},
+{
+"f": "52.png",
+"k": "window"
+},
+{
+"f": "53.png",
+"k": "balcony"
+},
+{
+"f": "54.png",
+"k": "door"
+},
+{
+"f": "55.png",
+"k": "door"
+},
+{
+"f": "56.png",
+"k": "door"
+},
+{
+"f": "57.png",
+"k": "cornice"
+},
+{
+"f": "58.png",
+"k": "unused"
+},
+{
+"f": "59.png",
+"k": "column"
+},
+{
+"f": "60.png",
+"k": "unused"
+},
+{
+"f": "61.png",
+"k": "lamp"
+},
+{
+"f": "62.png",
+"k": "lamp"
+},
+{
+"f": "63.png",
+"k": "lamp"
+},
+{
+"f": "64.png",
+"k": "lamp"
 }
 ]

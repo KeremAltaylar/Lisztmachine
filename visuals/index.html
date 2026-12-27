@@ -4178,6 +4178,7 @@ STUDIES.push({
 const RELIC_WGSL = /* wgsl */`
 struct U { res: vec2f, t: f32, sat: f32, tint: vec4f, bl: vec4f };    // bl: the backlight on screen (x, y), its glow, 0
 @group(0) @binding(0) var<uniform> u: U;
+fn dz(zc: f32) -> f32 { return (zc - .3) * .5 / zc; }                   // depth, the same as the buildings'
 @group(0) @binding(1) var pics: texture_2d_array<f32>;
 @group(0) @binding(2) var smp: sampler;
 const KEY = vec3f(1., .9, .76); const RIM = vec3f(1., .5, .2);
@@ -4191,7 +4192,7 @@ struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @i
   let p = vec2f(e.x * a.z * b.w, e.y * a.z);
   let r = vec2f(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
   var o: VO;
-  o.p = vec4f((a.x + r.x) * u.res.y / u.res.x, a.y + r.y, 0., 1.);
+  o.p = vec4f((a.x + r.x) * u.res.y / u.res.x, a.y + r.y, dz(d.y), 1.);
   o.uv = vec2f(e.x * .5 + .5, .5 - e.y * .5); o.L = i32(b.x); o.a = b.y; o.amb = b.z;
   // the light's direction into the picture's own frame: turned back by its angle, mirrored with it, y down like its uv
   let lx = c.x * ca + c.y * sa; let ly = -c.x * sa + c.y * ca;
@@ -4231,29 +4232,82 @@ fn ht(uv: vec2f, L: i32) -> vec2f {                                      // reli
   c *= .94 + .12 * n;                                                    // grain in the fog
   return vec4f(c, 1.);
 }`;
+
+// The streets (2026-12-27, Kerem: "I meant streets, buildings, trees or statues, a 3D space ... don't do one photo
+// a building, use these ones, stack them and establish these 3D spaces"): every building is stacked of parts cut from
+// public-domain photographs (a wall of stone, brick or plaster; windows floor by floor; a door; a cornice; statues on
+// the roof), each part a true plane in perspective. Lit by the key light and the street lamps, per pixel; fog in depth.
+const WALL_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, sat: f32, tint: vec4f, bl: vec4f, cam: vec4f, key: vec4f, lamp: array<vec4f, 8> };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var pics: texture_2d_array<f32>;
+@group(0) @binding(2) var smp: sampler;                                  // mirror-repeat: a wall is its photograph tiled
+const KEY = vec3f(1., .9, .76); const LAMP = vec3f(1., .62, .3);
+struct WO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) L: i32, @location(2) a: f32,
+  @location(3) vp: vec3f, @location(4) @interpolate(flat) n: vec3f, @location(5) lit: f32 };
+// a: a corner (view space), picture; b: the corner along u, alpha; c: the corner up v, light; d: u and v repeats, offsets
+@vertex fn vsW(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f, @location(3) d: vec4f) -> WO {
+  var q = array<vec2f, 6>(vec2f(0., 0.), vec2f(1., 0.), vec2f(0., 1.), vec2f(0., 1.), vec2f(1., 0.), vec2f(1., 1.));
+  let e = q[vi]; let p = a.xyz + (b.xyz - a.xyz) * e.x + (c.xyz - a.xyz) * e.y;
+  let zc = u.cam.x - p.z;
+  var o: WO;
+  o.p = vec4f(p.x * u.cam.x * u.res.y / u.res.x, p.y * u.cam.x, (zc - .3) * .5, zc);
+  o.uv = vec2f(e.x * d.x + d.z, (1. - e.y) * d.y + d.w); o.L = i32(a.w); o.a = b.w; o.lit = c.w; o.vp = p;
+  var n = normalize(cross(b.xyz - a.xyz, c.xyz - a.xyz));
+  if (dot(n, vec3f(0., 0., u.cam.x) - a.xyz) < 0.) { n = -n; }           // the side the camera sees
+  o.n = n;
+  return o;
+}
+@fragment fn fsW(i: WO) -> @location(0) vec4f {
+  let t = textureSample(pics, smp, i.uv, i.L);
+  if (t.a < .45) { discard; }                                            // cut along the part's own outline
+  let lum = dot(t.rgb, vec3f(.3, .59, .11));
+  let base = mix(vec3f(lum), t.rgb, u.sat) * u.tint.rgb;
+  let zc = u.cam.x - i.vp.z;
+  let fog = exp(-max(0., zc - 3.) * u.cam.y);
+  let kd = u.key.xyz - i.vp; let kl = length(kd);
+  var light = vec3f(u.cam.z) + KEY * u.key.w * max(dot(i.n, kd / kl), 0.) / (1. + .06 * kl * kl);
+  for (var j = 0; j < 8; j++) {                                          // pools of lamplight down the street
+    let l = u.lamp[j]; if (l.w <= 0.) { continue; }
+    let ld = l.xyz - i.vp; let dl = length(ld);
+    light += LAMP * l.w * (.2 + .8 * max(dot(i.n, ld / dl), 0.)) / (1. + .9 * dl * dl);
+  }
+  var c = base * light * fog * i.lit;
+  c = c / (1. + c * .55);                                                // never white
+  return vec4f(c * i.a, i.a);
+}`;
 STUDIES.push({
   id: 'relic', name: 'Relic Collage', scale: 1, exposure: 1.0, bloom: 0.06, feedback: 0.8, ownLook: true,   // the trails drain back to black
-  about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees, ravens) are the parts of generative figures in 3D: a branching tree, a bloom, a mandala, a spine, a tunnel of rings. A camera flies round them; a key light rakes them and a backlight rims them. The kick throws the pieces, the camera and the light; the snare rebuilds the figure.',
+  about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees, ravens) are the parts of generative figures in 3D: a branching tree, a bloom, a mandala, a spine, a tunnel of rings. A camera flies round them; a key light rakes them and a backlight rims them. The figures stand in streets, an avenue, a square and an arcade built of parts cut from photographs (walls, windows, doors, cornices, columns, statues, lamps). The kick throws the pieces, the camera and the light and walks on down the street; the snare rebuilds the figure.',
   init(g) {
     const dev = g.device, MAX = this.MAX = 1400;
     this.inst = new Float32Array((MAX + 1600) * 16);                   // the figure's pieces and the space's
     this.ib = dev.createBuffer({ size: this.inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    this.u = new Float32Array(12);
+    this.u = new Float32Array(52);
+    this.wi = new Float32Array(3000 * 16);                              // the buildings' parts
+    this.wb = dev.createBuffer({ size: this.wi.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     this.ub = dev.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = dev.createShaderModule({ code: RELIC_WGSL });
     const OVER = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
     const at = k => ({ shaderLocation: k, offset: k * 16, format: 'float32x4' });
+    const look = { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' };   // the pieces: hidden behind a building
     this.pipe = dev.createRenderPipeline({ layout: 'auto',
       vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 64, stepMode: 'instance', attributes: [at(0), at(1), at(2), at(3)] }] },
-      fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float', blend: OVER }] } });
+      fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float', blend: OVER }] }, depthStencil: look });
     this.bgPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vsBg' },
-      fragment: { module: mod, entryPoint: 'fsBg', targets: [{ format: 'rgba16float' }] } });
+      fragment: { module: mod, entryPoint: 'fsBg', targets: [{ format: 'rgba16float' }] }, depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' } });
+    const wm = dev.createShaderModule({ code: WALL_WGSL });
+    this.wallPipe = dev.createRenderPipeline({ layout: 'auto',
+      vertex: { module: wm, entryPoint: 'vsW', buffers: [{ arrayStride: 64, stepMode: 'instance', attributes: [at(0), at(1), at(2), at(3)] }] },
+      fragment: { module: wm, entryPoint: 'fsW', targets: [{ format: 'rgba16float', blend: OVER }] },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' } });
+    this.smpR = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'mirror-repeat', addressModeV: 'mirror-repeat', maxAnisotropy: 8 });
     const S = 512, LV = 6;
-    this.tex = dev.createTexture({ size: [S, S, 32], mipLevelCount: LV, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    this.tex = dev.createTexture({ size: [S, S, 64], mipLevelCount: LV, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     this.tv = this.tex.createView({ dimension: '2d-array' });
     this.smp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
     this.kinds = {}; this.n = 0;                                         // kind -> its pictures' layers
-    fetch('cells/bonedub/list.json').then(r => r.json()).then(list => list.slice(0, 32).forEach((it, k) =>
+    fetch('cells/bonedub/list.json').then(r => r.json()).then(list => list.slice(0, 64).forEach((it, k) =>
       fetch('cells/bonedub/' + it.f).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => createImageBitmap(b, { premultiplyAlpha: 'none' })).then(async bm => {
         for (let l = 0; l < LV; l++) {
           const w = S >> l, rs = await createImageBitmap(bm, { resizeWidth: w, resizeHeight: w, resizeQuality: 'high', premultiplyAlpha: 'none' });
@@ -4265,7 +4319,8 @@ STUDIES.push({
     this.R = { at: 0, kick: null, note: null, form: 0, seed: 1, k: 5, spread: .5, sec: '', morph: 0, sn: 0, flare: 0, push: 0,
       yaw: 0, yawV: 0, swing: 0, swingTo: 0, n: 0 };
   },
-  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); this.bgBg = g.bind(this.bgPipe, [this.ub]); },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); this.bgBg = g.bind(this.bgPipe, [this.ub]); this.wg = g.bind(this.wallPipe, [this.ub, this.tv, this.smpR]);
+    this.depth?.destroy(); this.depth = g.device.createTexture({ size: [g.W, g.H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT }); },
   // A picture of a kind (falls back to any): the same seed and slot always the same picture, so a figure keeps its look.
   pic(kinds, s) {
     for (const k of kinds) { const a = this.kinds[k]; if (a?.length) return a[Math.floor(s * 997) % a.length]; }
@@ -4360,47 +4415,85 @@ STUDIES.push({
     if (m === 4) { const k = .14 * A * Math.exp(-(beat % 1) * 3.5); return [x * k, y * k, z * k + .1 * k]; }
     return [0, 0, 0];
   },
-  // The spaces (2026-12-27, Kerem: "can you establish the environments and spaces from these components as well?"):
-  // built of the same cut-outs, round the figure in the world, the camera inside them. 0 an ossuary (a round wall of
-  // skulls stacked into the dark, bones on the floor), 1 a dead forest (bare trees all round, ravens circling over),
-  // 2 a dome of skulls and bones overhead, 3 a field of shells and bones to the horizon, skeletons standing far off.
-  // Targets [x, y, z, half size, angle, picture, mirror, light]. One per part of the song.
-  environ(kind, t, seed) {
-    const E = [], FL = -1.45, h = x => { const v = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
-    const put = (x, y, z, s, a, kinds, slot, m = 1, lit = 1) => { const L = this.pic(kinds, h(slot)); if (L >= 0 && E.length < 1500) E.push([x, y, z, s, a, L, m, lit]); };
-    const ravens = (n, r0, y0) => { for (let i = 0; i < n; i++) {
-      const rr = r0 + h(i + 40) * 3, a = t * (.12 + .1 * h(i + 50)) * (i % 2 ? 1 : -1) + h(i + 60) * 6.283, y = y0 + h(i + 80) * 1.2 + .15 * Math.sin(t * 1.3 + i);
-      put(Math.cos(a) * rr, y, Math.sin(a) * rr, .17, .2 * Math.sin(t * 2 + i), ['bird'], 140 + i % 3, (i % 2 ? 1 : -1), .8); } };
-    const ground = (n, r0, r1, kinds) => { for (let i = 0; i < n; i++) {
-      const rr = r0 + Math.pow(h(i + 900), .7) * (r1 - r0), a = h(i + 700) * 6.283;
-      put(Math.cos(a) * rr, FL, Math.sin(a) * rr, .1 + .08 * h(i + 800), h(i + 600) * 6.283, kinds, 150 + i % 9, 1, .75); } };
-    if (kind === 0) {
-      const R0 = 5.6, rows = 8, per = 44;
-      for (let r = 0; r < rows; r++) for (let j = 0; j < per; j++) {
-        const a = (j + (r % 2) * .5) / per * 6.283;
-        put(Math.cos(a) * R0, FL + .15 + r * .38, Math.sin(a) * R0, .21, 0, r % 3 === 1 ? ['bone'] : ['skull'], 100 + (j * 7 + r) % 11, j % 2 ? 1 : -1, 1 - r * .05);
+  // The spaces (2026-12-27, Kerem: "I meant streets, buildings, trees or statues ... stack them and establish these 3D
+  // spaces"): 0 an old street walked down, 1 an avenue of trees and statues, 2 a square closed by fronts with a church,
+  // 3 an arcade of columns. Every building stacked of parts. Returns billboards E [x, y, z, half size, angle, picture,
+  // mirror, light], planes Q [corner, along u, up v, picture, light, u and v repeats and offsets] and lamps LP.
+  environ(kind, t, seed, walk) {
+    const E = [], Q = [], LP = [], FL = -1.45, h = x => { const v = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const put = (x, y, z, s, a, kinds, r, m = 1, lit = 1) => { const L = this.pic(kinds, r); if (L >= 0 && E.length < 900) E.push([x, y, z, s, a, L, m, lit]); };
+    const quad = (o, u, v, kinds, r, lit = 1, ur = 1, vr = 1, uo = 0, vo = 0) => { const L = this.pic(kinds, r); if (L >= 0 && Q.length < 3000) Q.push([o, u, v, L, lit, ur, vr, uo, vo]); };
+    const lamp = (x, z, r) => { put(x, FL + .95, z, .95, 0, ['lamp'], r, 1, .9); LP.push([x, FL + 1.7, z]); };
+    // a building: its front from (px, pz) along (dx, dz) for w, facing the open side; stacked of parts, each of its own
+    // photograph: the wall tiled, the windows (one kind all along it), balconies, the door, the cornice, a statue on top
+    const front = (px, pz, dx, dz, w, id, lit = 1, church = false) => {
+      const r = j => h(id * 7.31 + j);
+      let nx = -dz, nz = dx; if (nx * -px + nz * -pz < 0) { nx = -nx; nz = -nz; }
+      const floors = church ? 6 : 3 + Math.floor(r(1) * 4), fh = .9, H = .5 + floors * fh;
+      const mat = church ? ['stone'] : [['stone'], ['brick'], ['plaster']][Math.floor(r(2) * 3)];
+      quad([px, FL, pz], [dx * w, 0, dz * w], [0, H, 0], [...mat, 'stone'], r(3), .9 * lit, w / 1.7, H / 1.7, r(4) * 4, 0);
+      const at = (sx, y, o = .05) => [px + dx * sx + nx * o, y, pz + dz * sx + nz * o];
+      const part = (sx, y, hs, kinds, rr, o = .05, l2 = 1) => quad(at(sx - hs, y - hs, o), [dx * 2 * hs, 0, dz * 2 * hs], [0, 2 * hs, 0], kinds, rr, l2 * lit);
+      if (church) {
+        part(w / 2, FL + H - 1.45, .95, ['rose', 'window'], r(20));
+        part(w / 2, FL + .95, .95, ['portal', 'door', 'arch'], r(21));
+        for (const sx of [.15, .85]) part(w * sx, FL + 2.6, .55, ['window'], r(22));
+      } else {
+        const bays = Math.max(1, Math.round(w / 1.05)), bw = w / bays, wsel = r(7), win = r(6) < .5 ? ['window'] : ['arch', 'window'];
+        for (let f = 1; f < floors; f++) for (let b = 0; b < bays; b++) {
+          const y = FL + .5 + f * fh + fh * .45;
+          part((b + .5) * bw, y, .32, win, wsel);
+          if (f === 1 && r(8) < .45) part((b + .5) * bw, y - .36, .26, ['balcony'], r(9), .09);
+        }
+        const door = Math.floor(r(10) * bays);
+        for (let b = 0; b < bays; b++) b === door ? part((b + .5) * bw, FL + .5, .5, ['door', 'arch'], r(11)) : part((b + .5) * bw, FL + .62, .32, win, wsel, .05, .85);
       }
-      ground(70, 1.8, 5, ['bone', 'shell']);
-    } else if (kind === 1) {
-      for (let i = 0; i < 70; i++) {
-        const rr = 3.6 + h(i) * 6, a = h(i + 300) * 6.283, sz = .55 + .6 * h(i + 77);
-        put(Math.cos(a) * rr, FL + sz * .9, Math.sin(a) * rr, sz, (h(i + 9) - .5) * .15, ['tree'], 130 + i % 5, h(i + 3) < .5 ? 1 : -1, .9);
+      quad(at(0, FL + H - .32, .07), [dx * w, 0, dz * w], [0, .45, 0], ['cornice'], r(12), lit, w / .9, 1);
+      if (church || r(13) < .45) put(px + dx * w / 2 + nx * .3, FL + H + .4, pz + dz * w / 2 + nz * .3, .42, 0, ['statue', 'angel', 'gargoyle'], r(14), r(15) < .5 ? 1 : -1, .8 * lit);
+    };
+    const ground = (kinds, vo) => quad([-34, FL, 40], [68, 0, 0], [0, 0, -80], kinds, h(90), .8, 68 / 1.3, 80 / 1.3, 0, vo);
+    const slot = 2.8, base = Math.floor(walk / slot), fr = walk - base * slot, md = (a, n) => ((a % n) + n) % n;
+    if (kind === 0) {                                                    // the old street, walked down forever
+      const X = 4.6;
+      ground(['cobble'], -walk / 1.3);
+      for (let k = -11; k <= 11; k++) { const id = k + base, z0 = -k * slot + fr;
+        for (const sd of [-1, 1]) front(sd * X, z0, 0, -1, slot, id * 2 + (sd > 0 ? 1 : 0));
+        if (md(id, 3) === 0) lamp((md(id, 2) ? 1 : -1) * (X - .6), z0 - slot / 2, h(id + .5));
       }
-      ravens(12, 2.8, 1.5); ground(40, 1.8, 6, ['bone', 'shell']);
-    } else if (kind === 2) {
-      const n = 340;
-      for (let i = 0; i < n; i++) {
-        const c = (i + .5) / n, r = Math.sqrt(1 - c * c) * 6, a = i * 2.39996 + t * .02;
-        put(Math.cos(a) * r, FL + c * 5.6, Math.sin(a) * r, .32, a + Math.PI / 2, ['skull', 'bone', 'skeleton'], 110 + i % 13, i % 2 ? 1 : -1, .9);
+    } else if (kind === 1) {                                             // the avenue: trees, statues between them, fronts far back
+      ground(['cobble'], -walk / 1.3);
+      for (let k = -11; k <= 11; k++) { const id = k + base, z0 = -k * slot + fr;
+        for (const sd of [-1, 1]) {
+          put(sd * 3.4, FL + 1.5, z0 - slot / 2, 1.55, 0, ['tree'], h(id * 3.1 + sd), h(id + sd * 5) < .5 ? 1 : -1, .85);
+          if (md(id, 2) === 0) put(sd * 3, FL + .7, z0, .7, 0, ['statue', 'angel'], h(id * 1.7 + sd), sd, .9);
+          front(sd * 8.5, z0, 0, -1, slot, id * 2 + (sd > 0 ? 1 : 0), .7);
+        }
+        if (md(id, 2) === 1) lamp((md(id, 4) > 1 ? 1 : -1) * 2.9, z0, h(id + .7));
       }
-      ground(50, 1.8, 5.5, ['shell', 'skull']);
-    } else {
-      ground(170, 1.8, 10, ['shell', 'bone']);
-      for (let i = 0; i < 9; i++) { const rr = 6.5 + h(i + 20) * 2, a = i / 9 * 6.283 + h(i + 30) * .4;
-        put(Math.cos(a) * rr, FL + .55, Math.sin(a) * rr, .6, 0, ['skeleton'], 160 + i % 5, h(i + 5) < .5 ? 1 : -1, .7); }
-      ravens(10, 3, 1.6);
+    } else if (kind === 2) {                                             // the square: four sides of fronts, a church, statues round
+      const A = 7, n = 5, w = 2 * A / n;
+      ground(['cobble'], 0);
+      [[-A, -A, 1, 0], [A, -A, 0, 1], [A, A, -1, 0], [-A, A, 0, -1]].forEach(([x0, z0, dx, dz], sdI) => {
+        for (let i = 0; i < n; i++) front(x0 + dx * w * i, z0 + dz * w * i, dx, dz, w, sdI * 10 + i, 1, sdI === 0 && i === 2);
+      });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + .39; put(Math.cos(a) * 5.3, FL + .75, Math.sin(a) * 5.3, .75, 0, ['statue', 'angel'], h(i + 30), i % 2 ? 1 : -1, .9); }
+      for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + .785; lamp(Math.cos(a) * 6.2, Math.sin(a) * 6.2, h(i + 40)); }
+    } else {                                                             // the arcade: columns, arches over them, fronts behind
+      const X = 3.8, cs = 1.4, cb = Math.floor(walk / cs), cf = walk - cb * cs;
+      ground(['cobble', 'stone'], -walk / 1.3);
+      for (let k = -22; k <= 22; k++) { const id = k + cb, z = -k * cs + cf;
+        for (const sd of [-1, 1]) {
+          put(sd * X, FL + 1.3, z, 1.3, 0, ['column'], h(sd + .3), 1, .9);
+          quad([sd * X, FL + 2.45, z], [0, 0, -cs], [0, .5, 0], ['cornice'], h(sd + 2), .9, 1.6, 1);
+          if (md(id, 4) === 0) put(sd * X, FL + 3.25, z, .38, 0, ['statue', 'angel', 'gargoyle'], h(id * 2.3 + sd), sd, .8);
+        }
+        if (md(id, 5) === 0) lamp((md(id, 2) ? 1 : -1) * (X - .5), z - cs / 2, h(id + .9));
+      }
+      for (let k = -11; k <= 11; k++) { const id = k + base, z0 = -k * slot + fr;
+        for (const sd of [-1, 1]) front(sd * 5.6, z0, 0, -1, slot, id * 2 + (sd > 0 ? 1 : 0), .75);
+      }
     }
-    return E;
+    return { E, Q, LP };
   },
   cpu(g, F, t, D, pad) {
     const R = this.R, P = this.P, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
@@ -4516,36 +4609,60 @@ STUDIES.push({
     }
     while (P.length > T.length && P[P.length - 1].s <= .004) P.pop();
     R.adopt = false;
-    // the space: the same light and fog, a little less fog (it is meant to be seen far off); the kick's dolly moves it
-    // with everything else, the old one sinking as the new one rises
+    // the space: the old one sinking into the ground as the new one rises; the street walked down (his kick pushes on)
+    R.walk = (R.walk ?? 0) + dt * (.45 + 2.2 * R.push);
+    const rv = (x, y, z) => { const v = view(x, y, z); return [v[0] * cr - v[1] * sr, v[0] * sr + v[1] * cr, v[2]]; };
+    const WQ = [], lamps = [];
     for (const [env, seed, w] of [[R.env, R.envSeed, R.ew], [R.oldEnv, R.oldSeed, 1 - R.ew]]) {
       if (env < 0 || w <= .01) continue;
-      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * 1.6;
-      for (const q of this.environ(env, t, seed)) {
+      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * 5;
+      const S = this.environ(env, t, seed, R.walk);
+      for (const l of S.LP) lamps.push([l[0], l[1] - sink, l[2], ease]);
+      for (const q of S.Q) {
+        const o = q[0], c0 = rv(o[0], o[1] - sink, o[2]), c1 = rv(o[0] + q[1][0], o[1] + q[1][1] - sink, o[2] + q[1][2]), c2 = rv(o[0] + q[2][0], o[1] + q[2][1] - sink, o[2] + q[2][2]);
+        if (Dc - c0[2] < .3 && Dc - c1[2] < .3 && Dc - c2[2] < .3 && Dc - (c1[2] + c2[2] - c0[2]) < .3) continue;   // all behind the camera
+        WQ.push([...c0, q[3], ...c1, ease, ...c2, q[4], q[5], q[6], q[7], q[8]]);
+      }
+      S.E.sink = sink; S.E.ease = ease; this._E = (this._E ?? []); this._E.push(S.E);
+    }
+    lamps.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]));   // the 8 nearest the figure light the scene
+    const L8 = lamps.slice(0, 8), flick = 1 + .06 * Math.sin(t * 13) * Math.sin(t * 7.3) + .5 * R.flare;
+    for (const E of this._E ?? []) {
+      const sink = E.sink, ease = E.ease;
+      for (const q of E) {
         const wy = q[1] - sink, v = view(q[0], wy, q[2]), zc = Dc - v[2];
         if (zc < .35) continue;
         const f = Dc / zc, vx0 = v[0] * f, vy0 = v[1] * f;
         const lk = view(K[0] - q[0], K[1] - wy, K[2] - q[2]), dk = Math.hypot(...lk), lb = [B[0] - v[0], B[1] - v[1], B[2] - v[2]], db = Math.hypot(...lb);
-        const fog = Math.exp(-Math.max(0, zc - 2.5) * .2) * Math.min(1, (zc - .35) * 2.5);
-        const key = keyI / (1 + .05 * dk * dk) * fog, rim = .6 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
-        out.push([zc, vx0 * cr - vy0 * sr, vx0 * sr + vy0 * cr, q[3] * f, q[4] + R.roll, q[5], ease * Math.min(1, (zc - .35) * 3), (.04 + .03 * e) * fog * q[7], q[6], lk[0] / dk, lk[1] / dk, lk[2] / dk, key * q[7] * .55, rim * .6]);   // the space stays darker than the figure: it is the room, not the subject
+        const fog = Math.exp(-Math.max(0, zc - 3) * .16) * Math.min(1, (zc - .35) * 2.5);
+        let lampL = 0; for (const l of L8) { const d2 = (l[0] - q[0]) ** 2 + (l[1] - wy) ** 2 + (l[2] - q[2]) ** 2; lampL += .45 * l[3] * flick / (1 + .9 * d2); }
+        const key = (keyI / (1 + .06 * dk * dk) * .2 + lampL) * fog, rim = .6 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
+        out.push([zc, vx0 * cr - vy0 * sr, vx0 * sr + vy0 * cr, q[3] * f, q[4] + R.roll, q[5], ease * Math.min(1, (zc - .35) * 3), .008 * fog * q[7], q[6], lk[0] / dk, lk[1] / dk, lk[2] / dk, key * q[7], rim * .3]);
       }
     }
+    this._E = [];
+    const nW = Math.min(WQ.length, 3000);
+    for (let j = 0; j < nW; j++) this.wi.set(WQ[j], j * 16);
+    this.wn = nW;
+    if (nW) g.device.queue.writeBuffer(this.wb, 0, this.wi, 0, nW * 16);
     out.sort((a, b) => b[0] - a[0]);                                     // far first, near on top
     let n = 0;
     const cap = this.MAX + 1600, skip = Math.max(0, out.length - cap);  // over the buffer: drop the farthest
-    for (let j = skip; j < out.length; j++) { const o = out[j]; this.inst.set([o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], 0, 0, 0], n++ * 16); }
+    for (let j = skip; j < out.length; j++) { const o = out[j]; this.inst.set([o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], o[0], 0, 0], n++ * 16); }   // its depth too
     this.count = n;
     g.device.queue.writeBuffer(this.ib, 0, this.inst, 0, n * 16);
     const u = this.u, bz = Dc - B[2], bf = bz > .3 ? Dc / bz : 0, bx = B[0] * bf, by = B[1] * bf;
     u.set([g.W || 1, g.H || 1, t, .8 + .2 * e]);                         // the photographs' own colour (Kerem: reality)
     u.set([1, .93, .82, 0], 4);                                          // bone (Kerem, 2026-12-27: the synth must not change the colour)
     u.set([bx * cr - by * sr, bx * sr + by * cr, Math.min(1, backI), 0], 8);
+    const kv = rv(...K); u.set([Dc, .16, .006, 0, ...kv, keyI * .22], 12);   // dim: the page's trails stack a still wall about fivefold   // the buildings: the camera, fog, ambient; the key light
+    for (let j = 0; j < 8; j++) { const l = L8[j]; if (l) u.set([...rv(l[0], l[1], l[2]), .5 * l[3] * flick], 20 + j * 4); else u.set([0, 0, 0, 0], 20 + j * 4); }
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) {
-    const pass = g.pass(enc);
+    const pass = g.pass(enc, this.depth.createView());
     pass.setPipeline(this.bgPipe); pass.setBindGroup(0, this.bgBg); pass.draw(3);
+    if (this.wn) { pass.setPipeline(this.wallPipe); pass.setBindGroup(0, this.wg); pass.setVertexBuffer(0, this.wb); pass.draw(6, this.wn); }   // the buildings first: they write depth
     if (this.count) { pass.setPipeline(this.pipe); pass.setBindGroup(0, this.bg); pass.setVertexBuffer(0, this.ib); pass.draw(6, this.count); }
     pass.end();
   },

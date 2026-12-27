@@ -1,4 +1,4 @@
-Relic collage pieces: Wikimedia Commons, public domain; each object cut out along its outline (tools/cutouts.py).
+Relic collage pieces: Wikimedia Commons, public domain or CC0 (US HABS photographs are US government works); each object cut out along its outline (tools/cutouts.py).
 1.png  3-D Printed Skull Plate (5255) (18492487005).jpg | Public domain | <a rel="nofollow" class="external text" href="https://www.flickr.com/people/39736050@N02">The U.S. Food and Drug Adminis | https://commons.wikimedia.org/wiki/File:3-D_Printed_Skull_Plate_(5255)_(18492487005).jpg
 2.png  Punuk.Alaska.skulls.jpg | Public domain | Captain Budd Christman, NOAA Corps | https://commons.wikimedia.org/wiki/File:Punuk.Alaska.skulls.jpg
 3.png  SKULL-FRONT - NARA - 524360.jpg | Public domain | <bdi><a href="https://en.wikipedia.org/wiki/en:Timothy_H._O%27Sullivan" class="extiw" title="w:en:Timothy H. O'Sullivan" | https://commons.wikimedia.org/wiki/File:SKULL-FRONT_-_NARA_-_524360.jpg
@@ -30,3 +30,48 @@ Relic collage pieces: Wikimedia Commons, public domain; each object cut out alon
 29.png  649 Raven, Seward, Alaska | cc0 1.0 | ALAN SCHMIERER from southeast AZ, USA | https://commons.wikimedia.org/w/index.php?curid=86165849
 30.png  Thick-billed Raven (33002900231) | cc0 1.0 | Leonard A. Floyd | https://commons.wikimedia.org/w/index.php?curid=119793431
 31.png  <div class='fn'> Okimono in the Form of a Raven</div> | cc0 1.0 | Creator:Myōchin Munesuke | https://commons.wikimedia.org/w/index.php?curid=58742641
+32.png  Angel statue under cloudy sky.jpg | CC0 | Karina Cubillo | https://commons.wikimedia.org/wiki/File:Angel_statue_under_cloudy_sky.jpg
+33.png  Guardian Angel Bellefontaine Cemetery.jpg | CC0 | <a href="//commons.wikimedia.org/w/index.php?title=User:Velo_City_STL&amp;action=edit&amp;redlink=1" | https://commons.wikimedia.org/wiki/File:Guardian_Angel_Bellefontaine_Cemetery.jpg
+34.png  Highgate Cemetery Angel Statue.png | CC0 | Jon Sullivan | https://commons.wikimedia.org/wiki/File:Highgate_Cemetery_Angel_Statue.png
+35.png  Nilles angel, South Side Cemetery, 2020-12-10, 02.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Cbaile19" title="User:Cbaile19">Cbaile19</a> | https://commons.wikimedia.org/wiki/File:Nilles_angel,_South_Side_Cemetery,_2020-12-10,_02.jpg
+36.png  Angel Sculpture, Mark Howard Family Monument at Cedar Hill Cemetery, Hartford, CT - January 2016.JPG | Public domain | <a href="//commons.wikimedia.org/wiki/User:Msact" title="User:Msact">Marty Aligata</a> | https://commons.wikimedia.org/wiki/File:Angel_Sculpture,_Mark_Howard_Family_Monument_at_Cedar_Hill_Cemetery,_Hartford,_CT_-_January_2016.JPG
+37.png  Nilles angel, South Side Cemetery, 2020-12-10, 01.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Cbaile19" title="User:Cbaile19">Cbaile19</a> | https://commons.wikimedia.org/wiki/File:Nilles_angel,_South_Side_Cemetery,_2020-12-10,_01.jpg
+38.png  Mustard rough cast finish clean seamless building plaster wall texture.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Sisters.seamless" title="User:Sisters.seamless">Sisters.s | https://commons.wikimedia.org/wiki/File:Mustard_rough_cast_finish_clean_seamless_building_plaster_wall_texture.jpg
+39.png  Burgundy rough cast finish clean seamless plaster building wall texture.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Sisters.seamless" title="User:Sisters.seamless">Sisters.s | https://commons.wikimedia.org/wiki/File:Burgundy_rough_cast_finish_clean_seamless_plaster_building_wall_texture.jpg
+40.png  Indented top edge yellow mustard rough cast finish clean plaster building wall texture.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Sisters.seamless" title="User:Sisters.seamless">Sisters.s | https://commons.wikimedia.org/wiki/File:Indented_top_edge_yellow_mustard_rough_cast_finish_clean_plaster_building_wall_texture.jpg
+41.png  Patterned plaster wall diff 8k (Amal Kumar via Poly Haven).png | CC0 | Amal Kumar | https://commons.wikimedia.org/wiki/File:Patterned_plaster_wall_diff_8k_(Amal_Kumar_via_Poly_Haven).png
+42.png  Stone Wall, 2004 Reconstruction (0c009005-193c-42fd-aaf7-69206fad11eb).jpg | Public domain | Mary O'Neill | https://commons.wikimedia.org/wiki/File:Stone_Wall,_2004_Reconstruction_(0c009005-193c-42fd-aaf7-69206fad11eb).jpg
+43.png  Stone Wall, Original Construction (140f8a38-4dde-4a44-b210-5520de3e2840).jpg | Public domain | Mary O'Neill | https://commons.wikimedia.org/wiki/File:Stone_Wall,_Original_Construction_(140f8a38-4dde-4a44-b210-5520de3e2840).jpg
+44.png  Stone Wall, CCC Era (7dd8f36a-1843-44d0-a28c-8081d092d75c).jpg | Public domain | Mary O'Neill | https://commons.wikimedia.org/wiki/File:Stone_Wall,_CCC_Era_(7dd8f36a-1843-44d0-a28c-8081d092d75c).jpg
+45.png  Clay - patterned plaster wall - Preview (Amal Kumar via Poly Haven).webp | CC0 | Amal Kumar | https://commons.wikimedia.org/wiki/File:Clay_-_patterned_plaster_wall_-_Preview_(Amal_Kumar_via_Poly_Haven).webp
+46.png  Window and cornice detail,west elevation - Municipal Building, East First and Locust Streets, Des Moines, Polk County, IA HABS IOWA,77-DESMO,13-2.tif | Public domain |  | https://commons.wikimedia.org/wiki/File:Window_and_cornice_detail,west_elevation_-_Municipal_Building,_East_First_and_Locust_Streets,_Des_Moines,_Polk_County,_IA_HABS_IOWA,77-DESMO,13-2.tif
+47.png  Window and cornice detail,west elevation - Municipal Building, East First and Locust Streets, Des Moines, Polk County, IA HABS IOWA,77-DESMO,13-2.tif | Public domain |  | https://commons.wikimedia.org/wiki/File:Window_and_cornice_detail,west_elevation_-_Municipal_Building,_East_First_and_Locust_Streets,_Des_Moines,_Polk_County,_IA_HABS_IOWA,77-DESMO,13-2.tif
+48.png  SOUTHWEST FRONT DETAIL, SHOWING CORNICE AND UPPER LEVEL WINDOW. VIEW TO NORTHEAST. - Commercial and Industrial Buildings, Bennett House Hotel, 84 Main Street, Dubuque, HABS IOWA,31-DUBU,13-BB-5.tif | Public domain |  | https://commons.wikimedia.org/wiki/File:SOUTHWEST_FRONT_DETAIL,_SHOWING_CORNICE_AND_UPPER_LEVEL_WINDOW._VIEW_TO_NORTHEAST._-_Commercial_and_Industrial_Buildings,_Bennett_House_Hotel,_84_Main_Street,_Dubuque,_HABS_IOWA,31-DUBU,13-BB-5.tif
+49.png  Facade of the Cabildo, the old Spanish town hall, New Orleans LOC agc.7a02957.tif | Public domain | Genthe, Arnold | https://commons.wikimedia.org/wiki/File:Facade_of_the_Cabildo,_the_old_Spanish_town_hall,_New_Orleans_LOC_agc.7a02957.tif
+50.png  Facade of the Cabildo, the old Spanish town hall, New Orleans LOC agc.7a02947.jpg | Public domain | Genthe, Arnold | https://commons.wikimedia.org/wiki/File:Facade_of_the_Cabildo,_the_old_Spanish_town_hall,_New_Orleans_LOC_agc.7a02947.jpg
+51.png  Gothic window tracery, V&A London 03.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:14GTR" title="User:14GTR">14GTR</a> | https://commons.wikimedia.org/wiki/File:Gothic_window_tracery,_V%26A_London_03.jpg
+52.png  Gothic window tracery, V&A London 01.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:14GTR" title="User:14GTR">14GTR</a> | https://commons.wikimedia.org/wiki/File:Gothic_window_tracery,_V%26A_London_01.jpg
+53.png  Facade of the Cabildo, the old Spanish town hall, New Orleans LOC agc.7a03383.jpg | Public domain | Genthe, Arnold | https://commons.wikimedia.org/wiki/File:Facade_of_the_Cabildo,_the_old_Spanish_town_hall,_New_Orleans_LOC_agc.7a03383.jpg
+54.png  Facade of the Cabildo, the old Spanish town hall, New Orleans LOC agc.7a03383.jpg | Public domain | Genthe, Arnold | https://commons.wikimedia.org/wiki/File:Facade_of_the_Cabildo,_the_old_Spanish_town_hall,_New_Orleans_LOC_agc.7a03383.jpg
+55.png  Facade of the Cabildo, the old Spanish town hall, New Orleans LOC agc.7a02957.tif | Public domain | Genthe, Arnold | https://commons.wikimedia.org/wiki/File:Facade_of_the_Cabildo,_the_old_Spanish_town_hall,_New_Orleans_LOC_agc.7a02957.tif
+56.png  Facade of the Cabildo, the old Spanish town hall, New Orleans LOC agc.7a02947.jpg | Public domain | Genthe, Arnold | https://commons.wikimedia.org/wiki/File:Facade_of_the_Cabildo,_the_old_Spanish_town_hall,_New_Orleans_LOC_agc.7a02947.jpg
+57.png  Window and cornice detail,west elevation - Municipal Building, East First and Locust Streets, Des Moines, Polk County, IA HABS IOWA,77-DESMO,13-2.tif | Public domain |  | https://commons.wikimedia.org/wiki/File:Window_and_cornice_detail,west_elevation_-_Municipal_Building,_East_First_and_Locust_Streets,_Des_Moines,_Polk_County,_IA_HABS_IOWA,77-DESMO,13-2.tif
+58.png  South Porch; View of Column Capital of Column -5 - White House, 1600 Pennsylvania Avenue, Northwest, Washington, District of Columbia, DC HABS DC,WASH,134-133.tif | Public domain | <div class="fn value">
+<p>Boucher, Jack E.
+</p><p>Related names:
+</p>
+<dl><dd>Hoban, James; McKim, M | https://commons.wikimedia.org/wiki/File:South_Porch;_View_of_Column_Capital_of_Column_-5_-_White_House,_1600_Pennsylvania_Avenue,_Northwest,_Washington,_District_of_Columbia,_DC_HABS_DC,WASH,134-133.tif
+59.png  South Porch; Detail of Column Capital of Column -2 - White House, 1600 Pennsylvania Avenue, Northwest, Washington, District of Columbia, DC HABS DC,WASH,134-116.tif | Public domain | <div class="fn value">
+<p>Boucher, Jack E.
+</p><p>Related names:
+</p>
+<dl><dd>Hoban, James; McKim, M | https://commons.wikimedia.org/wiki/File:South_Porch;_Detail_of_Column_Capital_of_Column_-2_-_White_House,_1600_Pennsylvania_Avenue,_Northwest,_Washington,_District_of_Columbia,_DC_HABS_DC,WASH,134-116.tif
+60.png  Interior view, detail of column capital - St. Patrick's Catholic Church, 619 Tenth Street, NW, Washington, District of Columbia, DC HABS DC-863-20.tif | Public domain | <div class="fn value">
+<p>Boucher, Jack E.
+</p><p>Related names:
+</p>
+<dl><dd>Price, Virginia B, tra | https://commons.wikimedia.org/wiki/File:Interior_view,_detail_of_column_capital_-_St._Patrick%27s_Catholic_Church,_619_Tenth_Street,_NW,_Washington,_District_of_Columbia,_DC_HABS_DC-863-20.tif
+61.png  Street lamps at the National Assembly of Quebec.jpg | CC0 | <bdi>Wilfredo Rodríguez (Wilfredor)</bdi> | https://commons.wikimedia.org/wiki/File:Street_lamps_at_the_National_Assembly_of_Quebec.jpg
+62.png  Ponsonby Road gas lamp, Auckland PA01.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Paora" title="User:Paora">Paora</a> | https://commons.wikimedia.org/wiki/File:Ponsonby_Road_gas_lamp,_Auckland_PA01.jpg
+63.png  Ponsonby Road gas lamp, Auckland PA02.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Paora" title="User:Paora">Paora</a> | https://commons.wikimedia.org/wiki/File:Ponsonby_Road_gas_lamp,_Auckland_PA02.jpg
+64.png  Lantern in cloister of Monastery San Hieronimo, Granada, Andalusia, Spain.jpg | CC0 | <a href="//commons.wikimedia.org/wiki/User:Jebulon" title="User:Jebulon">Jebulon</a> | https://commons.wikimedia.org/wiki/File:Lantern_in_cloister_of_Monastery_San_Hieronimo,_Granada,_Andalusia,_Spain.jpg
