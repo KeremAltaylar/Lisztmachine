@@ -4278,7 +4278,7 @@ struct WO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @i
 }`;
 STUDIES.push({
   id: 'relic', name: 'Relic Collage', scale: 1, exposure: 1.0, bloom: 0.06, feedback: 0.8, ownLook: true,   // the trails drain back to black
-  about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees, ravens) are the parts of generative figures in 3D: a branching tree, a bloom, a mandala, a spine, a tunnel of rings. A camera flies round them; a key light rakes them and a backlight rims them. The figures stand in streets, an avenue, a square and an arcade built of parts cut from photographs (walls, windows, doors, cornices, columns, statues, lamps). The kick throws the pieces, the camera and the light and walks on down the street; the snare rebuilds the figure.',
+  about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees, ravens) are the parts of generative figures in 3D: a branching tree, a bloom, a mandala, a spine, a tunnel of rings. A camera flies round them; a key light rakes them and a backlight rims them. The figures stand in spaces of the same things: an ossuary, a dead forest, a dome of skulls, a field of shells. The kick throws the pieces, the camera and the light; the snare rebuilds the figure.',
   init(g) {
     const dev = g.device, MAX = this.MAX = 1400;
     this.inst = new Float32Array((MAX + 1600) * 16);                   // the figure's pieces and the space's
@@ -4415,11 +4415,56 @@ STUDIES.push({
     if (m === 4) { const k = .14 * A * Math.exp(-(beat % 1) * 3.5); return [x * k, y * k, z * k + .1 * k]; }
     return [0, 0, 0];
   },
+  // The spaces (2026-12-27, Kerem: "can you establish the environments and spaces from these components as well?"):
+  // built of the same cut-outs, round the figure in the world, the camera inside them. 0 an ossuary (a round wall of
+  // skulls stacked into the dark, bones on the floor), 1 a dead forest (bare trees all round, ravens circling over),
+  // 2 a dome of skulls and bones overhead, 3 a field of shells and bones to the horizon, skeletons standing far off.
+  // Targets [x, y, z, half size, angle, picture, mirror, light]. One per part of the song.
+  boneEnv(kind, t, seed) {
+    const E = [], FL = -1.45, h = x => { const v = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const put = (x, y, z, s, a, kinds, slot, m = 1, lit = 1) => { const L = this.pic(kinds, h(slot)); if (L >= 0 && E.length < 1500) E.push([x, y, z, s, a, L, m, lit]); };
+    const ravens = (n, r0, y0) => { for (let i = 0; i < n; i++) {
+      const rr = r0 + h(i + 40) * 3, a = t * (.12 + .1 * h(i + 50)) * (i % 2 ? 1 : -1) + h(i + 60) * 6.283, y = y0 + h(i + 80) * 1.2 + .15 * Math.sin(t * 1.3 + i);
+      put(Math.cos(a) * rr, y, Math.sin(a) * rr, .17, .2 * Math.sin(t * 2 + i), ['bird'], 140 + i % 3, (i % 2 ? 1 : -1), .8); } };
+    const ground = (n, r0, r1, kinds) => { for (let i = 0; i < n; i++) {
+      const rr = r0 + Math.pow(h(i + 900), .7) * (r1 - r0), a = h(i + 700) * 6.283;
+      put(Math.cos(a) * rr, FL, Math.sin(a) * rr, .1 + .08 * h(i + 800), h(i + 600) * 6.283, kinds, 150 + i % 9, 1, .75); } };
+    if (kind === 0) {
+      const R0 = 5.6, rows = 8, per = 44;
+      for (let r = 0; r < rows; r++) for (let j = 0; j < per; j++) {
+        const a = (j + (r % 2) * .5) / per * 6.283;
+        put(Math.cos(a) * R0, FL + .15 + r * .38, Math.sin(a) * R0, .21, 0, r % 3 === 1 ? ['bone'] : ['skull'], 100 + (j * 7 + r) % 11, j % 2 ? 1 : -1, 1 - r * .05);
+      }
+      ground(70, 1.8, 5, ['bone', 'shell']);
+    } else if (kind === 1) {
+      for (let i = 0; i < 70; i++) {
+        const rr = 3.6 + h(i) * 6, a = h(i + 300) * 6.283, sz = .55 + .6 * h(i + 77);
+        put(Math.cos(a) * rr, FL + sz * .9, Math.sin(a) * rr, sz, (h(i + 9) - .5) * .15, ['tree'], 130 + i % 5, h(i + 3) < .5 ? 1 : -1, .9);
+      }
+      ravens(12, 2.8, 1.5); ground(40, 1.8, 6, ['bone', 'shell']);
+    } else if (kind === 2) {
+      const n = 340;
+      for (let i = 0; i < n; i++) {
+        const c = (i + .5) / n, r = Math.sqrt(1 - c * c) * 6, a = i * 2.39996 + t * .02;
+        put(Math.cos(a) * r, FL + c * 5.6, Math.sin(a) * r, .32, a + Math.PI / 2, ['skull', 'bone', 'skeleton'], 110 + i % 13, i % 2 ? 1 : -1, .9);
+      }
+      ground(50, 1.8, 5.5, ['shell', 'skull']);
+    } else {
+      ground(170, 1.8, 10, ['shell', 'bone']);
+      for (let i = 0; i < 9; i++) { const rr = 6.5 + h(i + 20) * 2, a = i / 9 * 6.283 + h(i + 30) * .4;
+        put(Math.cos(a) * rr, FL + .55, Math.sin(a) * rr, .6, 0, ['skeleton'], 160 + i % 5, h(i + 5) < .5 ? 1 : -1, .7); }
+      ravens(10, 3, 1.6);
+    }
+    return E;
+  },
+  // Which spaces (2026-12-27, Kerem: "keep this space but for another song ... when I say it I mean this"): Bonedub
+  // keeps the spaces of its own bones; the streets are their own study, Relic Streets, for a song to come.
+  environ(kind, t, seed, walk) { return this.streets ? this.streetEnv(kind, t, seed, walk) : { E: this.boneEnv(kind, t, seed), Q: [], LP: [] }; },
   // The spaces (2026-12-27, Kerem: "I meant streets, buildings, trees or statues ... stack them and establish these 3D
   // spaces"): 0 an old street walked down, 1 an avenue of trees and statues, 2 a square closed by fronts with a church,
   // 3 an arcade of columns. Every building stacked of parts. Returns billboards E [x, y, z, half size, angle, picture,
   // mirror, light], planes Q [corner, along u, up v, picture, light, u and v repeats and offsets] and lamps LP.
-  environ(kind, t, seed, walk) {
+  streetEnv(kind, t, seed, walk) {
     const E = [], Q = [], LP = [], FL = -1.45, h = x => { const v = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
     const put = (x, y, z, s, a, kinds, r, m = 1, lit = 1) => { const L = this.pic(kinds, r); if (L >= 0 && E.length < 900) E.push([x, y, z, s, a, L, m, lit]); };
     const quad = (o, u, v, kinds, r, lit = 1, ur = 1, vr = 1, uo = 0, vo = 0) => { const L = this.pic(kinds, r); if (L >= 0 && Q.length < 3000) Q.push([o, u, v, L, lit, ur, vr, uo, vo]); };
@@ -4615,7 +4660,7 @@ STUDIES.push({
     const WQ = [], lamps = [];
     for (const [env, seed, w] of [[R.env, R.envSeed, R.ew], [R.oldEnv, R.oldSeed, 1 - R.ew]]) {
       if (env < 0 || w <= .01) continue;
-      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * 5;
+      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * (this.streets ? 5 : 1.6);
       const S = this.environ(env, t, seed, R.walk);
       for (const l of S.LP) lamps.push([l[0], l[1] - sink, l[2], ease]);
       for (const q of S.Q) {
@@ -4634,10 +4679,10 @@ STUDIES.push({
         if (zc < .35) continue;
         const f = Dc / zc, vx0 = v[0] * f, vy0 = v[1] * f;
         const lk = view(K[0] - q[0], K[1] - wy, K[2] - q[2]), dk = Math.hypot(...lk), lb = [B[0] - v[0], B[1] - v[1], B[2] - v[2]], db = Math.hypot(...lb);
-        const fog = Math.exp(-Math.max(0, zc - 3) * .16) * Math.min(1, (zc - .35) * 2.5);
+        const st = this.streets, fog = st ? Math.exp(-Math.max(0, zc - 3) * .16) * Math.min(1, (zc - .35) * 2.5) : Math.exp(-Math.max(0, zc - 2.5) * .2) * Math.min(1, (zc - .35) * 2.5);
         let lampL = 0; for (const l of L8) { const d2 = (l[0] - q[0]) ** 2 + (l[1] - wy) ** 2 + (l[2] - q[2]) ** 2; lampL += .45 * l[3] * flick / (1 + .9 * d2); }
-        const key = (keyI / (1 + .06 * dk * dk) * .2 + lampL) * fog, rim = .6 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
-        out.push([zc, vx0 * cr - vy0 * sr, vx0 * sr + vy0 * cr, q[3] * f, q[4] + R.roll, q[5], ease * Math.min(1, (zc - .35) * 3), .008 * fog * q[7], q[6], lk[0] / dk, lk[1] / dk, lk[2] / dk, key * q[7], rim * .3]);
+        const key = st ? (keyI / (1 + .06 * dk * dk) * .2 + lampL) * fog : keyI / (1 + .05 * dk * dk) * fog * .55, rim = .6 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
+        out.push([zc, vx0 * cr - vy0 * sr, vx0 * sr + vy0 * cr, q[3] * f, q[4] + R.roll, q[5], ease * Math.min(1, (zc - .35) * 3), (st ? .008 : .04 + .03 * e) * fog * q[7], q[6], lk[0] / dk, lk[1] / dk, lk[2] / dk, key * q[7], rim * (st ? .3 : .6)]);
       }
     }
     this._E = [];
@@ -4667,6 +4712,8 @@ STUDIES.push({
     pass.end();
   },
 });
+STUDIES.push({ ...STUDIES.find(s => s.id === 'relic'), id: 'relicstreets', name: 'Relic Streets', streets: true,
+  about: 'The relic collage in streets, an avenue, a square and an arcade built of parts cut from photographs (walls, windows, doors, cornices, columns, statues, lamps). The kick throws the pieces, the camera and the light and walks on down the street; the snare rebuilds the figure.' });
 // Doom (2026-12-21, Kerem: "improve the doom's visuals with 3d temples, Aztec visuals, in that colour palette ... the most
 // aesthetic, most depth, most light-rich and most complex visuals we did"). A canal at night through a city of step
 // pyramids (talud-tablero tiers of red-black tezontle, stairs with serpent heads, shrines with lit doorways, braziers),
