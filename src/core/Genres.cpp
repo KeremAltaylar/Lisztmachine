@@ -498,8 +498,10 @@ const G::Spec kBasilica {
 // (Hollow, Ash Sermon) the dub-out: the band pulled away, the echoes left. His kick a clean thump, his snare the pad.
 const G::Spec kBonedub {
     .scene = "bonedub", .title = "Bonedub",
-    .bpmLo = 68, .bpmHi = 72, .mode = &kPhrygian, .tonics = { 4, 2, 9, 7, 5 },
-    .progs = { { { 0, 0, 1, 0 }, { 0, 5, 0, 6 }, { 0, 3, 1, 0 } } }, .preRoot = 1,
+    .bpmLo = 68, .bpmHi = 72, .mode = &kAeolian, .tonics = { 4, 2, 9, 7, 5 },
+    // Kerem, 2026-12-27: "remove the harmonically dissonant parts": natural minor (no flat second), no diminished
+    // chord, no locrian; only minor and major chords, home from the flat seventh
+    .progs = { { { 0, 0, 5, 0 }, { 0, 5, 0, 6 }, { 0, 3, 6, 0 } } }, .preRoot = 6,
     // U, the pressure sub (Kerem, 2026-12-26: "a sound that makes the foundation, a pressure sub"), wherever the bass plays
     .form = { { { "Marrow", 8, .20f, "PTF" }, { "Ossein", 16, .45f, "PBUTGD" }, { "Femur", 16, .70f, "PBUDTGYW" },
                 { "Hollow", 16, .35f, "PDFT" }, { "Ribcage", 24, .85f, "PBUDTGYMHW" }, { "Ash Sermon", 16, .40f, "PBUFT" },
@@ -509,7 +511,7 @@ const G::Spec kBonedub {
     .metal = part("", "..........1.....", "......1.......2."),
     .tick = part("", "..2...2...2...2.", "..2.2.2...2.2.2."),
     .perc = part("", "........1.......", "....1.......1..."),
-    .bass = part("x---------------", "x-------....3-2-", "x-..x-.5-.6-5-3-"),
+    .bass = part("x---------------", "x-------....3-3-", "x-..x-.5-.6-5-3-"),
     // the skank: chords on the backbeat, short, into the echo
     .chord = part("", "....x.......x...", "....x.......x.x."),
     .sub = part("x---------------", "x---------------", "x---------------"), // held a whole bar: the floor, the root
@@ -519,19 +521,19 @@ const G::Spec kBonedub {
     .texture = part("x---------------", "x---------------", "x-------x-------"),
     .arpLo = 55, .arpHi = 79, .percLo = 33, .percHi = 48, .ext = 0, .hook = false,
     .swing = .12f, .summit = G::Summit::Theme,
-    .lead = G::Drone, .leadLo = 46, .leadHi = 65, .sing = true, .pedal = true, // the trombone, low
-    .wobble = 4, .darkMode = &kLocrian, .darkProg = { 0, 4, 1, 0 }, // the root, the flat fifth, the flat second
-    // the parts' basslines (two bars each; 1-8 the scale degrees, - holds, . rests): space between the notes, the
-    // flat second and (locrian, in the loud parts) the flat fifth leaning on the root
+    .lead = G::Drone, .leadLo = 46, .leadHi = 65, .sing = true, .pedal = true, // the bass sax, low
+    .wobble = 4,
+    // the parts' basslines (two bars each; 1-8 the scale degrees, - holds, . rests): space between the notes,
+    // only the root, third, fifth, sixth and seventh of natural minor
     .secBass = { nullptr,
-                 "x-------....3-2-x-------..7-....",   // Ossein: the root, falling back to it
+                 "x-------....3-3-x-------..7-....",   // Ossein: the root, falling back to it
                  "x-..x-.5-.6-5-3-x-..x-...7-8-...",   // Femur: it starts to walk
                  nullptr,                               // Hollow: the drop, no bass
-                 "x---.2--x-..5---x---.2--6-5-2-..",   // Ribcage: the flat second and fifth
-                 "x---------------........5---2---",   // Ash Sermon: one long note, slow wobble
-                 "x-.2x-..5-.6-5-.x-.2x-..8-7-5-2-",   // Bonefire: the full line
-                 "x-------3---2---x---------..7-..",   // Dust Dub
-                 "x--2--x-..5--2--x--2--x-.6-5-2-.",   // Grave Wax
+                 "x---.3--x-..5---x---.3--6-5-3-..",   // Ribcage: the third and fifth
+                 "x---------------........5---3---",   // Ash Sermon: one long note, slow wobble
+                 "x-.3x-..5-.6-5-.x-.3x-..8-7-5-3-",   // Bonefire: the full line
+                 "x-------3---3---x---------..7-..",   // Dust Dub
+                 "x--3--x-..5--3--x--3--x-.6-5-3-.",   // Grave Wax
                  nullptr },
     .shifty = true,
 };
