@@ -277,7 +277,8 @@ const PIECES = {
       palette: [[0.72, 0.02, 0.03], [1, 0.32, 0.24], [0.4, 0.0, 0.02], [1, 0.8, 0.74], [0.2, 0.0, 0.01], [0.9, 0.1, 0.06]] } },
   // 2026-12-26: Bonedub (Kerem: "a dark powerful bassy atmospheric dub"): a first look, live from the app only (no
   // recording yet): smoke and bone, the bass the size of everything
-  bonedub: { name: 'Bonedub', study: 'relic',   // 2026-12-27: the relic collage (real things cut out, built into figures)
+  bonedub: { name: 'Bonedub', study: 'relic', padStill: true,   // padStill (2026-12-27, Kerem: the synth "won't change colour"): no page-level pad tint
+      // 2026-12-27: the relic collage (real things cut out, built into figures)
     strobeBeats: 2, ranges: [[36, 86], [28, 64], [33, 64], [46, 72]],
     world: { name: 'Bone Smoke', lo: [0.06, 0.05, 0.04], hi: [0.92, 0.86, 0.72],     // soot black, bone white, one ember
       palette: [[0.92, 0.86, 0.72], [0.6, 0.55, 0.45], [0.95, 0.35, 0.12], [1, 0.97, 0.9], [0.3, 0.27, 0.22], [0.75, 0.2, 0.08]] } },
@@ -4165,51 +4166,88 @@ STUDIES.push({
 });
 // Relic Collage (Bonedub, 2026-12-27, Kerem: "use images in a deconstructed way, cut them and generate generative things
 // from those small pieces ... not square: if there is a tree you cut the tree's shape ... these image pieces will be parts
-// of the abstract shapes procedurally and generatively"). Public-domain photographs (cells/bonedub/CREDITS.txt), each
-// object cut out along its own outline (tools/cutouts.py), are the parts of generative figures: a recursive tree whose
-// every branch is a cut-out, a phyllotaxis bloom, a mandala of mirrored rings, a twisting double spine, a droste of rings
-// inside rings falling in forever. The page's feedback carries their trails (the recursion over time).
-// His kick: motion (the pieces are thrown outward on springs, the figure pushes in and turns, a dim light lifts);
-// his snare: structure (the figure rebuilds into another form out of other pieces, its symmetry and spread by the pitch).
+// of the abstract shapes procedurally and generatively"; then "it's perfect, what I want now is dramatic lights as well as
+// a 3D camera movement feel"). Public-domain photographs (cells/bonedub/CREDITS.txt), each object cut out along its own
+// outline (tools/cutouts.py), are the parts of generative figures in 3D: a recursive tree branching in space (every
+// branch a bone), a bowl-shaped bloom, a stepped mandala cone, a double helix spine, a tunnel of rings flown through.
+// A camera orbits and drifts through them in perspective. Light: a key light circling the figure rakes each cut-out's
+// relief (a normal from its alpha and luminance), a backlight behind it rims the edges and glows in the fog, so the
+// pieces stand as silhouettes; depth fades to black. The page's feedback carries their trails.
+// His kick: motion and light (the pieces burst on springs, the camera dollies in and swings, the key light swings
+// round, the backlight flares); his snare: structure only (another figure, its symmetry and spread by the pitch; never the colour).
 const RELIC_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, sat: f32, tint: vec4f };
+struct U { res: vec2f, t: f32, sat: f32, tint: vec4f, bl: vec4f };    // bl: the backlight on screen (x, y), its glow, 0
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var pics: texture_2d_array<f32>;
 @group(0) @binding(2) var smp: sampler;
-struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) L: i32, @location(2) a: f32, @location(3) lit: f32 };
-// a: x, y, half size, angle; b: picture, alpha, light, mirror (+1 / -1)
-@vertex fn vs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+const KEY = vec3f(1., .9, .76); const RIM = vec3f(1., .5, .2);
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) L: i32, @location(2) a: f32,
+  @location(3) amb: f32, @location(4) ld: vec3f, @location(5) key: f32, @location(6) rim: f32 };
+// a: x, y, half size, angle; b: picture, alpha, ambient, mirror (+1 / -1); c: the key light's direction in view space,
+// its strength; d: the rim light's strength
+@vertex fn vs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f, @location(3) d: vec4f) -> VO {
   var q = array<vec2f, 6>(vec2f(-1., -1.), vec2f(1., -1.), vec2f(-1., 1.), vec2f(-1., 1.), vec2f(1., -1.), vec2f(1., 1.));
-  let c = q[vi]; let ca = cos(a.w); let sa = sin(a.w);
-  let p = vec2f(c.x * a.z * b.w, c.y * a.z);
+  let e = q[vi]; let ca = cos(a.w); let sa = sin(a.w);
+  let p = vec2f(e.x * a.z * b.w, e.y * a.z);
   let r = vec2f(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
   var o: VO;
   o.p = vec4f((a.x + r.x) * u.res.y / u.res.x, a.y + r.y, 0., 1.);
-  o.uv = vec2f(c.x * .5 + .5, .5 - c.y * .5); o.L = i32(b.x); o.a = b.y; o.lit = b.z;
+  o.uv = vec2f(e.x * .5 + .5, .5 - e.y * .5); o.L = i32(b.x); o.a = b.y; o.amb = b.z;
+  // the light's direction into the picture's own frame: turned back by its angle, mirrored with it, y down like its uv
+  let lx = c.x * ca + c.y * sa; let ly = -c.x * sa + c.y * ca;
+  o.ld = vec3f(lx * b.w, -ly, c.z); o.key = c.w; o.rim = d.x;
   return o;
+}
+fn ht(uv: vec2f, L: i32) -> vec2f {                                      // relief height (alpha and light), and the alpha
+  let s = textureSampleLevel(pics, smp, uv, L, 2.5);   // a soft relief: no contour bands
+  return vec2f(s.a * .6 + dot(s.rgb, vec3f(.3, .59, .11)) * s.a * .6, s.a);
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let t = textureSample(pics, smp, i.uv, i.L);
+  let o = 3. / 512.;
+  let hx = ht(i.uv + vec2f(o, 0.), i.L) - ht(i.uv - vec2f(o, 0.), i.L);
+  let hy = ht(i.uv + vec2f(0., o), i.L) - ht(i.uv - vec2f(0., o), i.L);
+  let n = normalize(vec3f(-hx.x * 1.6, -hy.x * 1.6, 1.));
+  let L = normalize(i.ld);
+  let diff = max(dot(n, L), 0.);
+  let spec = pow(max(dot(reflect(-L, n), vec3f(0., 0., 1.)), 0.), 14.) * .3;   // a sheen on bone and shell
+  let edge = clamp(length(vec2f(hx.y, hy.y)) * 2.5, 0., 1.);                   // where the cut-out meets the dark
   let lum = dot(t.rgb, vec3f(.3, .59, .11));
-  let c = mix(vec3f(lum), t.rgb, u.sat) * u.tint.rgb * i.lit;          // the photographs' own colour, drawn toward bone
+  let base = mix(vec3f(lum), t.rgb, u.sat) * u.tint.rgb;
+  var c = base * (i.amb + i.key * (.4 + .6 * diff + spec) * KEY) + RIM * u.tint.rgb * i.rim * edge * .75;
+  c = c / (1. + c * .55);                                                // a soft shoulder: never white
   let a = t.a * i.a;
-  return vec4f(c * a, a);                                               // premultiplied: the pieces lie over each other
+  return vec4f(c * a, a);                                                // premultiplied: the pieces lie over each other
+}
+@vertex fn vsBg(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let x = f32((i << 1u) & 2u); let y = f32(i & 2u); return vec4f(x * 2. - 1., 1. - y * 2., 0., 1.);
+}
+@fragment fn fsBg(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let p = (fp.xy * 2. - u.res) / u.res.y * vec2f(1., -1.);
+  let d = length(p - u.bl.xy);
+  let n = fract(sin(dot(floor(fp.xy * .5) + floor(u.t * 24.), vec2f(12.9898, 78.233))) * 43758.5453);
+  var c = RIM * u.tint.rgb * u.bl.z * (exp(-d * d * 5.) * .06 + exp(-d * 5.) * .025);   // small: the feedback stacks it about fivefold   // the backlight in the smoke
+  c += vec3f(.012, .009, .008) * (1. - .5 * length(p));
+  c *= .94 + .12 * n;                                                    // grain in the fog
+  return vec4f(c, 1.);
 }`;
 STUDIES.push({
-  id: 'relic', name: 'Relic Collage', scale: 1, exposure: 1.0, bloom: 0.05, feedback: 0.9, ownLook: true,   // the trails drain back to black
-  about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees) are the parts of generative figures: a recursive tree, a bloom, a mandala, a spine, rings inside rings. The kick throws the pieces and moves the figure; the snare rebuilds it into another form.',
+  id: 'relic', name: 'Relic Collage', scale: 1, exposure: 1.0, bloom: 0.06, feedback: 0.8, ownLook: true,   // the trails drain back to black
+  about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees, ravens) are the parts of generative figures in 3D: a branching tree, a bloom, a mandala, a spine, a tunnel of rings. A camera flies round them; a key light rakes them and a backlight rims them. The kick throws the pieces, the camera and the light; the snare rebuilds the figure.',
   init(g) {
     const dev = g.device, MAX = this.MAX = 1400;
-    this.inst = new Float32Array(MAX * 8);
+    this.inst = new Float32Array(MAX * 16);
     this.ib = dev.createBuffer({ size: this.inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    this.u = new Float32Array(8);
+    this.u = new Float32Array(12);
     this.ub = dev.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = dev.createShaderModule({ code: RELIC_WGSL });
     const OVER = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+    const at = k => ({ shaderLocation: k, offset: k * 16, format: 'float32x4' });
     this.pipe = dev.createRenderPipeline({ layout: 'auto',
-      vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 32, stepMode: 'instance', attributes: [
-        { shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }] }] },
+      vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 64, stepMode: 'instance', attributes: [at(0), at(1), at(2), at(3)] }] },
       fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float', blend: OVER }] } });
+    this.bgPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vsBg' },
+      fragment: { module: mod, entryPoint: 'fsBg', targets: [{ format: 'rgba16float' }] } });
     const S = 512, LV = 6;
     this.tex = dev.createTexture({ size: [S, S, 32], mipLevelCount: LV, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     this.tv = this.tex.createView({ dimension: '2d-array' });
@@ -4224,63 +4262,66 @@ STUDIES.push({
         (this.kinds[it.k] ??= []).push(k); this.n++;
       }).catch(e => console.warn('relic picture', it.f, e)))).catch(e => console.warn('relic list', e));
     this.P = [];                                                         // the pieces: where they are, where they go, their springs
-    this.R = { at: 0, kick: null, note: null, form: 0, seed: 1, k: 5, spread: .5, sec: '', morph: 0, sn: 0, lit: 0, push: 0,
-      spin: 0, spinV: 0, rot: 0, tone: .4, toneTo: .4, n: 0 };
+    this.R = { at: 0, kick: null, note: null, form: 0, seed: 1, k: 5, spread: .5, sec: '', morph: 0, sn: 0, flare: 0, push: 0,
+      yaw: 0, yawV: 0, swing: 0, swingTo: 0, n: 0 };
   },
-  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); },
+  resize(g) { this.bg = g.bind(this.pipe, [this.ub, this.tv, this.smp]); this.bgBg = g.bind(this.bgPipe, [this.ub]); },
   // A picture of a kind (falls back to any): the same seed and slot always the same picture, so a figure keeps its look.
   pic(kinds, s) {
     for (const k of kinds) { const a = this.kinds[k]; if (a?.length) return a[Math.floor(s * 997) % a.length]; }
     const all = Object.values(this.kinds).flat(); return all.length ? all[Math.floor(s * 997) % all.length] : -1;
   },
-  // The figures: each a list of targets [x, y, half size, angle, picture, mirror, light], rebuilt every frame (they move).
+  // The figures in 3D: targets [x, y, z, half size, angle, picture, mirror, light, dx, dy, dz]; a piece with a direction
+  // (dx, dy, dz) lies along it as the camera sees it, the others keep their angle. Rebuilt every frame (they move).
   figure(form, e, t, R) {
     const T = [], h = x => { const v = Math.sin(x * 12.9898 + R.seed * 78.233) * 43758.5453; return v - Math.floor(v); };
-    const put = (x, y, s, a, kinds, slot, m = 1, lit = 1) => { const L = this.pic(kinds, h(slot)); if (L >= 0 && T.length < this.MAX) T.push([x, y, s, a, L, m, lit]); };
-    if (form === 0) {                                                    // the tree: every branch a cut-out, smaller each fork
-      const depth = 4 + Math.round(3 * e), sp = .25 + .55 * R.spread;
-      const grow = (x, y, ang, len, d, id) => {
-        const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
-        put((x + x2) / 2, (y + y2) / 2, len * .62, ang - Math.PI / 2, ['bone', 'tree', 'skeleton'], 10 + d, 1, .7 + .3 * d / depth);
-        if (d >= depth) { put(x2, y2, len * .55, ang - Math.PI / 2 + Math.sin(t * .7 + id) * .2, ['skull', 'shell', 'bird'], 50 + (id % 7)); return; }
-        const sway = Math.sin(t * .4 + d) * .06;
-        grow(x2, y2, ang + sp * (1 + .3 * (h(id) - .5)) + sway, len * .7, d + 1, id * 2 + 1);
-        grow(x2, y2, ang - sp * (1 + .3 * (h(id + 9) - .5)) + sway, len * .7, d + 1, id * 2 + 2);
+    const put = (x, y, z, s, a, kinds, slot, m = 1, lit = 1, d) => { const L = this.pic(kinds, h(slot)); if (L >= 0 && T.length < this.MAX) T.push([x, y, z, s, a, L, m, lit, ...(d ?? [NaN, 0, 0])]); };
+    const nrm = v => { const l = Math.hypot(...v) || 1; return v.map(c => c / l); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    if (form === 0) {                                                    // the tree, branching in space: every branch a cut-out
+      const depth = 4 + Math.round(3 * e), sp = .3 + .5 * R.spread;
+      const grow = (p, d, len, k, id) => {
+        const q = [p[0] + d[0] * len, p[1] + d[1] * len, p[2] + d[2] * len];
+        put((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, len * .62, 0, ['bone', 'tree', 'skeleton'], 10 + k, 1, .7 + .3 * k / depth, d);
+        if (k >= depth) { put(q[0], q[1], q[2], len * .55, Math.sin(t * .7 + id) * .25, ['skull', 'shell', 'bird'], 50 + (id % 7)); return; }
+        const u = nrm(cross(d, Math.abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0])), w = cross(d, u);
+        const tw = k * 2.39996 + h(id) * .8 + Math.sin(t * .3 + k) * .08, ax = u.map((c, i) => c * Math.cos(tw) + w[i] * Math.sin(tw));
+        for (const sg of [1, -1]) {
+          const s2 = sp * (1 + .3 * (h(id + sg * 9) - .5));
+          grow(q, nrm(d.map((c, i) => c * Math.cos(s2) + sg * ax[i] * Math.sin(s2))), len * .7, k + 1, id * 2 + (sg > 0 ? 1 : 2));
+        }
       };
-      grow(0, -1.1, Math.PI / 2, .62, 0, 0);
-    } else if (form === 1) {                                             // the bloom: the golden angle, bands of one picture each
+      grow([0, -1.15, 0], [0, 1, 0], .62, 0, 0);
+    } else if (form === 1) {                                             // the bloom: the golden angle, in a bowl toward the camera
       const n = Math.round(70 + 330 * e);
       for (let i = n - 1; i >= 0; i--) {
-        const r = .98 * Math.sqrt((i + .5) / n), a = i * 2.39996 + t * .03;
-        put(r * Math.cos(a) * 1.25, r * Math.sin(a), .03 + .09 * (1 - r) + .03, a + Math.PI / 2, i % 3 ? ['shell', 'skull'] : ['bone'], 20 + Math.floor(r * 6), 1, .55 + .45 * (1 - r));
+        const r = 1.05 * Math.sqrt((i + .5) / n), a = i * 2.39996 + t * .03;
+        put(r * Math.cos(a) * 1.15, r * Math.sin(a), .75 * r * r - .3, .03 + .09 * (1 - r) + .03, a + Math.PI / 2, i % 3 ? ['shell', 'skull'] : ['bone'], 20 + Math.floor(r * 6), 1, .55 + .45 * (1 - r));
       }
-    } else if (form === 2) {                                             // the mandala: rings of k, every other piece mirrored
+    } else if (form === 2) {                                             // the mandala: a stepped cone, rings of k, every other piece mirrored
       const k = R.k, rings = 3 + Math.round(4 * e);
-      put(0, 0, .2, t * .1, ['skull'], 1);
+      put(0, 0, .5, .2, t * .1, ['skull'], 1);
       for (let j = 1; j <= rings; j++) {
-        const rad = .16 * j, cnt = k * j, dir = j % 2 ? 1 : -1;
+        const rad = .17 * j, cnt = k * j, dir = j % 2 ? 1 : -1;
         for (let i = 0; i < cnt; i++) {
           const a = i / cnt * Math.PI * 2 + dir * t * .05 / j;
-          put(Math.cos(a) * rad * 1.15, Math.sin(a) * rad, .055 + .05 / j + .03, a - Math.PI / 2, j % 2 ? ['bone', 'skeleton'] : ['shell', 'skull', 'bird'], 30 + j, i % 2 ? 1 : -1, 1 - j * .06);
+          put(Math.cos(a) * rad * 1.1, Math.sin(a) * rad, .5 - .22 * j + .07 * Math.sin(a * k + t * .4), .055 + .05 / j + .03, a - Math.PI / 2, j % 2 ? ['bone', 'skeleton'] : ['shell', 'skull', 'bird'], 30 + j, i % 2 ? 1 : -1, 1 - j * .05);
         }
       }
-    } else if (form === 3) {                                             // the spine: two strands turning, bones across them
+    } else if (form === 3) {                                             // the spine: a double helix of skulls, bones across it
       const n = Math.round(24 + 60 * e);
       for (let i = 0; i < n; i++) {
-        const y = -1.15 + 2.3 * i / (n - 1), ph = y * 2.4 + t * .5;
-        for (const s of [0, Math.PI]) {
-          const z = Math.cos(ph + s), x = Math.sin(ph + s) * .45;
-          put(x, y, (.07 + .04 * z) * (1 + .5 * R.spread), ph + s, ['skull', 'shell', 'bone'], 40 + (i % 5), 1, .45 + .4 * (z * .5 + .5));
-        }
-        if (i % 6 === 0) put(0, y, .05 + .07 * Math.abs(Math.sin(ph)), ph, ['bone', 'skeleton'], 47, 1, .5);   // a bone across, turning with the strands
+        const y = -1.2 + 2.4 * i / (n - 1), ph = y * 2.4 + t * .5;
+        for (const s of [0, Math.PI]) put(Math.sin(ph + s) * .5, y, Math.cos(ph + s) * .5, .075 * (1 + .5 * R.spread), ph + s, ['skull', 'shell', 'bone'], 40 + (i % 5));
+        if (i % 6 === 0) put(0, y, 0, .2, 0, ['bone', 'skeleton'], 47, 1, .6, [Math.sin(ph), 0, Math.cos(ph)]);
       }
-    } else {                                                             // the droste: rings inside rings, falling in forever
-      const k = R.k, f = .58, z = (t * .06) % 1, sc = Math.pow(f, -z), levels = 5 + Math.round(3 * e);
+    } else {                                                             // the tunnel: rings of pieces, flown through forever
+      const k = R.k, gap = 1.1, z0 = (t * .55) % gap, levels = 8 + Math.round(4 * e);
       for (let l = 0; l < levels; l++) {
-        const rad = 1.05 * Math.pow(f, l) * sc, fade = Math.min(1, (levels - l) / 1.5) * Math.min(1, rad * 4);
+        const z = 2.3 + z0 - l * gap, fade = Math.min(1, (levels - l) / 2);
         for (let i = 0; i < k * 2; i++) {
-          const a = i / (k * 2) * Math.PI * 2 + l * .35;
-          put(Math.cos(a) * rad * 1.2, Math.sin(a) * rad, rad * .42, a - Math.PI / 2, l % 2 ? ['skull', 'bird'] : ['tree', 'bone', 'skeleton'], 60 + l, i % 2 ? 1 : -1, fade);
+          const a = i / (k * 2) * Math.PI * 2 + l * .35 + t * .04;
+          put(Math.cos(a) * 1.05, Math.sin(a) * 1.05, z, .32, a - Math.PI / 2, l % 2 ? ['skull', 'bird'] : ['tree', 'bone', 'skeleton'], 60 + (l + Math.floor((t * .55) / gap)) % 9, i % 2 ? 1 : -1, fade);
         }
       }
     }
@@ -4298,54 +4339,76 @@ STUDIES.push({
     if (note && note !== R.note) {
       R.note = note; const v = Math.min(1, note.vel ?? .6);
       R.sn = Math.max(R.sn, v);
-      R.k = 3 + (note.note % 6); R.spread = (note.note % 12) / 11; R.toneTo = Math.max(0, Math.min(1, (note.note - 48) / 36));
+      R.k = 3 + (note.note % 6); R.spread = (note.note % 12) / 11;
       rebuild((R.form + 1 + (note.note % 4)) % 5);
     }
     const sec = F.section?.name ?? '';                                   // a new part of the song: a new figure too
     if (sec !== R.sec) { if (R.sec) rebuild((R.form + 2) % 5); R.sec = sec; }
-    // his kick: the motion. The pieces fly outward on springs, the figure pushes in and turns, a dim light lifts
+    // his kick: motion and light. The pieces burst on springs, the camera dollies in and swings, the key light swings
+    // round to another side, the backlight flares
     const kick = pad?.hits?.[0];
     if (kick && kick !== R.kick) {
       R.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
-      for (const p of P) { const d = Math.hypot(p.x, p.y) + .05; p.vx += p.x / d * k * (.8 + .7 * rnd()); p.vy += p.y / d * k * (.8 + .7 * rnd()); }
-      R.push = Math.min(.18, R.push + .08 * k); R.spinV += (rnd() < .5 ? -1 : 1) * .9 * k; R.lit = Math.max(R.lit, .4 + .6 * v);
+      for (const p of P) { const d = Math.hypot(p.x, p.y, p.z) + .05; const f = k * (.6 + .6 * rnd()) / d; p.vx += p.x * f; p.vy += p.y * f; p.vz += p.z * f; }
+      R.push = Math.min(.3, R.push + .12 * k); R.yawV += (rnd() < .5 ? -1 : 1) * 1.1 * k;
+      R.swingTo += (rnd() < .5 ? -1 : 1) * (1.2 + rnd()) * k; R.flare = Math.max(R.flare, .5 + .5 * v);
     }
-    R.push *= Math.exp(-dt / .9); R.spinV *= Math.exp(-dt / .7); R.spin += R.spinV * dt;
-    R.lit *= Math.exp(-dt / 2.2); R.sn *= Math.exp(-dt / 2.2); R.morph *= Math.exp(-dt / 1.4);
-    R.tone = glide(R.tone, R.toneTo, 1.5);
+    R.push *= Math.exp(-dt / 1.1); R.yawV *= Math.exp(-dt / .9); R.flare *= Math.exp(-dt / 1.6);
+    R.sn *= Math.exp(-dt / 2.2); R.morph *= Math.exp(-dt / 1.4);
+    R.swing = glide(R.swing, R.swingTo, 1.1);
+    // the camera: an orbit that never stops (the tunnel only sways, looking down it), a slow pitch, the kick's dolly
+    const tunnel = R.form === 4;
+    R.yaw += dt * (.07 + R.yawV);
+    const yaw = tunnel ? .28 * Math.sin(R.yaw * .7) : .95 * Math.sin(R.yaw * .35),
+      pitch = (tunnel ? .08 : .22) * Math.sin(t * .043) + (tunnel ? 0 : .06), Dc = 3.2 - 2.2 * R.push;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const view = (x, y, z) => { const x1 = x * cy + z * sy, z1 = -x * sy + z * cy; return [x1, y * cp - z1 * sp, y * sp + z1 * cp]; };
+    // the lights, in the world: a key circling the figure (the kick throws it round), a backlight behind it
+    const ka = t * .11 + R.swing, K = [2.4 * Math.cos(ka), 1.3 + .5 * Math.sin(t * .21), 2.4 * Math.sin(ka)];
+    const B = tunnel ? [0, 0, -9] : [0, .35, -2.6];                        // in view space: always behind the figure, as the camera sees it
+    const keyI = 1.05 + .5 * R.flare * (.4 + .6 * alone), backI = .5 + .9 * R.flare * (.5 + .5 * alone) + .25 * e;
     const T = this.figure(R.form, e, t, R);
-    while (P.length < T.length) P.push({ x: 0, y: 0, s: 0, a: 0, ox: 0, oy: 0, vx: 0, vy: 0, L: 0, m: 1, lit: 1 });
-    const tau = .07 + .75 * R.morph, zoom = 1 + R.push, ca = Math.cos(R.spin), sa = Math.sin(R.spin);
-    let n = 0; const order = [];
+    while (P.length < T.length) P.push({ x: 0, y: 0, z: 0, s: 0, a: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, L: 0, m: 1, lit: 1, d: null });
+    const tau = .07 + .75 * R.morph;
+    const out = [];
     for (let i = 0; i < P.length; i++) {
       const p = P[i], q = T[i];
       if (q) {
-        const tx = (q[0] * ca - q[1] * sa) * zoom, ty = (q[0] * sa + q[1] * ca) * zoom;
-        if (p.s < .002) { p.x = tx * .2; p.y = ty * .2; p.a = q[3] + R.spin; }   // a new piece grows out of the middle
-        p.x = glide(p.x, tx, tau); p.y = glide(p.y, ty, tau); p.s = glide(p.s, q[2] * zoom, tau * .8);
-        let da = q[3] + R.spin - p.a; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI; p.a += da * (1 - Math.exp(-dt / tau));
-        p.L = q[4]; p.m = q[5]; p.lit = q[6];
+        if (p.s < .002) { p.x = q[0] * .2; p.y = q[1] * .2; p.z = q[2] * .2; p.a = q[4]; }   // a new piece grows out of the middle
+        p.x = glide(p.x, q[0], tau); p.y = glide(p.y, q[1], tau); p.z = glide(p.z, q[2], tau); p.s = glide(p.s, q[3], tau * .8);
+        let da = q[4] - p.a; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI; p.a += da * (1 - Math.exp(-dt / tau));
+        p.L = q[5]; p.m = q[6]; p.lit = q[7]; p.d = Number.isNaN(q[8]) ? null : [q[8], q[9], q[10]];
       } else p.s = glide(p.s, 0, .25);                                   // a piece no longer in the figure shrinks away
       // the kick's spring (about 1 Hz, it settles in about a second and a half)
-      for (let s = 0; s < 2; s++) { const hh = dt / 2; p.vx += (-38 * p.ox - 5.5 * p.vx) * hh; p.vy += (-38 * p.oy - 5.5 * p.vy) * hh; p.ox += p.vx * hh; p.oy += p.vy * hh; }
-      if (p.s > .004) order.push(i);
+      for (let s = 0; s < 2; s++) { const hh = dt / 2;
+        p.vx += (-38 * p.ox - 5.5 * p.vx) * hh; p.vy += (-38 * p.oy - 5.5 * p.vy) * hh; p.vz += (-38 * p.oz - 5.5 * p.vz) * hh;
+        p.ox += p.vx * hh; p.oy += p.vy * hh; p.oz += p.vz * hh; }
+      if (p.s <= .004) continue;
+      const wx = p.x + p.ox, wy = p.y + p.oy, wz = p.z + p.oz, v = view(wx, wy, wz), zc = Dc - v[2];
+      if (zc < .35) continue;                                            // behind the camera, or in its face
+      const f = Dc / zc, sx = v[0] * f, sy2 = v[1] * f;
+      let ang = p.a;
+      if (p.d) { const v2 = view(wx + p.d[0] * .1, wy + p.d[1] * .1, wz + p.d[2] * .1), f2 = Dc / (Dc - v2[2]); ang = Math.atan2(v2[1] * f2 - sy2, v2[0] * f2 - sx); }   // the picture's width along it: the bones lie lengthwise
+      const lk = view(K[0] - wx, K[1] - wy, K[2] - wz), dk = Math.hypot(...lk), lb = [B[0] - v[0], B[1] - v[1], B[2] - v[2]], db = Math.hypot(...lb);
+      const fog = Math.exp(-Math.max(0, zc - 2.2) * .32) * Math.min(1, (zc - .35) * 2.5);   // depth fades to black; nothing burns the lens
+      const key = keyI / (1 + .07 * dk * dk) * fog, rim = .7 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
+      out.push([zc, sx, sy2, p.s * f, ang, p.L, Math.min(1, (zc - .35) * 3), (.07 + .06 * e) * fog * p.lit, p.m, lk[0] / dk, lk[1] / dk, lk[2] / dk, key * p.lit, rim]);
     }
     while (P.length > T.length && P[P.length - 1].s <= .004) P.pop();
-    order.sort((a, b) => P[b].s - P[a].s);                               // the big pieces underneath, the small on top
-    const light = .55 + .25 * R.lit * (.5 + .5 * alone), breathe = 1 + .03 * Math.sin(t * .9);
-    for (const i of order) {
-      const p = P[i];
-      this.inst.set([p.x + p.ox, p.y + p.oy, p.s * breathe, p.a, p.L, 1, Math.min(.85, p.lit * light), p.m], n++ * 8);
-    }
+    out.sort((a, b) => b[0] - a[0]);                                     // far first, near on top
+    let n = 0;
+    for (const o of out) this.inst.set([o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], 0, 0, 0], n++ * 16);
     this.count = n;
-    g.device.queue.writeBuffer(this.ib, 0, this.inst, 0, n * 8);
-    const u = this.u;                                                    // bone in the dark parts, an ember in the high notes
-    u.set([g.W || 1, g.H || 1, t, .8 + .2 * e]);   // the photographs' own colour (Kerem: reality, not abstraction)
-    u.set([1, .93 - .1 * R.tone * R.sn, .82 - .3 * R.tone * R.sn, 0], 4);
+    g.device.queue.writeBuffer(this.ib, 0, this.inst, 0, n * 16);
+    const u = this.u, bv = B, bz = Dc - bv[2], bf = bz > .3 ? Dc / bz : 0;
+    u.set([g.W || 1, g.H || 1, t, .8 + .2 * e]);                         // the photographs' own colour (Kerem: reality)
+    u.set([1, .93, .82, 0], 4);                                          // bone (Kerem, 2026-12-27: the synth must not change the colour)
+    u.set([bv[0] * bf, bv[1] * bf, Math.min(1, backI), 0], 8);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) {
     const pass = g.pass(enc);
+    pass.setPipeline(this.bgPipe); pass.setBindGroup(0, this.bgBg); pass.draw(3);
     if (this.count) { pass.setPipeline(this.pipe); pass.setBindGroup(0, this.bg); pass.setVertexBuffer(0, this.ib); pass.draw(6, this.count); }
     pass.end();
   },

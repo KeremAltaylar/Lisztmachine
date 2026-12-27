@@ -74,5 +74,5 @@ hush 3.0
 # ---- His drums play it. Input 1: his kick is a clean thump (the kick drum layer only: the 808 muted, its voice none),
 # so it never fights the bassline. Input 2: his snare plays the drum pad's voice as a long melody in the song's key.
 kickbass -60 0 2500 2 internal/none   # Kerem 2026-12-27: kick +8
-drumpad 8.0 Pads/Semihaunt   # Kerem 2026-12-27: synth +8
+drumpad 18.0 Pads/Semihaunt   # Kerem 2026-12-27: synth +8, then +10
 padmelody

@@ -231,6 +231,12 @@ k-fold mandala with mirrored alternates, a double spine, a droste of rings falli
 pieces outward (about 1 Hz, settles in 1.5 s), push-in and turn, a dim light lift (capped .85). Snare: a new figure
 (symmetry k and spread from the pitch), the pieces glide into it (tau .07 + .75 * morph). First kick tuning burned the
 frame cream-white (push .16, light +.5); halved. Photos keep 80-100% of their own colour.
+3D + dramatic light (same day, his ask): world positions projected by an orbiting perspective camera (CPU), sorted far
+to near, depth fog to black; a key light circling the figure lights each cut-out through a relief normal from its
+alpha + luma (sampled at mip 2.5 and bump x1.6: sharper made contour bands), half-lambert (.4 + .6 diff) or the
+pieces went murky; a backlight fixed in view space behind the figure rims the edges and glows in the fog (keep the glow
+tiny: the page feedback stacks the background about 5x, .32 filled the frame orange). The synth never changes the
+colour here (padStill).
 
 ### 5.7 A picture lit by the drums (Naga) **[rejected 2026-12-21]** (paintings under a confessional screen, shards, tiles: "not aesthetic and visually attractive at all"; also Red Blind's tiles/slats/fixed shapes rejected)
 Inside the study's own one-red ramp: picture luma (levels stretched) × the kick's lamp (on at once, ~5 s fade) with a
