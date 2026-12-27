@@ -4183,7 +4183,7 @@ struct U { res: vec2f, t: f32, sat: f32, tint: vec4f, bl: vec4f };    // bl: the
 const KEY = vec3f(1., .9, .76); const RIM = vec3f(1., .5, .2);
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) L: i32, @location(2) a: f32,
   @location(3) amb: f32, @location(4) ld: vec3f, @location(5) key: f32, @location(6) rim: f32 };
-// a: x, y, half size, angle; b: picture, alpha, ambient, mirror (+1 / -1); c: the key light's direction in view space,
+// a: x, y, half size, angle; b: picture, alpha, ambient, width (mirror and the flip in depth: -1..1); c: the key light's direction in view space,
 // its strength; d: the rim light's strength
 @vertex fn vs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f, @location(3) d: vec4f) -> VO {
   var q = array<vec2f, 6>(vec2f(-1., -1.), vec2f(1., -1.), vec2f(-1., 1.), vec2f(-1., 1.), vec2f(1., -1.), vec2f(1., 1.));
@@ -4195,7 +4195,7 @@ struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @i
   o.uv = vec2f(e.x * .5 + .5, .5 - e.y * .5); o.L = i32(b.x); o.a = b.y; o.amb = b.z;
   // the light's direction into the picture's own frame: turned back by its angle, mirrored with it, y down like its uv
   let lx = c.x * ca + c.y * sa; let ly = -c.x * sa + c.y * ca;
-  o.ld = vec3f(lx * b.w, -ly, c.z); o.key = c.w; o.rim = d.x;
+  o.ld = vec3f(lx * sign(b.w), -ly, c.z); o.key = c.w; o.rim = d.x;
   return o;
 }
 fn ht(uv: vec2f, L: i32) -> vec2f {                                      // relief height (alpha and light), and the alpha
@@ -4327,13 +4327,33 @@ STUDIES.push({
     }
     return T;
   },
+  // How the pieces move inside a figure (2026-12-27, Kerem: "I want the components to move in the 3rd dimension as well
+  // as the camera ... they can establish and move in different patterns"): 0 the figure turns in space, 1 a wave runs
+  // through it in depth, 2 each piece circles its place in 3D, 3 they drift on a slow flow, 4 it breathes on the beat,
+  // 5 the figure tumbles. Each returns an offset [x, y, z] for a piece at (x, y, z), slot i.
+  motion(m, x, y, z, i, t, e, beat) {
+    const A = .5 + .5 * e, ph = i * 2.39996;
+    if (m === 1) { const r = Math.hypot(x, y); return [0, 0, .4 * A * Math.sin(2.6 * r - t * 1.8)]; }
+    if (m === 2) { const w = .5 + (i % 7) * .09, r = .13 * A; return [r * Math.cos(t * w + ph), r * .7 * Math.sin(t * w * 1.3 + ph), r * Math.sin(t * w + ph)]; }
+    if (m === 3) return [.22 * A * Math.sin(y * 1.7 + t * .45 + ph * .1), .16 * A * Math.sin(z * 1.9 + t * .38), .3 * A * Math.sin(x * 1.5 + t * .5)];
+    if (m === 4) { const k = .14 * A * Math.exp(-(beat % 1) * 3.5); return [x * k, y * k, z * k + .1 * k]; }
+    return [0, 0, 0];
+  },
   cpu(g, F, t, D, pad) {
     const R = this.R, P = this.P, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
     R.at = now;
     const rnd = () => { const x = Math.sin(++R.n * 12.9898) * 43758.5453; return x - Math.floor(x); };
     const glide = (x, to, tau) => x + (to - x) * (1 - Math.exp(-dt / tau));
-    const e = F.energy ?? .5, alone = Math.max(0, 1 - R.sn * 2.5);
-    const rebuild = form => { R.form = form; R.seed = rnd() * 100; R.morph = 1; };
+    const e = F.energy ?? .5, alone = Math.max(0, 1 - R.sn * 2.5), beat = (t - (F.songT ?? 0)) * (F.show?.bpm ?? 70) / 60;
+    R.mode ??= 0; R.oldMode ??= 0; R.mw ??= 1; R.cam ??= 0; R.camAt ??= t; R.fy ??= 0; R.fx ??= 0; R.fz ??= 0;
+    R.cyaw ??= 0; R.cpit ??= .1; R.cd ??= 3.2; R.roll ??= 0;
+    // a new figure: another way of moving too; half the time its pieces fly in from far away and establish it
+    const rebuild = form => {
+      R.form = form; R.seed = rnd() * 100; R.morph = 1;
+      R.oldMode = R.mode; R.mw = 0; let m; do m = Math.floor(rnd() * 6); while (m === R.mode); R.mode = m;
+      if (rnd() < .5) for (const p of P) { const a = rnd() * 6.283, b = Math.acos(2 * rnd() - 1), r = 3 + 2.5 * rnd();
+        p.x = r * Math.sin(b) * Math.cos(a); p.y = r * Math.cos(b); p.z = r * Math.sin(b) * Math.sin(a); }
+    };
     // his snare: the structure. Another form, its symmetry and spread from the pitch; never the same form twice running
     const note = pad?.note;
     if (note && note !== R.note) {
@@ -4342,33 +4362,49 @@ STUDIES.push({
       R.k = 3 + (note.note % 6); R.spread = (note.note % 12) / 11;
       rebuild((R.form + 1 + (note.note % 4)) % 5);
     }
-    const sec = F.section?.name ?? '';                                   // a new part of the song: a new figure too
-    if (sec !== R.sec) { if (R.sec) rebuild((R.form + 2) % 5); R.sec = sec; }
+    const sec = F.section?.name ?? '';                                   // a new part of the song: a new figure and a new camera
+    if (sec !== R.sec) { if (R.sec) { rebuild((R.form + 2) % 5); R.cam = (R.cam + 1) % 4; R.camAt = t; } R.sec = sec; }
+    if (t - R.camAt > 24) { R.cam = (R.cam + 1 + Math.floor(rnd() * 3)) % 4; R.camAt = t; }   // and every 24 s or so
     // his kick: motion and light. The pieces burst on springs, the camera dollies in and swings, the key light swings
     // round to another side, the backlight flares
     const kick = pad?.hits?.[0];
     if (kick && kick !== R.kick) {
       R.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
-      for (const p of P) { const d = Math.hypot(p.x, p.y, p.z) + .05; const f = k * (.6 + .6 * rnd()) / d; p.vx += p.x * f; p.vy += p.y * f; p.vz += p.z * f; }
+      for (const p of P) { const d = Math.hypot(p.x, p.y, p.z) + .05; const f = k * (.6 + .6 * rnd()) / d; p.vx += p.x * f; p.vy += p.y * f; p.vz += p.z * f;
+        p.spV += (rnd() - .5) * 4 * k; p.flV += (rnd() - .5) * 5 * k; }                 // and sets them spinning, flipping over
       R.push = Math.min(.3, R.push + .12 * k); R.yawV += (rnd() < .5 ? -1 : 1) * 1.1 * k;
       R.swingTo += (rnd() < .5 ? -1 : 1) * (1.2 + rnd()) * k; R.flare = Math.max(R.flare, .5 + .5 * v);
     }
     R.push *= Math.exp(-dt / 1.1); R.yawV *= Math.exp(-dt / .9); R.flare *= Math.exp(-dt / 1.6);
-    R.sn *= Math.exp(-dt / 2.2); R.morph *= Math.exp(-dt / 1.4);
+    R.sn *= Math.exp(-dt / 2.2); R.morph *= Math.exp(-dt / 1.4); R.mw = glide(R.mw, 1, 1.5);
     R.swing = glide(R.swing, R.swingTo, 1.1);
-    // the camera: an orbit that never stops (the tunnel only sways, looking down it), a slow pitch, the kick's dolly
+    // the figure itself turns in space (motion 0), tumbles (5), or settles
     const tunnel = R.form === 4;
-    R.yaw += dt * (.07 + R.yawV);
-    const yaw = tunnel ? .28 * Math.sin(R.yaw * .7) : .95 * Math.sin(R.yaw * .35),
-      pitch = (tunnel ? .08 : .22) * Math.sin(t * .043) + (tunnel ? 0 : .06), Dc = 3.2 - 2.2 * R.push;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    R.fy += dt * (tunnel ? 0 : R.mode === 0 ? .35 : R.mode === 5 ? .18 : .05);
+    R.fx = glide(R.fx, R.mode === 5 && !tunnel ? .6 * Math.sin(t * .23) : 0, 2.5); R.fz = glide(R.fz, R.mode === 5 && !tunnel ? .4 * Math.sin(t * .17) : 0, 2.5);
+    const fcy = Math.cos(R.fy), fsy = Math.sin(R.fy), fcx = Math.cos(R.fx), fsx = Math.sin(R.fx), fcz = Math.cos(R.fz), fsz = Math.sin(R.fz);
+    const turn = (x, y, z) => { const x1 = x * fcy + z * fsy, z1 = -x * fsy + z * fcy, y1 = y * fcx - z1 * fsx, z2 = y * fsx + z1 * fcx;
+      return [x1 * fcz - y1 * fsz, x1 * fsz + y1 * fcz, z2]; };
+    // the camera: four ways of moving, one per part (and every 24 s): 0 a full orbit, 1 a crane over the top and under,
+    // 2 a slow push in through the figure and out, 3 a drifting, rolling float. The tunnel only sways and rolls down it.
+    // The kick's dolly and swing on top. Every value glides, so a change of way is a turn, never a cut.
+    const C = R.cam;
+    R.cyaw += dt * (.07 + R.yawV + (tunnel ? 0 : C === 0 ? .22 : C === 3 ? .05 : .02));
+    const yawT = tunnel ? .3 * Math.sin(t * .2) : C === 1 || C === 2 ? .6 * Math.sin(t * .09) : 0;
+    const pitT = tunnel ? .08 * Math.sin(t * .05) : C === 1 ? .7 * Math.sin(t * .11) : C === 3 ? .15 * Math.sin(t * .13) + .1 : .18 * Math.sin(t * .043) + .06;
+    const dT = tunnel ? 3.2 : C === 2 ? 3.6 - 2.3 * (.5 - .5 * Math.cos(t * .16)) : C === 1 ? 3.6 : 3.3;
+    const rollT = tunnel ? .35 * Math.sin(t * .07) : C === 3 ? .22 * Math.sin(t * .1) : C === 0 ? .06 * Math.sin(t * .2) : 0;
+    R.yo = glide(R.yo ?? 0, yawT, 2); R.cpit = glide(R.cpit, pitT, 2); R.cd = glide(R.cd, dT, 2); R.roll = glide(R.roll, rollT, 2);
+    const yaw = (tunnel ? 0 : R.cyaw) + R.yo, pitch = R.cpit, Dc = R.cd - 2.2 * R.push;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(R.roll), sr = Math.sin(R.roll);
     const view = (x, y, z) => { const x1 = x * cy + z * sy, z1 = -x * sy + z * cy; return [x1, y * cp - z1 * sp, y * sp + z1 * cp]; };
-    // the lights, in the world: a key circling the figure (the kick throws it round), a backlight behind it
+    // the lights, in the world: a key circling the figure (the kick throws it round); a backlight fixed behind it in view
     const ka = t * .11 + R.swing, K = [2.4 * Math.cos(ka), 1.3 + .5 * Math.sin(t * .21), 2.4 * Math.sin(ka)];
     const B = tunnel ? [0, 0, -9] : [0, .35, -2.6];                        // in view space: always behind the figure, as the camera sees it
     const keyI = 1.05 + .5 * R.flare * (.4 + .6 * alone), backI = .5 + .9 * R.flare * (.5 + .5 * alone) + .25 * e;
     const T = this.figure(R.form, e, t, R);
-    while (P.length < T.length) P.push({ x: 0, y: 0, z: 0, s: 0, a: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, L: 0, m: 1, lit: 1, d: null });
+    while (P.length < T.length) P.push({ x: 0, y: 0, z: 0, s: 0, a: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, L: 0, m: 1, lit: 1, d: null,
+      sp: 0, spV: 0, fl: 0, flV: 0, spR: (rnd() - .5) * .5, flR: (rnd() - .5) * .7 });
     const tau = .07 + .75 * R.morph;
     const out = [];
     for (let i = 0; i < P.length; i++) {
@@ -4379,20 +4415,29 @@ STUDIES.push({
         let da = q[4] - p.a; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI; p.a += da * (1 - Math.exp(-dt / tau));
         p.L = q[5]; p.m = q[6]; p.lit = q[7]; p.d = Number.isNaN(q[8]) ? null : [q[8], q[9], q[10]];
       } else p.s = glide(p.s, 0, .25);                                   // a piece no longer in the figure shrinks away
-      // the kick's spring (about 1 Hz, it settles in about a second and a half)
+      // the kick's spring (about 1 Hz, it settles in about a second and a half); the pieces' own spin and flip
       for (let s = 0; s < 2; s++) { const hh = dt / 2;
         p.vx += (-38 * p.ox - 5.5 * p.vx) * hh; p.vy += (-38 * p.oy - 5.5 * p.vy) * hh; p.vz += (-38 * p.oz - 5.5 * p.vz) * hh;
         p.ox += p.vx * hh; p.oy += p.vy * hh; p.oz += p.vz * hh; }
+      p.spV *= Math.exp(-dt / 1.2); p.flV *= Math.exp(-dt / 1.5);
+      const free = p.d ? .15 : 1;                                        // the tree's bones keep to their branches
+      p.sp += dt * (p.spR * free * (.3 + .7 * e) + p.spV); p.fl += dt * (p.flR * free * (.3 + .7 * e) + p.flV);
       if (p.s <= .004) continue;
-      const wx = p.x + p.ox, wy = p.y + p.oy, wz = p.z + p.oz, v = view(wx, wy, wz), zc = Dc - v[2];
+      const o1 = this.motion(R.oldMode, p.x, p.y, p.z, i, t, e, beat), o2 = this.motion(R.mode, p.x, p.y, p.z, i, t, e, beat);
+      const w = tunnel ? 0 : R.mw;
+      const [wx, wy, wz] = turn(p.x + o1[0] + (o2[0] - o1[0]) * w + p.ox, p.y + o1[1] + (o2[1] - o1[1]) * w + p.oy, p.z + o1[2] + (o2[2] - o1[2]) * w + p.oz);
+      const v = view(wx, wy, wz), zc = Dc - v[2];
       if (zc < .35) continue;                                            // behind the camera, or in its face
-      const f = Dc / zc, sx = v[0] * f, sy2 = v[1] * f;
-      let ang = p.a;
-      if (p.d) { const v2 = view(wx + p.d[0] * .1, wy + p.d[1] * .1, wz + p.d[2] * .1), f2 = Dc / (Dc - v2[2]); ang = Math.atan2(v2[1] * f2 - sy2, v2[0] * f2 - sx); }   // the picture's width along it: the bones lie lengthwise
+      const f = Dc / zc, vx0 = v[0] * f, vy0 = v[1] * f, sx = vx0 * cr - vy0 * sr, sy2 = vx0 * sr + vy0 * cr;
+      let ang = p.a + p.sp * free + R.roll;
+      if (p.d) { const dd = turn(...p.d), v2 = view(wx + dd[0] * .1, wy + dd[1] * .1, wz + dd[2] * .1), f2 = Dc / (Dc - v2[2]);
+        const ex = v2[0] * f2 - vx0, ey = v2[1] * f2 - vy0; ang = Math.atan2(ex * sr + ey * cr, ex * cr - ey * sr) + p.sp * free; }   // the picture's width along it: the bones lie lengthwise
+      const flip = Math.cos(p.fl * free), side = .55 + .45 * Math.abs(flip);   // a piece turning over in depth: thin edge-on, darker
       const lk = view(K[0] - wx, K[1] - wy, K[2] - wz), dk = Math.hypot(...lk), lb = [B[0] - v[0], B[1] - v[1], B[2] - v[2]], db = Math.hypot(...lb);
       const fog = Math.exp(-Math.max(0, zc - 2.2) * .32) * Math.min(1, (zc - .35) * 2.5);   // depth fades to black; nothing burns the lens
       const key = keyI / (1 + .07 * dk * dk) * fog, rim = .7 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
-      out.push([zc, sx, sy2, p.s * f, ang, p.L, Math.min(1, (zc - .35) * 3), (.07 + .06 * e) * fog * p.lit, p.m, lk[0] / dk, lk[1] / dk, lk[2] / dk, key * p.lit, rim]);
+      const fx = Math.sign(flip || 1) * Math.max(.12, Math.abs(flip)) * p.m;
+      out.push([zc, sx, sy2, p.s * f, ang, p.L, Math.min(1, (zc - .35) * 3), (.07 + .06 * e) * fog * p.lit * side, fx, lk[0] / dk, lk[1] / dk, lk[2] / dk, key * p.lit * side, rim]);
     }
     while (P.length > T.length && P[P.length - 1].s <= .004) P.pop();
     out.sort((a, b) => b[0] - a[0]);                                     // far first, near on top
@@ -4400,10 +4445,10 @@ STUDIES.push({
     for (const o of out) this.inst.set([o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], 0, 0, 0], n++ * 16);
     this.count = n;
     g.device.queue.writeBuffer(this.ib, 0, this.inst, 0, n * 16);
-    const u = this.u, bv = B, bz = Dc - bv[2], bf = bz > .3 ? Dc / bz : 0;
+    const u = this.u, bz = Dc - B[2], bf = bz > .3 ? Dc / bz : 0, bx = B[0] * bf, by = B[1] * bf;
     u.set([g.W || 1, g.H || 1, t, .8 + .2 * e]);                         // the photographs' own colour (Kerem: reality)
     u.set([1, .93, .82, 0], 4);                                          // bone (Kerem, 2026-12-27: the synth must not change the colour)
-    u.set([bv[0] * bf, bv[1] * bf, Math.min(1, backI), 0], 8);
+    u.set([bx * cr - by * sr, bx * sr + by * cr, Math.min(1, backI), 0], 8);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) {
