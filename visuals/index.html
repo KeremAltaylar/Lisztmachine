@@ -4236,7 +4236,7 @@ STUDIES.push({
   about: 'Real things cut out of public-domain photographs (skulls, bones, shells, dead trees, ravens) are the parts of generative figures in 3D: a branching tree, a bloom, a mandala, a spine, a tunnel of rings. A camera flies round them; a key light rakes them and a backlight rims them. The kick throws the pieces, the camera and the light; the snare rebuilds the figure.',
   init(g) {
     const dev = g.device, MAX = this.MAX = 1400;
-    this.inst = new Float32Array(MAX * 16);
+    this.inst = new Float32Array((MAX + 1600) * 16);                   // the figure's pieces and the space's
     this.ib = dev.createBuffer({ size: this.inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     this.u = new Float32Array(12);
     this.ub = dev.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -4360,11 +4360,54 @@ STUDIES.push({
     if (m === 4) { const k = .14 * A * Math.exp(-(beat % 1) * 3.5); return [x * k, y * k, z * k + .1 * k]; }
     return [0, 0, 0];
   },
+  // The spaces (2026-12-27, Kerem: "can you establish the environments and spaces from these components as well?"):
+  // built of the same cut-outs, round the figure in the world, the camera inside them. 0 an ossuary (a round wall of
+  // skulls stacked into the dark, bones on the floor), 1 a dead forest (bare trees all round, ravens circling over),
+  // 2 a dome of skulls and bones overhead, 3 a field of shells and bones to the horizon, skeletons standing far off.
+  // Targets [x, y, z, half size, angle, picture, mirror, light]. One per part of the song.
+  environ(kind, t, seed) {
+    const E = [], FL = -1.45, h = x => { const v = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const put = (x, y, z, s, a, kinds, slot, m = 1, lit = 1) => { const L = this.pic(kinds, h(slot)); if (L >= 0 && E.length < 1500) E.push([x, y, z, s, a, L, m, lit]); };
+    const ravens = (n, r0, y0) => { for (let i = 0; i < n; i++) {
+      const rr = r0 + h(i + 40) * 3, a = t * (.12 + .1 * h(i + 50)) * (i % 2 ? 1 : -1) + h(i + 60) * 6.283, y = y0 + h(i + 80) * 1.2 + .15 * Math.sin(t * 1.3 + i);
+      put(Math.cos(a) * rr, y, Math.sin(a) * rr, .17, .2 * Math.sin(t * 2 + i), ['bird'], 140 + i % 3, (i % 2 ? 1 : -1), .8); } };
+    const ground = (n, r0, r1, kinds) => { for (let i = 0; i < n; i++) {
+      const rr = r0 + Math.pow(h(i + 900), .7) * (r1 - r0), a = h(i + 700) * 6.283;
+      put(Math.cos(a) * rr, FL, Math.sin(a) * rr, .1 + .08 * h(i + 800), h(i + 600) * 6.283, kinds, 150 + i % 9, 1, .75); } };
+    if (kind === 0) {
+      const R0 = 5.6, rows = 8, per = 44;
+      for (let r = 0; r < rows; r++) for (let j = 0; j < per; j++) {
+        const a = (j + (r % 2) * .5) / per * 6.283;
+        put(Math.cos(a) * R0, FL + .15 + r * .38, Math.sin(a) * R0, .21, 0, r % 3 === 1 ? ['bone'] : ['skull'], 100 + (j * 7 + r) % 11, j % 2 ? 1 : -1, 1 - r * .05);
+      }
+      ground(70, 1.8, 5, ['bone', 'shell']);
+    } else if (kind === 1) {
+      for (let i = 0; i < 70; i++) {
+        const rr = 3.6 + h(i) * 6, a = h(i + 300) * 6.283, sz = .55 + .6 * h(i + 77);
+        put(Math.cos(a) * rr, FL + sz * .9, Math.sin(a) * rr, sz, (h(i + 9) - .5) * .15, ['tree'], 130 + i % 5, h(i + 3) < .5 ? 1 : -1, .9);
+      }
+      ravens(12, 2.8, 1.5); ground(40, 1.8, 6, ['bone', 'shell']);
+    } else if (kind === 2) {
+      const n = 340;
+      for (let i = 0; i < n; i++) {
+        const c = (i + .5) / n, r = Math.sqrt(1 - c * c) * 6, a = i * 2.39996 + t * .02;
+        put(Math.cos(a) * r, FL + c * 5.6, Math.sin(a) * r, .32, a + Math.PI / 2, ['skull', 'bone', 'skeleton'], 110 + i % 13, i % 2 ? 1 : -1, .9);
+      }
+      ground(50, 1.8, 5.5, ['shell', 'skull']);
+    } else {
+      ground(170, 1.8, 10, ['shell', 'bone']);
+      for (let i = 0; i < 9; i++) { const rr = 6.5 + h(i + 20) * 2, a = i / 9 * 6.283 + h(i + 30) * .4;
+        put(Math.cos(a) * rr, FL + .55, Math.sin(a) * rr, .6, 0, ['skeleton'], 160 + i % 5, h(i + 5) < .5 ? 1 : -1, .7); }
+      ravens(10, 3, 1.6);
+    }
+    return E;
+  },
   cpu(g, F, t, D, pad) {
     const R = this.R, P = this.P, now = performance.now() / 1000, dt = R.at ? Math.min(0.1, now - R.at) : 0;
     R.at = now;
     const rnd = () => { const x = Math.sin(++R.n * 12.9898) * 43758.5453; return x - Math.floor(x); };
     const glide = (x, to, tau) => x + (to - x) * (1 - Math.exp(-dt / tau));
+    R.env ??= 0; R.oldEnv ??= -1; R.ew ??= 1; R.envSeed ??= 1; R.oldSeed ??= 1;
     const e = F.energy ?? .5, alone = Math.max(0, 1 - R.sn * 2.5), beat = (t - (F.songT ?? 0)) * (F.show?.bpm ?? 70) / 60;
     R.mode ??= 0; R.oldMode ??= 0; R.mw ??= 1; R.cam ??= 0; R.camAt ??= t; R.fy ??= 0; R.fx ??= 0; R.fz ??= 0;
     R.cyaw ??= 0; R.cpit ??= .1; R.cd ??= 3.2; R.roll ??= 0;
@@ -4386,7 +4429,9 @@ STUDIES.push({
       rebuild((R.form + 1 + (note.note % 5)) % 6, false);   // grown out of the one before (Kerem: "not from zero")
     }
     const sec = F.section?.name ?? '';                                   // a new part of the song: a new figure and a new camera
-    if (sec !== R.sec) { if (R.sec) { rebuild((R.form + 2) % 6, true); R.cam = (R.cam + 1) % 4; R.camAt = t; } R.sec = sec; }
+    if (sec !== R.sec) { if (R.sec) { rebuild((R.form + 2) % 6, true); R.cam = (R.cam + 1) % 4; R.camAt = t;
+      R.oldEnv = R.env; R.oldSeed = R.envSeed; R.env = (R.env + 1 + Math.floor(rnd() * 3)) % 4; R.envSeed = rnd() * 100; R.ew = 0; } R.sec = sec; }   // and a new space
+    R.ew = Math.min(1, R.ew + dt / 4);                                  // the old space sinks into the dark as the new one rises, over 4 s
     if (t - R.camAt > 24) { R.cam = (R.cam + 1 + Math.floor(rnd() * 3)) % 4; R.camAt = t; }   // and every 24 s or so
     // his kick: motion and light. The pieces burst on springs, the camera dollies in and swings, the key light swings
     // round to another side, the backlight flares
@@ -4471,9 +4516,25 @@ STUDIES.push({
     }
     while (P.length > T.length && P[P.length - 1].s <= .004) P.pop();
     R.adopt = false;
+    // the space: the same light and fog, a little less fog (it is meant to be seen far off); the kick's dolly moves it
+    // with everything else, the old one sinking as the new one rises
+    for (const [env, seed, w] of [[R.env, R.envSeed, R.ew], [R.oldEnv, R.oldSeed, 1 - R.ew]]) {
+      if (env < 0 || w <= .01) continue;
+      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * 1.6;
+      for (const q of this.environ(env, t, seed)) {
+        const wy = q[1] - sink, v = view(q[0], wy, q[2]), zc = Dc - v[2];
+        if (zc < .35) continue;
+        const f = Dc / zc, vx0 = v[0] * f, vy0 = v[1] * f;
+        const lk = view(K[0] - q[0], K[1] - wy, K[2] - q[2]), dk = Math.hypot(...lk), lb = [B[0] - v[0], B[1] - v[1], B[2] - v[2]], db = Math.hypot(...lb);
+        const fog = Math.exp(-Math.max(0, zc - 2.5) * .2) * Math.min(1, (zc - .35) * 2.5);
+        const key = keyI / (1 + .05 * dk * dk) * fog, rim = .6 * backI * Math.max(0, -lb[2] / db) / (1 + .03 * db * db) * fog;
+        out.push([zc, vx0 * cr - vy0 * sr, vx0 * sr + vy0 * cr, q[3] * f, q[4] + R.roll, q[5], ease * Math.min(1, (zc - .35) * 3), (.04 + .03 * e) * fog * q[7], q[6], lk[0] / dk, lk[1] / dk, lk[2] / dk, key * q[7] * .55, rim * .6]);   // the space stays darker than the figure: it is the room, not the subject
+      }
+    }
     out.sort((a, b) => b[0] - a[0]);                                     // far first, near on top
     let n = 0;
-    for (const o of out) this.inst.set([o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], 0, 0, 0], n++ * 16);
+    const cap = this.MAX + 1600, skip = Math.max(0, out.length - cap);  // over the buffer: drop the farthest
+    for (let j = skip; j < out.length; j++) { const o = out[j]; this.inst.set([o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], 0, 0, 0], n++ * 16); }
     this.count = n;
     g.device.queue.writeBuffer(this.ib, 0, this.inst, 0, n * 16);
     const u = this.u, bz = Dc - B[2], bf = bz > .3 ? Dc / bz : 0, bx = B[0] * bf, by = B[1] * bf;
