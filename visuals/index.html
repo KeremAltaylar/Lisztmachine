@@ -4284,7 +4284,7 @@ STUDIES.push({
     this.inst = new Float32Array((MAX + 1600) * 16);                   // the figure's pieces and the space's
     this.ib = dev.createBuffer({ size: this.inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     this.u = new Float32Array(52);
-    this.wi = new Float32Array(3000 * 16);                              // the buildings' parts
+    this.wi = new Float32Array(8000 * 16);                              // the buildings' parts
     this.wb = dev.createBuffer({ size: this.wi.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     this.ub = dev.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = dev.createShaderModule({ code: RELIC_WGSL });
@@ -4459,22 +4459,53 @@ STUDIES.push({
   },
   // Which spaces (2026-12-27, Kerem: "keep this space but for another song ... when I say it I mean this"): Bonedub
   // keeps the spaces of its own bones; the streets are their own study, Relic Streets, for a song to come.
-  environ(kind, t, seed, walk) { return this.streets ? this.streetEnv(kind, t, seed, walk) : { E: this.boneEnv(kind, t, seed), Q: [], LP: [] }; },
+  // Bonedub: its four spaces of bones and two built of them, a street and a square of ossuary houses round a church of skulls
+  environ(kind, t, seed, walk) { return this.streets ? this.streetEnv(kind % 4, t, seed, walk) : kind >= 4 ? this.streetEnv(kind === 4 ? 0 : 2, t, seed, walk, true) : { E: this.boneEnv(kind, t, seed), Q: [], LP: [] }; },
   // The spaces (2026-12-27, Kerem: "I meant streets, buildings, trees or statues ... stack them and establish these 3D
   // spaces"): 0 an old street walked down, 1 an avenue of trees and statues, 2 a square closed by fronts with a church,
   // 3 an arcade of columns. Every building stacked of parts. Returns billboards E [x, y, z, half size, angle, picture,
   // mirror, light], planes Q [corner, along u, up v, picture, light, u and v repeats and offsets] and lamps LP.
-  streetEnv(kind, t, seed, walk) {
+  streetEnv(kind, t, seed, walk, bone = false) {
     const E = [], Q = [], LP = [], FL = -1.45, h = x => { const v = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
     const put = (x, y, z, s, a, kinds, r, m = 1, lit = 1) => { const L = this.pic(kinds, r); if (L >= 0 && E.length < 900) E.push([x, y, z, s, a, L, m, lit]); };
-    const quad = (o, u, v, kinds, r, lit = 1, ur = 1, vr = 1, uo = 0, vo = 0) => { const L = this.pic(kinds, r); if (L >= 0 && Q.length < 3000) Q.push([o, u, v, L, lit, ur, vr, uo, vo]); };
-    const lamp = (x, z, r) => { put(x, FL + .95, z, .95, 0, ['lamp'], r, 1, .9); LP.push([x, FL + 1.7, z]); };
+    const quad = (o, u, v, kinds, r, lit = 1, ur = 1, vr = 1, uo = 0, vo = 0) => { const L = this.pic(kinds, r); if (L >= 0 && Q.length < 8000) Q.push([o, u, v, L, lit, ur, vr, uo, vo]); };
+    const lamp = (x, z, r) => { if (bone) { put(x, FL + .5, z, .28, 0, ['skull'], r, 1, 1.2); LP.push([x, FL + .8, z]); return; }   // a skull for a lantern
+      put(x, FL + .95, z, .95, 0, ['lamp'], r, 1, .9); LP.push([x, FL + 1.7, z]); };
     // a building: its front from (px, pz) along (dx, dz) for w, facing the open side; stacked of parts, each of its own
     // photograph: the wall tiled, the windows (one kind all along it), balconies, the door, the cornice, a statue on top
     const front = (px, pz, dx, dz, w, id, lit = 1, church = false) => {
       const r = j => h(id * 7.31 + j);
       let nx = -dz, nz = dx; if (nx * -px + nz * -pz < 0) { nx = -nx; nz = -nz; }
-      const floors = church ? 6 : 3 + Math.floor(r(1) * 4), fh = .9, H = .5 + floors * fh;
+      const floors = church ? 6 : bone ? 2 + Math.floor(r(1) * 3) : 3 + Math.floor(r(1) * 4), fh = .9, H = .5 + floors * fh;
+      if (bone) {   // (2026-12-27, Kerem: "buildings from bone images, gapless"): the front stacked of skulls and long
+        // bones in rows, packed tight over dark mortar, like an ossuary's wall; the windows and the door are left open
+        // in the stacking, a skull over each; a row of skulls for the cornice, a skeleton on the roof
+        let nx = -dz, nz = dx; if (nx * -px + nz * -pz < 0) { nx = -nx; nz = -nz; }
+        quad([px, FL, pz], [dx * w, 0, dz * w], [0, H, 0], ['stone'], r(3), .22 * lit, w / 1.7, H / 1.7, r(4) * 4, 0);
+        const bays = Math.max(1, Math.round(w / 1.05)), bw = w / bays, door = church ? -1 : Math.floor(r(10) * bays);
+        const open = (sx, y) => { const b = Math.min(bays - 1, Math.floor(sx / bw)), cx = (b + .5) * bw;
+          if (church) return Math.abs(sx - w / 2) < .7 && y < FL + 2.2;
+          if (y < FL + .5) return b === door && Math.abs(sx - cx) < .32 && y < FL + 1.15;
+          const f = Math.floor((y - FL - .5) / fh), wy = FL + .5 + f * fh + fh * .45;
+          return f >= 0 && f < floors && Math.abs(sx - cx) < .24 && Math.abs(y - wy) < .3 || (f === -1 && b === door && Math.abs(sx - cx) < .32 && y < FL + 1.15); };
+        const piece = (sx, y, hs, kinds, rr, o, l2) => { const c = [px + dx * (sx - hs) + nx * o, y - hs, pz + dz * (sx - hs) + nz * o];
+          quad(c, [dx * 2 * hs, 0, dz * 2 * hs], [0, 2 * hs, 0], kinds, rr, l2 * lit); };
+        const rowH = .25, rows = Math.floor((H - .2) / rowH);
+        for (let j = 0; j < rows; j++) {
+          const y = FL + .17 + j * rowH, sk = j % 3 !== 1, step = sk ? .22 : .17, n = Math.round(w / step);
+          for (let i = 0; i < n; i++) {
+            const sx = (i + .5 + (sk && j % 2 ? .5 : 0)) * w / n;
+            if (sx > w || open(sx, y)) continue;
+            const v = (i * 7 + j * 3) % 5;
+            piece(sx, y, sk ? .25 : .23, sk ? ['skull'] : ['bone'], h(id * 3.7 + v), .05 + .004 * v, 2.2 + .15 * v);   // overlapping: no gaps; lit up from the dim the streets need
+          }
+        }
+        for (let b = 0; b < bays && !church; b++) for (let f = 0; f < floors; f++) piece((b + .5) * bw, FL + .5 + f * fh + fh * .45 + .36, .17, ['skull'], h(id + 77), .09, 3);
+        if (church) piece(w / 2, FL + 2.5, .45, ['skull'], h(id + 5), .1, 3);
+        for (let i = 0; i < Math.round(w / .26); i++) piece((i + .5) * .26 * (w / (Math.round(w / .26) * .26)), FL + H - .05, .18, ['skull'], h(id + i % 3), .09, 2.6);
+        if (church || r(13) < .55) put(px + dx * w / 2 + nx * .3, FL + H + .55, pz + dz * w / 2 + nz * .3, .55, 0, ['skeleton'], r(14), r(15) < .5 ? 1 : -1, .8 * lit);
+        return;
+      }
       const mat = church ? ['stone'] : [['stone'], ['brick'], ['plaster']][Math.floor(r(2) * 3)];
       quad([px, FL, pz], [dx * w, 0, dz * w], [0, H, 0], [...mat, 'stone'], r(3), .9 * lit, w / 1.7, H / 1.7, r(4) * 4, 0);
       const at = (sx, y, o = .05) => [px + dx * sx + nx * o, y, pz + dz * sx + nz * o];
@@ -4499,9 +4530,9 @@ STUDIES.push({
     const ground = (kinds, vo) => quad([-34, FL, 40], [68, 0, 0], [0, 0, -80], kinds, h(90), .8, 68 / 1.3, 80 / 1.3, 0, vo);
     const slot = 2.8, base = Math.floor(walk / slot), fr = walk - base * slot, md = (a, n) => ((a % n) + n) % n;
     if (kind === 0) {                                                    // the old street, walked down forever
-      const X = 4.6;
+      const X = 4.6, K0 = bone ? 7 : 11;
       ground(['cobble'], -walk / 1.3);
-      for (let k = -11; k <= 11; k++) { const id = k + base, z0 = -k * slot + fr;
+      for (let k = -K0; k <= K0; k++) { const id = k + base, z0 = -k * slot + fr;
         for (const sd of [-1, 1]) front(sd * X, z0, 0, -1, slot, id * 2 + (sd > 0 ? 1 : 0));
         if (md(id, 3) === 0) lamp((md(id, 2) ? 1 : -1) * (X - .6), z0 - slot / 2, h(id + .5));
       }
@@ -4568,7 +4599,7 @@ STUDIES.push({
     }
     const sec = F.section?.name ?? '';                                   // a new part of the song: a new figure and a new camera
     if (sec !== R.sec) { if (R.sec) { rebuild((R.form + 2) % 6, true); R.cam = (R.cam + 1) % 4; R.camAt = t;
-      R.oldEnv = R.env; R.oldSeed = R.envSeed; R.env = (R.env + 1 + Math.floor(rnd() * 3)) % 4; R.envSeed = rnd() * 100; R.ew = 0; } R.sec = sec; }   // and a new space
+      R.oldEnv = R.env; R.oldSeed = R.envSeed; R.env = (R.env + 1 + Math.floor(rnd() * (this.streets ? 3 : 5))) % (this.streets ? 4 : 6); R.envSeed = rnd() * 100; R.ew = 0; } R.sec = sec; }   // and a new space
     R.ew = Math.min(1, R.ew + dt / 4);                                  // the old space sinks into the dark as the new one rises, over 4 s
     if (t - R.camAt > 24) { R.cam = (R.cam + 1 + Math.floor(rnd() * 3)) % 4; R.camAt = t; }   // and every 24 s or so
     // his kick: motion and light. The pieces burst on springs, the camera dollies in and swings, the key light swings
@@ -4660,7 +4691,7 @@ STUDIES.push({
     const WQ = [], lamps = [];
     for (const [env, seed, w] of [[R.env, R.envSeed, R.ew], [R.oldEnv, R.oldSeed, 1 - R.ew]]) {
       if (env < 0 || w <= .01) continue;
-      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * (this.streets ? 5 : 1.6);
+      const ease = w * w * (3 - 2 * w), sink = (1 - ease) * (this.streets || env >= 4 ? 5 : 1.6);
       const S = this.environ(env, t, seed, R.walk);
       for (const l of S.LP) lamps.push([l[0], l[1] - sink, l[2], ease]);
       for (const q of S.Q) {
@@ -4686,7 +4717,7 @@ STUDIES.push({
       }
     }
     this._E = [];
-    const nW = Math.min(WQ.length, 3000);
+    const nW = Math.min(WQ.length, 8000);
     for (let j = 0; j < nW; j++) this.wi.set(WQ[j], j * 16);
     this.wn = nW;
     if (nW) g.device.queue.writeBuffer(this.wb, 0, this.wi, 0, nW * 16);
