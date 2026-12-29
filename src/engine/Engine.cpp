@@ -2512,6 +2512,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             const float e = g * snareVel_ * snareEnv_ * snareEnv_; // the swell: a slow rise, quickest at its top
             pa[0][n] += l * e;
             pa[1][n] += r * e;
+            measPadSq += double(l * e) * (l * e); // the renderer's gain staging: input 2's voice (here no drum pad sounds)
         }
     }
     if (mixStage && numChannels > 1) glue.process(pa[0], pa[1], len);
