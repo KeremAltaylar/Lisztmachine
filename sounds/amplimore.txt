@@ -15,6 +15,8 @@ impact   0.0    1000  sfz/gorgon/gorgon-stick.sfz
 fx       0.0    1000  sfz/gorgon/gorgon-wood.sfz
 riff    19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz
 bass    24.5     900  sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz
+drone   19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz   # the long hits (Doom's drone guitar)
+boom     0.0    1000  sfz/naga/naga-dance.sfz       # Naga's deep footstep under Gorgon's
 
 # not used
 pad      0.0      60  internal/none
@@ -23,16 +25,23 @@ sub      0.0      60  internal/none
 arp      0.0      60  internal/none
 chord    0.0      60  internal/none
 harm     0.0      60  internal/none
-drone    0.0      60  internal/none
 lead     0.0      60  internal/none
-boom     0.0      60  internal/none
 
 # Doom's tones
 drive riff 0.85 2500
 amp riff  0.70 1800 1.0 45 -2 3600 6 1100
 amp bass  0.79 1800 0.75
 lowcut bass 60
-gain riff  -13.0
+gain riff  -8.0   # Kerem: the short gnarly guitars up (was -13)
+drive drone 0.85 2500
+amp drone 0.70 1800 1.0 45 -2 3600 6 1100
+gain drone -10.0
+release drone 2.5
+gain ground 5.0   # Kerem: the deep kick powerful
+gain boom 3.0
+drive ground 0.3 4000
+# the short stabs into an echo, two pulses apart, feeding back (Kerem: "delay feedbacks for short hits")
+delay riff 0.6667 0.55 0.35
 gain bass  -17.5
 
 # the drums dry, as in Gorgon; the guitar into a short room and the feedback bus, the industrial ring after each strike
@@ -42,7 +51,8 @@ send riff reverb 0.15
 return reverb 6
 feedback 0.75 0.9
 feed riff 0.35
-return feedback 0
+feed drone 0.6
+return feedback -4
 master 11
 
 # ---- His drums, with Doom's tones: his kick the bass guitar through a fuzz (an octave over the 808's E1..D#2: the

@@ -1588,6 +1588,8 @@ public:
         if (!amp_) return;
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Riff), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Bass), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Drone), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Boom), 0, 1.0f });
         // each part its own cell of four roots (semitones over A: the flat second, the minor third, the fourth, the
         // tritone, the fifth), the next one on every strike; a footstep rings, a dundun is a short stab, each let go
         // before the next strike
@@ -1611,8 +1613,27 @@ public:
             out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Bass), uint8_t(root), g });
             out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Bass), uint8_t(root), 0 });
         }
+        // the long hits (Kerem, 2026-12-29: "long guitar hits as in Doom, in this context ... deep gnarly guitars that
+        // syncopate with the deep kick"): the drone guitar, a power chord held about two beats, struck between the
+        // footsteps (on the second or the fourth beat in 12/8, the second beat's off in 4/4), a new root every two bars
+        const auto& sec = sectionAt(bar);
+        const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
+        const bool kuku = bar >= 56 && bar < 72, calm = bar < 4 || (bar >= 72 && bar < 80);
+        if (!callBar && bar < 103 && !(calm && bar % 2))
+        {
+            const double beat = kuku ? (bar % 2 ? 3.5 : 1.5) : (bar % 2 ? 3.0 : 1.0);
+            const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround(beat * kPPQ));
+            const int64_t len = int64_t(std::llround((bar % 2 ? 2.6 : 2.0) * kPPQ));
+            const int root = 33 + kCell[s][(size_t(bar) / 2) % 4];
+            const float g = sec.energy > .6f ? .9f : .7f;
+            for (int iv : { 0, 7, 12 })
+            {
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Drone), uint8_t(root + iv), g });
+                out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Drone), uint8_t(root + iv), 0 });
+            }
+        }
         if (bar + 1 == totalBars())
-            for (int t : { GenreComposer::Riff, GenreComposer::Bass }) out.push_back({ int64_t(bar + 1) * kBarTicks, Event::Level, uint8_t(t), 0, 0.0f });
+            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }
     void drums(int bar, std::vector<Event>& out)
     {
@@ -1634,6 +1655,11 @@ public:
             out.push_back({ at, Event::NoteOn, uint8_t(kTrack[v]), 60, g });
             out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(kTrack[v]), 60, 0 }); // one-shots: the off only frees the key
             if (amp_ && (v == Dance || v == Dun)) strikes_.push_back({ at, g, v == Dance && g > .8f });
+            if (amp_ && v == Dance) // the deep kick: Naga's own footstep under Gorgon's (the boom track), for its weight
+            {
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Boom), 60, g });
+                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Boom), 60, 0 });
+            }
         };
         auto at12 = [&](double p) { // 12/8; a half pulse lies halfway to the next
             static constexpr double lilt[4] = { 0, .35, .68, 1 };
