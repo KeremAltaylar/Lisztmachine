@@ -969,6 +969,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     padMelody = false;
     snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
     snareAmp = { 0, 2500, 0 };
+    snareDrive = { 0, 2500 };
     padPatch = {};
     padGainDb = 0;
     padGainSet = false;
@@ -1050,6 +1051,8 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             continue;
         }
         if (tokens[0] == "padmelody") { padMelody = true; continue; }
+        // "snaredrive amount toneHz" (2026-12-29, Amplimore: the snare plays the Doom guitar): a fuzz before the snare's amp
+        if (tokens[0] == "snaredrive" && tokens.size() >= 3) { snareDrive = { juce::jlimit(0.0f, 1.0f, tokens[1].getFloatValue()), juce::jlimit(200.0f, 20000.0f, tokens[2].getFloatValue()) }; continue; }
         if (tokens[0] == "snare" && tokens.size() >= 4)
         {
             // the sound's name may hold spaces: its last words are the numbers and the mode
@@ -1071,7 +1074,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             if (tokens.size() >= 3) kickBassDrive.amount = juce::jlimit(0.0f, 1.0f, tokens[2].getFloatValue());
             if (tokens.size() >= 4) kickBassDrive.toneHz = juce::jlimit(200.0f, 20000.0f, tokens[3].getFloatValue());
             if (tokens.size() >= 5 && !tokens[4].startsWith("#")) kickHitDb = tokens[4].getFloatValue();
-            if (tokens.size() >= 6 && tokens[5].startsWith("internal/")) kickVoice = tokens[5];
+            if (tokens.size() >= 6 && (tokens[5].startsWith("internal/") || tokens[5].startsWith("sfz/"))) kickVoice = tokens[5]; // sfz (2026-12-29, Amplimore): a sampled bass
             if (tokens.size() >= 7 && !tokens[6].startsWith("#")) kickVoiceShift = juce::jlimit(-12, 36, tokens[6].getIntValue());
             continue;
         }
@@ -1394,7 +1397,18 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     fbBus_.prepare(sampleRate);
     reverbBus_.setSize(busChannels(*reverb_), maxBlock);
 
-    kickBass_.prepare(sampleRate, internalKind(palette.kickVoice), palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
+    kickPlug_.reset();
+    if (isSfzSound(palette.kickVoice)) // a sampled voice (Amplimore: the Doom bass guitar), through the kick's drive
+        guarded([&] {
+            juce::String e;
+            auto p = createSfz(sampleRate, maxBlock, findSfz(palette.kickVoice), e);
+            if (!p) { DBG("kick: " + e); return; }
+            p->prepareToPlay(sampleRate, maxBlock);
+            p->reset();
+            kickPlugBuf_.setSize(juce::jmax(2, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()), maxBlock);
+            kickPlug_ = std::move(p);
+        });
+    else kickBass_.prepare(sampleRate, internalKind(palette.kickVoice), palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
     kickHit_.prepare(sampleRate, InternalSynth::Kick);
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
@@ -1414,6 +1428,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
             snarePlug_ = std::move(p);
         });
     snareAmp_.prepare(sampleRate, palette.snareAmp);
+    snareDrive_.prepare(sampleRate, palette.snareDrive);
     for (auto& b : snareBuf_) b.assign(size_t(maxBlock), 0);
 
     // The drum pad's sound: the palette's 'drumpad' line, else the pad's own voice, the same struck glass in every
@@ -2408,7 +2423,14 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         }
         float* kb[2] = { kickBassBuf_[0].data(), kickBassBuf_[1].data() };
         for (auto* b : kb) std::fill(b, b + len, 0.0f);
-        kickBass_.render(kickVoiceMidi_, kb[0], kb[1], len); // the voice, shifted (the 808: no shift)
+        if (kickPlug_)
+        {
+            kickPlugBuf_.clear();
+            juce::AudioBuffer<float> view(kickPlugBuf_.getArrayOfWritePointers(), kickPlugBuf_.getNumChannels(), len);
+            kickPlug_->processBlock(view, kickVoiceMidi_);
+            for (int c = 0; c < 2; ++c) std::copy_n(view.getReadPointer(juce::jmin(c, view.getNumChannels() - 1)), len, kb[c]);
+        }
+        else kickBass_.render(kickVoiceMidi_, kb[0], kb[1], len); // the voice, shifted (the 808: no shift)
         kickVoiceMidi_.clear();
         const float g = juce::Decibels::decibelsToGain(palette_.kickBassDb);
         for (int c = 0; c < 2; ++c)
@@ -2483,6 +2505,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         for (int n = 0; n < len; ++n)
         {
             float l = sb[0][n], r = sb[1][n];
+            if (snareDrive_.on()) { l = snareDrive_.process(l, 0); r = snareDrive_.process(r, 1); }
             if (snareAmp_.on()) snareAmp_.process(l, r);
             snareEnv_ = juce::jmin(1.0f, snareEnv_ + snareEnvInc_);
             snareVel_ += (snareVelTo_ - snareVel_) * 0.007f; // over about 3 ms: the last note's tail takes the new level without a click

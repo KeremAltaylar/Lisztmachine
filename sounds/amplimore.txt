@@ -1,0 +1,103 @@
+# Lisztmachine sound palette: Amplimore (2026-12-29, Kerem: "a new song with the combination of aesthetics in Doom and Naga
+# and Gorgon, industrial rhythms, both hits also with the Doom guitar tone and bass").
+# Composed by GenreComposer (kAmplimore, Genres.cpp). Doom's guitars, bass, 808, choir and brass (its gains, as Kerem
+# mixed them); Naga and Gorgon's rhythm on Gorgon's own drum samples and struck iron. Levels are first guesses until he
+# hears it at the kit.
+# part   gain   bright  patch
+
+pulse    0.0      60  internal/none
+
+# the rhythm: Gorgon's samples (their level is in the sample) and Doom's iron
+ground   0.0    1000  sfz/gorgon/gorgon-dance.sfz       # the footsteps (a deep kick)
+body     0.0    1000  sfz/gorgon/gorgon-dundunba.sfz    # the dundun's call and answer
+tick     0.0    1000  sfz/gorgon/gorgon-bell.sfz        # the bell's timeline
+impact   0.0    1000  sfz/gorgon/gorgon-stick.sfz
+metal    -6.5   1063  3rd/Malfunction/Drums/Tuning Drums
+metal    -7.4    997  3rd/Malfunction/Drums/Inharmonic Attack 2
+metal    6.9     783  3rd/Malfunction/Drums/Gong
+perc     8.4     431  3rd/Emu/Drums/Mort Noisey Drum
+perc     -0.6    287  3rd/Vospi/Drums/Modular Drum
+mallet   0.0    1000  internal/modal-plate               # the anvil
+texture  0.0    1000  internal/modal-chain
+fx       -5.7    286  FX/Unsettler
+
+# Doom's low end and its voices
+pad      -9.0    277  3rd/Nick Moritz/Pads/Nightmare
+pad      21.9    720  sfz/vsco2/Tuba-sus.sfz
+chord    21.8   1019  sfz/vsco2/TenorTrombone-sus.sfz
+chord    -5.6    268  3rd/Luna/Brass/Brassy Sync
+arp      -8.5   1807  3rd/Rozzer/Leads/Dark Heart
+bass     24.5    900  sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz
+sub      0.0      60  internal/808
+harm     -3.2    740  3rd/Giana Brotherz/Pads/Deep Choir
+riff    19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz
+drone   19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz
+lead     2.0    2252  3rd/Rozzer/Leads/Dark Heart
+boom    -1.0    1000  internal/boom
+
+gain ground  -8.0
+gain body    -10.0
+gain tick    -14.0
+gain impact  -16.0
+gain metal   2.0
+gain perc    -6.0
+gain mallet  -18.0
+gain texture -19.2
+gain fx      1.9
+gain pad     11.0
+gain bass    7.0
+gain sub     -2.4
+gain arp     -11.3
+gain chord   -5.1
+gain harm    -0.1
+gain riff    5.5
+gain drone   6.7
+
+# Doom's tone: the guitars into the fuzz and the cabinet, the bass's amp, the 808 driven
+drive riff 0.85 2500
+amp riff  0.70 1800 1.0 45 -2 3600 6 1100
+amp bass  0.79 1800 0.75
+amp chord 0.79 2500 0.85
+amp pad   0.40 2000 0.45
+drive sub  0.55 2500
+lowcut bass 90
+# the industrial edge: the iron driven and crushed, the bell squashed
+drive metal 0.40 4500
+drive perc  0.40 6000
+crush tick  8 3 0.3
+comp body -22 4 5 80 0.4
+duck metal 0.15
+duck tick 0.2
+duck perc 0.25
+duck sub 0.30
+delay metal 0.75 0.55 0.35 throws
+delay perc  1.0 0.5 0.3 throws
+delay impact 1.5 0.55 0.4 throws
+delay lead 0.75 0.35 0.22
+delay chord 1.5 0.40 0.20
+
+release pad   4.0
+release harm  4.0
+release chord 3.0
+release arp   2.5
+send all reverb 0.20
+send ground reverb 0.05
+send body reverb 0.10
+shimmer 0.4
+return reverb 14
+return delay 12
+feedback 0.75 0.99
+feed riff   0.69
+feed bass   0.49
+feed drone  0.65
+return feedback 6.3
+master 1.0
+
+# ---- His drums play it, with Doom's tone (Kerem, 2026-12-29: "both hits are also with the Doom guitar tone and bass")
+# input 1: his kick plays the bass guitar (Growlybass, an octave up from the 808's E1..D#2: the samples start at A1)
+# through a fuzz, on the root heard now. No kick drum layer
+kickbass 0 0.85 1800 -200 sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz 12
+# input 2: his snare plays a power chord (root, fifth, octave) on Doom's baritone guitar, from 30 up, into a fuzz and the
+# amp: a ghost a short chord, an accent a whole beat
+snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz 0 chord 30 10 0.7
+snaredrive 0.85 2500

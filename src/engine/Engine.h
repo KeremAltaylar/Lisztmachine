@@ -109,6 +109,7 @@ struct Palette
     bool padMelody = false;
     int snareMode = 0, snareBase = 48;
     AmpSpec snareAmp { 0, 2500, 0 };
+    DriveSpec snareDrive { 0, 2500 }; // "snaredrive amount toneHz"
     Follow follow;
     juce::String padPatch;              // "drumpad gainDb Category/Patch": the Surge sound the drum pad (input 2) plays;
     float padGainDb = 0;
@@ -667,6 +668,9 @@ private:
     float snareEnv_ = 1, snareEnvInc_ = 0; // the swell: the voice's level rising to 1
     float snareVel_ = 1, snareVelTo_ = 1;  // a sampled or Surge voice's level by the hit (their own velocity barely moves them)
     Amp snareAmp_;
+    Drive snareDrive_;
+    std::unique_ptr<juce::AudioPluginInstance> kickPlug_; // the kick's sampled voice (kickbass ... sfz/...)
+    juce::AudioBuffer<float> kickPlugBuf_;
     juce::MidiBuffer snareMidi_;
     std::vector<float> snareBuf_[2];
     int snareNotes_[3] = { -1, -1, -1 };
