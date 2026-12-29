@@ -538,37 +538,6 @@ const G::Spec kBonedub {
     .shifty = true,
 };
 
-// ---- 2026-12-29 (Kerem: "a new song with the combination of aesthetics in Doom and Naga and Gorgon, industrial
-// rhythms, both hits also with the Doom guitar tone and bass; the name is Amplimore"). Doom's low end (the baritone
-// guitars into the fuzz and the cabinet, the bass guitar, the driven 808, the drone guitar, the choir) on Naga and
-// Gorgon's rhythm: 12/8 at a hundred, the bell's timeline, the dundun's call and answer, the sangban's push, played on
-// Gorgon's own drum samples and struck iron; the loud parts turn to 4/4 (Naga's Kuku), the iron in sixteenths. Phrygian,
-// as Doom. His kick plays the bass guitar through a fuzz, his snare a power chord on the Doom guitar (sounds/amplimore.txt).
-const G::Spec kAmplimore {
-    .scene = "amplimore", .title = "Amplimore",
-    .bpmLo = 98, .bpmHi = 100, .mode = &kPhrygian, .tonics = { 4, 2, 9, 1, 11 },
-    .progs = { { { 0, 1, 0, 5 }, { 0, 5, 3, 1 }, { 0, 3, 1, 0 } } }, .preRoot = 1,
-    .form = { { { "Hum", 8, .15f, "RFTW" }, { "Foundry", 16, .45f, "PRBUSHGTW" }, { "Anvil", 16, .70f, "PRBUDCKSHTGYMW" },
-                { "Slag", 16, .38f, "PAFTSHW" }, { "Press", 24, .85f, "PRBUDCKSHTGYMIW" }, { "Rust", 16, .30f, "PFTGHW" },
-                { "Furnace", 32, 1.0f, "PRBUDCKSHTGYMAFIW" }, { "Coolant", 16, .55f, "PRBUSHTGYW" },
-                { "Ironclad", 24, .95f, "PRBUDCKSHTGYMIW" }, { "Amplimore", 12, .15f, "RFTW" } } },
-    // the calm and the middle in 12/8 (Naga's lilt), the loud parts in 4/4 sixteenths (its Kuku), every part on its own grid
-    .pulse = tiers({ "X.....x.....", 12 }, { "X.....X.....", 12 }, { "X.......X.......", 16 }),
-    .metal = tiers({ "", 12 }, { "..1..2..1..3", 12 }, { "..1...2...1...3.", 16 }),                    // the kenkeni: the off pulses, iron
-    .tick = tiers({ "x.....o.....", 12 }, { "x.o.xo.o.o.o", 12 }, { "x.ox..o.x.ox..o.", 16 }),            // the bell's timeline
-    .perc = tiers({ "", 12 }, { "1..21....12.", 12 }, { "1..2..3...2.1...", 16 }),                      // the sangban's push
-    .bass = tiers({ "x-----------", 12 }, { "x-----x--5--", 12 }, { "x-------x-----5-", 16 }),
-    .chord = tiers({ "", 12 }, { "x-----------------------", 12 }, { "x-------------------------------", 16 }),
-    .sub = tiers({ "x-----------", 12 }, { "x-----------x-----^-----", 12 }, { "x-------x-------x-------^-------", 16 }),
-    .ground = tiers({ "1.....1.....", 12 }, { "1.....12....", 12 }, { "1.......2..1....", 16 }),             // the footsteps
-    .body = tiers({ "", 12 }, { "o.....ox....o........xo.", 12 }, { "o.....x.o.......o.......x..x.x..", 16 }), // the dundun, two bars
-    .mallet = tiers({ "", 12 }, { "..3..1..3..2", 12 }, { "1.3.2..31.3.2..4", 16 }),                     // the djembe's figure on the anvil
-    .texture = tiers({ "x-----------", 12 }, { "x-----------", 12 }, { "x---------------", 16 }),
-    .arpLo = 55, .arpHi = 79, .percLo = 33, .percHi = 48, .ext = 0,
-    .stutter = .25f, .stutterTrack = G::Tick, .stutterDiv = 32,                                            // the machine's skips
-    .riff = G::RiffStyle::Doom, .riffLo = 30, .summit = G::Summit::Unison, .legato = true, .gaze = true, .pedal = true,
-};
-
 const G::Spec kSummon {
     .scene = "summon", .title = "Summoning",
     .bpmLo = 104, .bpmHi = 108, .mode = &kAeolian, .tonics = { 4, 9, 2, 11, 7 },
@@ -607,7 +576,7 @@ const std::vector<const G::Spec*>& GenreComposer::all()
 
 const std::vector<const G::Spec*>& GenreComposer::extra()
 {
-    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica, &kSummon, &kBonedub, &kAmplimore };
+    static const std::vector<const Spec*> v = { &kWake, &kBleach, &kOssuary, &kPhantasmagoria, &kMycelium, &kBasilica, &kSummon, &kBonedub };
     return v;
 }
 
@@ -632,6 +601,7 @@ const SceneInfo* genreSceneInfo(const std::string& scene)
         songs.push_back("hertz"); // Low Hertz (PulseComposer, Composer.cpp): the genre tracks, its own composer
         songs.push_back("naga"); // Naga Diablo (NagaComposer, Composer.cpp): the genre tracks, its own score
         songs.push_back("gorgon"); // Gorgon Diablo (NagaComposer, faster, its own kick)
+        songs.push_back("amplimore"); // Amplimore (NagaComposer: Gorgon's kit, the Doom guitar and bass on its kicks)
         for (auto* s : songs)
             v.push_back({ s, 20, { "pad", "pulse", "metal", "tick", "perc", "bass", "sub", "arp", "chord", "fx", "harm",
                                           "ground", "body", "mallet", "texture", "impact", "riff", "drone", "lead", "boom" },

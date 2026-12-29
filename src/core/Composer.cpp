@@ -2,6 +2,7 @@
 #include "Genres.h"
 #include "Improv.h"
 #include <algorithm>
+#include <tuple>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1571,13 +1572,49 @@ class NagaComposer : public Composer
 public:
     // Gorgon Diablo (Kerem, 2026-12-06: "a similar song but 1/3 faster, different kick samples, the style the same"):
     // this score at 133 bpm on its own harder kick (tools/instruments/gorgon), its own lead phrases
-    NagaComposer(uint64_t seed, bool gorgon) : Composer(seed + (gorgon ? 7717 : 0)), gorgon_(gorgon)
+    // Amplimore (Kerem, 2026-12-29: "take the tones only, the guitar and bass; add the kicks from Naga and Gorgon,
+    // synchronised with the guitar and bass; a tribal industrial song, not the same melodies"): this score on Gorgon's kit
+    // at 112, and every footstep and dundun strikes the Doom guitar (a power chord) and bass with it, in unison
+    NagaComposer(uint64_t seed, bool gorgon, bool amp = false) : Composer(seed + (gorgon ? 7717 : 0) + (amp ? 3301 : 0)), gorgon_(gorgon || amp), amp_(amp)
     {
-        bpm_ = gorgon ? 133 : 100;
+        bpm_ = amp ? 112 : gorgon ? 133 : 100;
         add("Walk in", 12, .25f); add("Kenkeni", 16, .45f); add("Ensemble", 16, .70f); add("Three over four", 12, .75f);
         add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
     }
     void generateBar(int bar, std::vector<Event>& out) override
+    {
+        strikes_.clear();
+        drums(bar, out);
+        if (!amp_) return;
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Riff), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Bass), 0, 1.0f });
+        // each part its own cell of four roots (semitones over A: the flat second, the minor third, the fourth, the
+        // tritone, the fifth), the next one on every strike; a footstep rings, a dundun is a short stab, each let go
+        // before the next strike
+        static constexpr int kCell[8][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 3 }, { 0, 0, 1, 0 }, { 0, 7, 0, 6 },
+                                             { 0, 0, 3, 5 }, { 0, 0, 0, 0 }, { 0, 1, 0, 7 }, { 0, 0, 0, 0 } };
+        const int s = std::clamp(int(&sectionAt(bar) - sections_.data()), 0, 7);
+        std::sort(strikes_.begin(), strikes_.end(), [](auto& a, auto& b) { return std::get<0>(a) < std::get<0>(b); });
+        for (size_t k = 0; k < strikes_.size(); ++k)
+        {
+            const auto [at, g, accent] = strikes_[k];
+            if (k > 0 && at - std::get<0>(strikes_[k - 1]) < kPPQ / 16) continue;      // two drums on one moment: one strike
+            int64_t len = accent ? kPPQ * 2 / 3 : kPPQ / 4;
+            for (size_t n = k + 1; n < strikes_.size(); ++n)
+                if (std::get<0>(strikes_[n]) - at >= kPPQ / 16) { len = std::min(len, std::get<0>(strikes_[n]) - at - kPPQ / 32); break; }
+            const int root = 33 + kCell[s][(size_t(bar) + k) % 4];   // by the bar and the strike: the same wherever the song is started
+            for (int iv : { 0, 7, 12 })
+            {
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Riff), uint8_t(root + iv), g });
+                out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Riff), uint8_t(root + iv), 0 });
+            }
+            out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Bass), uint8_t(root), g });
+            out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Bass), uint8_t(root), 0 });
+        }
+        if (bar + 1 == totalBars())
+            for (int t : { GenreComposer::Riff, GenreComposer::Bass }) out.push_back({ int64_t(bar + 1) * kBarTicks, Event::Level, uint8_t(t), 0, 0.0f });
+    }
+    void drums(int bar, std::vector<Event>& out)
     {
         using P = std::vector<std::pair<double, float>>;
         enum V { Dance, Dun, San, Ken, Bell, Djembe, Ghost, Stick, Wood, kV };
@@ -1596,6 +1633,7 @@ public:
             }
             out.push_back({ at, Event::NoteOn, uint8_t(kTrack[v]), 60, g });
             out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(kTrack[v]), 60, 0 }); // one-shots: the off only frees the key
+            if (amp_ && (v == Dance || v == Dun)) strikes_.push_back({ at, g, v == Dance && g > .8f });
         };
         auto at12 = [&](double p) { // 12/8; a half pulse lies halfway to the next
             static constexpr double lilt[4] = { 0, .35, .68, 1 };
@@ -1726,12 +1764,13 @@ public:
     {
         const int s = int(std::lround(totalBars() * 240.0 / bpm_));
         char b[96];
-        std::snprintf(b, sizeof b, "%s · 12/8 and 4/4 · %d bpm · %d bars · %d:%02d", gorgon_ ? "Gorgon Diablo" : "Naga Diablo", int(bpm_), totalBars(), s / 60, s % 60);
+        std::snprintf(b, sizeof b, "%s · 12/8 and 4/4 · %d bpm · %d bars · %d:%02d", amp_ ? "Amplimore" : gorgon_ ? "Gorgon Diablo" : "Naga Diablo", int(bpm_), totalBars(), s / 60, s % 60);
         return b;
     }
 
 private:
-    bool gorgon_ = false;
+    bool gorgon_ = false, amp_ = false;
+    std::vector<std::tuple<int64_t, float, bool>> strikes_; // this bar's footsteps and dunduns (Amplimore's guitar and bass)
     void add(const char* name, int bars, float energy)
     {
         const int start = totalBars();
@@ -1756,6 +1795,7 @@ std::unique_ptr<Composer> makeComposer(const std::string& scene, uint64_t seed, 
     else if (scene == "glitch") c = std::make_unique<GlitchComposer>(seed); // 2026-12-01: renderer only, not in the concert or the app
     else if (scene == "naga") c = std::make_unique<NagaComposer>(seed, false); // 2026-12-06: its own score, kicks only
     else if (scene == "gorgon") c = std::make_unique<NagaComposer>(seed, true); // the same score faster, its own kick
+    else if (scene == "amplimore") c = std::make_unique<NagaComposer>(seed, true, true); // 2026-12-29: Gorgon's kit, the Doom guitar and bass on its kicks
     else if (scene == "glitch2") c = std::make_unique<GlitchComposer>(seed, true); // its noir version: dark, sexy, intriguing
     else if (auto* g = GenreComposer::find(scene))
     {
