@@ -32,8 +32,8 @@ drive riff 0.85 2500
 amp riff  0.70 1800 1.0 45 -2 3600 6 1100
 amp bass  0.79 1800 0.75
 lowcut bass 60
-gain riff  -6.0
-gain bass  -4.0
+gain riff  -13.0
+gain bass  -17.5
 
 # the drums dry, as in Gorgon; the guitar into a short room and the feedback bus, the industrial ring after each strike
 send all reverb 0
@@ -43,10 +43,10 @@ return reverb 6
 feedback 0.75 0.9
 feed riff 0.35
 return feedback 0
-master 12
+master 11
 
 # ---- His drums, with Doom's tones: his kick the bass guitar through a fuzz (an octave over the 808's E1..D#2: the
 # samples start at A1), his snare a power chord on the Doom guitar into a fuzz and the amp
-kickbass 12 0.85 1800 -200 sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz 12
-snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz 10 chord 30 10 0.7
+kickbass 17 0.85 1800 -200 sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz 12
+snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz 15 chord 30 10 0.7
 snaredrive 0.85 2500
