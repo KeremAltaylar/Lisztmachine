@@ -282,6 +282,10 @@ const PIECES = {
     strobeBeats: 2, ranges: [[36, 86], [28, 64], [33, 64], [46, 72]],
     world: { name: 'Bone Smoke', lo: [0.06, 0.05, 0.04], hi: [0.92, 0.86, 0.72],     // soot black, bone white, one ember
       palette: [[0.92, 0.86, 0.72], [0.6, 0.55, 0.45], [0.95, 0.35, 0.12], [1, 0.97, 0.9], [0.3, 0.27, 0.22], [0.75, 0.2, 0.08]] } },
+  // 2026-12-29: Amplimore (Doom's guitars on Naga and Gorgon's rhythm): its own shader, Iron Liturgy, live from the app
+  amplimore: { name: 'Amplimore', study: 'iron', padStill: true, strobeBeats: 2, ranges: [[36, 86], [28, 64], [33, 64], [46, 72]],
+    world: { name: 'Black Iron', lo: [0.03, 0.03, 0.035], hi: [0.9, 0.82, 0.72],    // iron black, lamp white, one ember
+      palette: [[0.9, 0.82, 0.72], [0.5, 0.52, 0.58], [1, 0.26, 0.05], [1, 0.95, 0.88], [0.25, 0.27, 0.3], [0.8, 0.2, 0.04]] } },
   mycelium: { name: 'Mycelium', study: 'dust', strobeBeats: 1, media: 'media/mycelium1', ranges: [[36, 86], [22, 64], [48, 88], [48, 72]],
     world: { name: 'Spore', lo: [0.1, 0.16, 0.08], hi: [0.9, 1.0, 0.7],              // rot green, spore yellow, a bruise of violet
       palette: [[0.8, 1, 0.5], [1, 0.95, 0.6], [0.4, 0.6, 0.25], [1, 1, 0.9], [0.6, 0.35, 0.7], [0.95, 0.8, 0.4]] } },
@@ -4842,6 +4846,215 @@ STUDIES.push({
 });
 STUDIES.push({ ...STUDIES.find(s => s.id === 'relic'), id: 'relicstreets', name: 'Relic Streets', streets: true,
   about: 'The relic collage in streets, an avenue, a square and an arcade built of parts cut from photographs (walls, windows, doors, cornices, columns, statues, lamps). The kick throws the pieces, the camera and the light and walks on down the street; the snare rebuilds the figure.' });
+// Amplimore (2026-12-29, Kerem: "new shader style visuals for dark aesthetics, I want to see what you will come up with
+// shaders"): Iron Liturgy. One raymarched shader, five spaces of black iron and stone, each part of the song another,
+// sinking into the dark and rising: obsidian monoliths, a hall of pistons pumping on the half bar, a fractal cathedral
+// folded out of ribs, a field of basalt columns over a molten floor, a corridor of iron ribs. No ambient light: a lamp
+// that hangs ahead of the camera, a cold rim from behind, embers; fog to black, so a path to black is always there.
+// His kick: motion and light (the camera lunges forward, the lamp swings round and flares, then settles). His snare:
+// structure (the space rebuilds itself, every column, piston and rib to a new height and shape, gliding, and the embers
+// breathe). When the snare is silent the kick is bigger.
+const IRON_WGSL = /* wgsl */`
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, cam2: vec4f, lit: vec4f, st: vec4f, st2: vec4f };
+@group(0) @binding(0) var<uniform> u: U;
+struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
+  var o: VO; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
+  o.p = vec4f(x * 2. - 1., 1. - y * 2., 0., 1.); o.uv = vec2f(x, y); return o;
+}
+fn h1(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
+fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn md(x: f32, m: f32) -> f32 { return x - m * floor(x / m); }
+fn rot(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
+fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.); }
+// the structure: each cell's value glides from the old build to the new one as the snare rebuilds it
+fn sv(c: vec2f) -> f32 { let m = smoothstep(0., 1., u.st2.x); return mix(h2(c + u.st.z), h2(c + u.st.w), m); }
+fn sg(k: f32) -> f32 { let m = smoothstep(0., 1., u.st2.x); return mix(h1(u.st.z + k), h1(u.st.w + k), m); }
+fn hexCell(p: vec2f) -> vec4f {
+  let s = vec2f(1., 1.7320508);
+  let a = floor(p / s) + .5; let b = floor((p - vec2f(.5, 1.)) / s) + .5;
+  let ha = p - a * s; let hb = p - (b + .5) * s;
+  if (dot(ha, ha) < dot(hb, hb)) { return vec4f(ha, a); }
+  return vec4f(hb, b + .5);
+}
+// x: distance, y: material (0 iron, 1 ember, 2 floor)
+fn map(p: vec3f) -> vec2f {
+  let sc = i32(u.st.x + .5);
+  var d = 1e3; var m = 0.;
+  if (sc == 0) {          // obsidian monoliths, a lane left open for the camera
+    let c = floor(p.xz / 2.6 + .5); let q = vec3f(p.x - c.x * 2.6, p.y, p.z - c.y * 2.6);
+    let v = sv(c); let hgt = .3 + 6. * v * v; let w = .5 + .4 * h2(c + 3.1);
+    if (abs(c.x) > .5) { d = sdBox(q - vec3f(0., hgt * .5, 0.), vec3f(w, hgt * .5, w * (.5 + .5 * h2(c + 9.7)))); }
+    d = min(d, 1.3);
+    let seam = sdBox(q - vec3f(0., hgt * (.3 + .4 * h2(c + 5.)), 0.), vec3f(w + .01, .012, w * (.5 + .5 * h2(c + 9.7)) + .01));
+    if (abs(c.x) > .5 && v > .55 && seam < d + .001) { m = 1.; }
+    if (p.y < d) { d = p.y; m = 2.; }
+  } else if (sc == 1) {   // the piston hall, pumping on the half bar
+    let c = floor(p.xz / 1.9 + .5); let q = vec3f(p.x - c.x * 1.9, p.y, p.z - c.y * 1.9);
+    let v = sv(c);
+    if (abs(c.x) > .5 && v > .2) {
+      let hgt = .8 + 1.6 * v + .9 * (.5 + .5 * sin(u.st2.z * 3.14159 * .5 + h2(c) * 6.283));
+      let r = .3 + .18 * h2(c + 2.);
+      d = max(length(q.xz) - r, q.y - hgt);
+      let ring = length(vec2f(length(q.xz) - r, q.y - hgt + .06)) - .035;
+      if (ring < d) { d = ring; m = 1.; }
+      d = min(d, max(length(q.xz) - r - .12, q.y - .35));          // the housing
+    }
+    d = min(d, 1.1);
+    let roof = 5.4 - p.y; let beam = sdBox(vec3f(q.x, p.y - 5.1, q.z), vec3f(.12, .18, 9.));
+    d = min(d, min(roof, beam));
+    if (p.y < d) { d = p.y; m = 2.; }
+  } else if (sc == 2) {   // the cathedral: ribs folded into a fractal, a nave carved through it
+    var q = p - vec3f(0., 1.4, 0.); q.z = md(q.z, 7.) - 3.5;
+    let a1 = .35 + .6 * sg(1.) + .25 * u.st2.w; let a2 = .2 + .5 * sg(2.); let off = vec3f(1.2 + .5 * sg(3.), 1.4, 1.1 + .6 * sg(4.));
+    var s = 1.;
+    for (var k = 0; k < 5; k++) {
+      q = abs(q) - off * s; let xy = rot(a1) * q.xy; q = vec3f(xy, q.z); let xz = rot(a2) * q.xz; q = vec3f(xz.x, q.y, xz.y); s *= .62;
+    }
+    d = sdBox(q, vec3f(.09, .7, .09) * s * 2.6);
+    d = max(d, -(length(vec2f(p.x, (p.y - 1.4) * .8)) - 1.25));
+    d = min(d, 1.);
+    if (p.y + .2 < d) { d = p.y + .2; m = 2.; }
+  } else if (sc == 3) {   // basalt columns over a molten floor
+    let hc = hexCell(p.xz / .62); let v = sv(hc.zw);
+    let hgt = -.4 + 1.5 * v * v;
+    let a = abs(hc.xy); let hx = max(dot(a, vec2f(.5, .8660254)), a.x) - .43;
+    d = max(hx * .62, p.y - hgt) * .6;
+    d = min(d, .3);
+    let lava = p.y + .9;
+    if (lava < d) { d = lava; m = 1.; }
+  } else {                // the corridor of iron ribs
+    let cz = floor(p.z / 1.7 + .5); let qz = p.z - cz * 1.7; let v = sv(vec2f(cz, 7.));
+    let R = 2.3 + .7 * v; let th = .06 + .14 * h2(vec2f(cz, 3.));
+    let rib = length(vec2f(length(p.xy) - R, qz)) - th;
+    d = max(rib, -p.y + .0);
+    let spine = sdBox(vec3f(p.x, p.y - R - .05, qz), vec3f(.22, .1, .9));
+    d = min(d, spine);
+    let vent = sdBox(vec3f(abs(p.x) - R * .97, p.y - .06, qz), vec3f(.16, .06, th + .05));   // a brazier at each rib's foot
+    if (vent < d) { d = vent; m = 1.; }
+    d = min(d, 1.);
+    if (p.y < d) { d = p.y; m = 2.; }
+  }
+  return vec2f(d, m);
+}
+fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled copies took the compiler a minute)
+  var n = vec3f(0.);
+  for (var k = 0u; k < 4u; k++) {
+    let o = vec3f(f32(((k + 3u) >> 1u) & 1u), f32((k >> 1u) & 1u), f32(k & 1u)) * 2. - 1.;
+    n += o * map(p + o * e).x;
+  }
+  return normalize(n);
+}
+@fragment fn fs(i: VO) -> @location(0) vec4f {
+  let asp = u.res.x / u.res.y;
+  let sp = (i.uv - .5) * vec2f(asp, -1.);
+  let ro = u.cam.xyz;
+  var rd = normalize(vec3f(sp * u.cam2.z, 1.));
+  let rl = rot(u.cam2.y) * rd.xy; rd = vec3f(rl, rd.z);
+  let pt = rot(-u.cam2.x) * rd.yz; rd = vec3f(rd.x, pt);
+  let yw = rot(u.cam.w) * rd.xz; rd = vec3f(yw.x, rd.y, yw.y);
+  var t = .05; var hit = vec2f(1e3, 0.); var steps = 0.;
+  for (var k = 0; k < 72; k++) {
+    let h = map(ro + rd * t);
+    if (h.x < .0012 * t) { hit = vec2f(t, h.y); break; }
+    t += h.x * .85; steps += 1.;
+    if (t > 30.) { break; }
+  }
+  let ember = vec3f(1., .26, .05);
+  let fogK = .085 + .03 * f32(i32(u.st.x + .5) == 2);
+  var c = vec3f(0.);
+  // the lamp: ahead of the camera and above, swung round by the kick
+  let lp = ro + vec3f(sin(u.lit.y) * 3.5, 2.6 + .8 * cos(u.lit.y * .7), 5. + 2. * cos(u.lit.y));
+  let lampI = (.35 + .4 * u.energy) * (1. + 2.2 * u.lit.x);
+  if (hit.x < 1e3) {
+    let p = ro + rd * hit.x; let n = nrm(p, .0015 * hit.x + .0005);
+    var ao = 0.;
+    for (var k = 1; k < 3; k++) { let s = f32(k) * .15; ao += (s - map(p + n * s).x) / s; }
+    ao = clamp(1. - ao * .45, 0., 1.);
+    let L = lp - p; let dl = length(L); let l = L / dl;
+    let diff = max(dot(n, l), 0.); let hv = normalize(l - rd);
+    let gloss = select(48., 90., hit.y > 1.5);
+    let spec = pow(max(dot(n, hv), 0.), gloss) * select(.5, 1.2, hit.y > 1.5);
+    let att = lampI / (1. + dl * dl * .045);
+    let iron = vec3f(.05, .052, .058);
+    c = (iron * diff + vec3f(.95, .82, .7) * spec) * att * ao;
+    let rimD = normalize(vec3f(-.3, .55, -1.));
+    c += vec3f(.32, .4, .55) * pow(1. - max(dot(n, -rd), 0.), 4.) * max(dot(n, rimD) * .5 + .5, 0.) * (.06 + .1 * u.lit.w) * ao;
+    let glow = .6 + .9 * u.lit.z + .25 * u.energy;
+    if (i32(u.st.x + .5) == 3) {          // the molten floor lights the columns' sides from below
+      c += ember * .1 * glow * exp(-(p.y + .9) * 2.4) * (1. - abs(n.y));
+    }
+    if (hit.y > .5 && hit.y < 1.5) { c = ember * glow * (.55 + .45 * sin(p.x * 3.1 + p.z * 2.3 + u.t * .7)); }
+    if (hit.y > 1.5) {                    // the wet floor catches the embers' light
+      c += ember * .02 * glow * (1. - smoothstep(0., 2., abs(fract(p.z * .25) - .5) * 6.));
+    }
+    c *= exp(-hit.x * fogK);
+  }
+  // the haze: the lamp's halo in the fog, an ember glow low on the horizon, the march's own density as smoke
+  let toL = lp - ro; let along = max(dot(toL, rd), 0.);
+  let miss = length(toL - rd * along);
+  c += vec3f(1., .78, .6) * lampI * .018 / (.02 + miss * miss) * exp(-along * .08) * step(along, hit.x);
+  c += ember * .05 * (1. + u.lit.z) * exp(-abs(rd.y + .04) * 9.) * (1. - exp(-min(hit.x, 30.) * .05));
+  c += vec3f(.05, .055, .065) * (steps / 72.) * .12 * (1. + u.lit.x);
+  c *= 1. - .6 * pow(dot(i.uv - .5, i.uv - .5) * 2.2, 1.4);     // vignette
+  c = vec3f(.92) * (1. - exp(-c * 1.15));                          // capped: never white
+  c += (h2(i.p.xy + fract(u.t * 17.) * 91.) - .5) * .01;
+  return vec4f(max(c, vec3f(0.)) * u.st.y, 1.);
+}`;
+STUDIES.push({
+  id: 'iron', name: 'Iron Liturgy', scale: 0.5, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
+  about: 'A raymarched shader: five spaces of black iron and stone, each part of the song another (obsidian monoliths, a hall of pumping pistons, a fractal cathedral of ribs, basalt columns over a molten floor, a corridor of iron ribs). Lit only by a hanging lamp, a cold rim and embers, fog to black. The kick lunges the camera and swings and flares the lamp; the snare rebuilds the space, every column and rib gliding to a new shape.',
+  init(g) {
+    this.u = new Float32Array(24);
+    this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const mod = g.device.createShaderModule({ code: IRON_WGSL });   // compiled in the background: the page never stalls on it
+    g.device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } })
+      .then(p => { this.pipe = p; this.bg = g.bind(p, [this.ub]); });
+    this.S = { z: 0, push: 0, flare: 0, sweep: 0, sweepTo: 0, sn: 0, glow: 0, a: 1, b: 2, m: 1, pend: false, spread: .5, spreadTo: .5,
+      scene: 3, next: -1, fade: 1, yaw: 0, n: 0 };
+  },
+  resize(g) { if (this.pipe) this.bg = g.bind(this.pipe, [this.ub]); },
+  cpu(g, F, t, D, pad) {
+    const S = this.S, now = performance.now() / 1000, dt = S.at ? Math.min(.1, now - S.at) : 0;
+    S.at = now;
+    const rnd = () => { const x = Math.sin(++S.n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
+    const e = F.energy ?? .5, alone = Math.max(0, 1 - S.sn * 2.5);
+    const beat = (t - (F.songT ?? 0)) * (F.show?.bpm ?? 100) / 60;
+    // a new part: the space sinks into the dark, and another rises
+    const sec = F.section?.name ?? '';
+    if (sec !== S.sec) { if (S.sec !== undefined) { let k; do k = Math.floor(rnd() * 5); while (k === S.scene); S.next = k; } S.sec = sec; }
+    if (S.next >= 0) { S.fade -= dt / 1.2; if (S.fade <= 0) { S.fade = 0; S.scene = S.next; S.next = -1; } }
+    else S.fade = Math.min(1, S.fade + dt / 2);
+    // his kick: the camera lunges, the lamp swings round and flares (bigger when the snare is silent)
+    const kick = pad?.hits?.[0];
+    if (kick && kick !== S.kick) {
+      S.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
+      S.push = Math.min(2.5, S.push + 1.4 * k); S.flare = Math.max(S.flare, k);
+      S.sweepTo += (rnd() < .5 ? -1 : 1) * (.8 + 1.2 * rnd()) * k;
+    }
+    // his snare: the structure rebuilds, gliding from the old build to a new one (a roll keeps it rebuilding)
+    const note = pad?.note;
+    if (note && note !== S.note) { S.note = note; S.sn = Math.max(S.sn, Math.min(1, note.vel ?? .6)); S.pend = true; S.spreadTo = (note.note % 12) / 11; S.glow = Math.max(S.glow, .8); }
+    if (S.pend && S.m >= 1) { S.a = S.b; S.b = rnd() * 97 + 1; S.m = 0; S.pend = false; }
+    S.m = Math.min(1, S.m + dt / .55);
+    S.push *= Math.exp(-dt / .7); S.flare *= Math.exp(-dt / .45); S.sn *= Math.exp(-dt / 2.2); S.glow *= Math.exp(-dt / .9);
+    S.sweep += (S.sweepTo - S.sweep) * (1 - Math.exp(-dt / .5));
+    S.spread += (S.spreadTo - S.spread) * (1 - Math.exp(-dt / .6));
+    const sc = S.scene, speed = [.8, .6, 1.0, .5, .9][sc];
+    S.z += dt * (speed * (.7 + .6 * e) + S.push * 2.2);
+    const camY = [1.3, 1.5, 1.4, 2.4, 1.2][sc], pitch = [.04, .02, 0, -.42, .06][sc];
+    const yaw = .22 * Math.sin(now * .07) + .12 * Math.sin(now * .031 + 1) + .08 * S.push * Math.sin(S.sweep);
+    const u = this.u;
+    u[0] = g.W || 1; u[1] = g.H || 1; u[2] = now % 3600; u[3] = e;
+    u.set([.3 * Math.sin(now * .05), camY + .15 * Math.sin(now * .11), S.z, yaw], 4);
+    u.set([pitch + .04 * Math.sin(now * .09), .05 * Math.sin(now * .043) + .03 * Math.sin(S.sweep * .5) * S.push, .9 - .08 * Math.min(1, S.push), S.push], 8);
+    u.set([S.flare, S.sweep, S.glow, S.flare], 12);
+    u.set([sc, S.fade, S.a, S.b], 16);
+    u.set([S.m, S.sn, beat, S.spread], 20);
+    g.device.queue.writeBuffer(this.ub, 0, u);
+  },
+  frame(g, enc) { if (this.bg) g.draw(enc, this.pipe, this.bg); else g.pass(enc).end(); },   // black until it is compiled
+});
 // Doom (2026-12-21, Kerem: "improve the doom's visuals with 3d temples, Aztec visuals, in that colour palette ... the most
 // aesthetic, most depth, most light-rich and most complex visuals we did"). A canal at night through a city of step
 // pyramids (talud-tablero tiers of red-black tezontle, stairs with serpent heads, shrines with lit doorways, braziers),
