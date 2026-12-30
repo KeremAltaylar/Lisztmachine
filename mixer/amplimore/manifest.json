@@ -1,0 +1,205 @@
+{
+ "song": "amplimore",
+ "title": "Amplimore",
+ "bpm": 112.0,
+ "labels": {
+  "ground": "Gorgon Kick",
+  "boom": "Naga Kick",
+  "body": "Dundunba",
+  "perc": "Sangban",
+  "metal": "Kenkeni",
+  "tick": "Bell",
+  "mallet": "Djembe",
+  "texture": "Shaker",
+  "impact": "Stick",
+  "fx": "Wood",
+  "riff": "Stab Guitar",
+  "drone": "Long Guitar",
+  "bass": "Bass Guitar"
+ },
+ "sections": [
+  {
+   "name": "Walk in",
+   "start": 0.0,
+   "end": 25.7143,
+   "stems": [
+    "tick",
+    "bass",
+    "ground",
+    "texture",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Kenkeni",
+   "start": 25.7143,
+   "end": 60.0,
+   "stems": [
+    "metal",
+    "tick",
+    "perc",
+    "bass",
+    "ground",
+    "body",
+    "mallet",
+    "texture",
+    "impact",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Ensemble",
+   "start": 60.0,
+   "end": 94.2857,
+   "stems": [
+    "metal",
+    "tick",
+    "perc",
+    "bass",
+    "fx",
+    "ground",
+    "body",
+    "mallet",
+    "texture",
+    "impact",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Three over four",
+   "start": 94.2857,
+   "end": 120.0,
+   "stems": [
+    "metal",
+    "tick",
+    "perc",
+    "bass",
+    "fx",
+    "ground",
+    "body",
+    "mallet",
+    "texture",
+    "impact",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Kuku",
+   "start": 120.0,
+   "end": 154.286,
+   "stems": [
+    "metal",
+    "tick",
+    "perc",
+    "bass",
+    "fx",
+    "ground",
+    "body",
+    "mallet",
+    "texture",
+    "impact",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Space",
+   "start": 154.286,
+   "end": 171.429,
+   "stems": [
+    "metal",
+    "tick",
+    "perc",
+    "bass",
+    "ground",
+    "body",
+    "mallet",
+    "texture",
+    "impact",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Lead",
+   "start": 171.429,
+   "end": 214.286,
+   "stems": [
+    "metal",
+    "tick",
+    "perc",
+    "bass",
+    "fx",
+    "ground",
+    "body",
+    "mallet",
+    "texture",
+    "impact",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  },
+  {
+   "name": "Out",
+   "start": 214.286,
+   "end": 225.0,
+   "stems": [
+    "tick",
+    "bass",
+    "ground",
+    "body",
+    "texture",
+    "riff",
+    "drone",
+    "boom",
+    "reverb",
+    "feedback"
+   ]
+  }
+ ],
+ "master": 11.0,
+ "base": {
+  "riff": -10.0,
+  "drone": -12.0,
+  "ground": 5.0,
+  "boom": 3.0,
+  "bass": -17.5
+ },
+ "returns": {
+  "reverb": 6.0,
+  "feedback": 1.0
+ },
+ "feedback": {
+  "beats": 0.75,
+  "amount": 0.9,
+  "feeds": {
+   "riff": 0.8,
+   "drone": 0.8
+  }
+ }
+}

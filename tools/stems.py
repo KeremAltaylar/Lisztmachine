@@ -7,7 +7,7 @@ CHECK = "--check" in sys.argv  # only the rebuild check, no mp3s
 base = wav[:-4]
 names = [l.split()[2] for l in open(base + ".sections.txt").read().splitlines()[1:]]
 times = [float(l.split()[0]) for l in open(base + ".sections.txt").read().splitlines()[1:]]
-stems = [s for s in "pad pulse metal tick perc bass sub arp chord fx harm ground body mallet texture impact riff drone seq lead solo guitar soprano alto tenor drums micro blips piano delay reverb feedback".split()
+stems = [s for s in "pad pulse metal tick perc bass sub arp chord fx harm ground body mallet texture impact riff drone seq lead solo guitar soprano alto tenor drums micro blips piano boom delay reverb feedback".split()
          if os.path.exists(f"{base}.{s}.wav")]
 os.makedirs(f"{page}/media", exist_ok=True)
 
@@ -30,6 +30,7 @@ LABELS = dict(berlin=dict(pad="Pads", seq="Sequence", lead="Lead", solo="Soloist
               jungle=dict(ground="Low Logs", body="Hand Drums", mallet="Glass", texture="Rattle", impact="Plate", perc="Deep Metal", fx="Unsettler", chord="E.Piano", harm="Choir", riff="Brass Synth", drone="Voice Synth"),
               ecstatic=dict(ground="Low Logs", body="Hand Drums", mallet="Kalimba", texture="Scrape", impact="Bowl", perc="Deep Metal", fx="Unsettler", arp="Sequence", harm="Choir", riff="Guitar Drone"),
               noir=dict(ground="Low Drums", body="Hand Drums", mallet="Bowl", texture="Chain", impact="Plate", perc="Deep Metal", fx="Unsettler", arp="Sax", bass="Contrabass", drone="Dark Pad", harm="Choir"),
+              amplimore=dict(ground="Gorgon Kick", boom="Naga Kick", body="Dundunba", perc="Sangban", metal="Kenkeni", tick="Bell", mallet="Djembe", texture="Shaker", impact="Stick", fx="Wood", riff="Stab Guitar", drone="Long Guitar", bass="Bass Guitar"),
               deconstructed=dict(ground="Low Logs", body="Block", mallet="Glass", texture="Scrape", impact="Plate", perc="Tubes", chord="Stabs", riff="Riff Synth", arp="Erhu", fx="Unsettler", harm="Cello"))  # strip names where the page's (Blackgaze's) are wrong
 song = os.path.basename(base).rstrip('0123456789')
 pal = open(f"sounds/{song}.txt", encoding="utf8").read()
