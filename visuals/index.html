@@ -4855,7 +4855,8 @@ STUDIES.push({ ...STUDIES.find(s => s.id === 'relic'), id: 'relicstreets', name:
 // structure (the space rebuilds itself, every column, piston and rib to a new height and shape, gliding, and the embers
 // breathe). When the snare is silent the kick is bigger.
 const IRON_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, cam2: vec4f, lit: vec4f, st: vec4f, st2: vec4f };
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, cam2: vec4f, lit: vec4f, st: vec4f, st2: vec4f, fx: vec4f };
+// fx (2026-12-30): the kick's shockwave age and where it struck (x, z), the snare's arc age
 @group(0) @binding(0) var<uniform> u: U;
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VO {
@@ -5018,7 +5019,41 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
         c += sodium * lampI * min(.004 / (.02 + ms * ms), .25) * pd;
       }
     }
+    if (hit.y > 1.5 || sc == 3) {         // his kick's shockwave: a ring of fire racing out over the floor from where it struck
+      let rr = length(p.xz - u.fx.yz) - u.fx.x * 11.;
+      c += ember * 1.4 * exp(-rr * rr * 5.) * exp(-u.fx.x * 2.) * (.5 + .5 * u.energy);
+    }
     c *= exp(-hit.x * fogK);
+  }
+  // the great cog (2026-12-30, Kerem: "add interesting stuff"): far ahead in the smoke, its hot rim turning a tooth a beat
+  if (rd.z > .2) {
+    let tg = 24. / rd.z;
+    if (tg < hit.x) {
+      let g = ro + rd * tg; let q = rot(u.st2.z * .5236) * (g.xy - vec2f(0., 7.5));
+      let r = length(q); let a = atan2(q.y, q.x);
+      let tooth = clamp(sin(a * 12.) * 3., -1., 1.);
+      let rim = abs(r - (6. + .55 * tooth)); let hub = abs(r - 1.6);
+      let spoke = abs(fract(a * 6. / 6.2832) - .5) * r * 1.04;
+      var e = exp(-rim * 9.) + .6 * exp(-hub * 10.);
+      if (r > 1.6 && r < 5.2) { e += .5 * exp(-spoke * 9.); }
+      if (abs(r - 5.2) < .6) { e += .35 * exp(-abs(r - 5.2) * 12.); }
+      c += ember * e * .13 * (.6 + .5 * u.energy + .6 * u.lit.x) * smoothstep(.2, .35, rd.z);
+    }
+  }
+  // his snare: a welding arc cracks across the space, cold, jagged, flickering out
+  if (u.fx.w < .4) {
+    let sd = floor(u.st.w * 13.);   // the new build's seed: each snare its own arc
+    let x0 = (h1(sd) - .5) * 1.4; let tilt = (h1(sd + 3.) - .5) * .8;
+    let yy = sp.y; var bx = x0 + tilt * yy;
+    var amp = .1; var fr = 5.;
+    for (var k = 0; k < 6; k++) {                 // jagged: straight segments between random kinks, finer and finer
+      let fk = f32(k); let y = yy * fr + h1(sd + fk) * 9. + floor(u.t * 24.) * .37 * fk;
+      let i0 = floor(y); let w = y - i0;
+      bx += amp * (mix(h1(i0 + sd * 7.), h1(i0 + 1. + sd * 7.), w) - .5); amp *= .55; fr *= 2.1;
+    }
+    let dx = abs(sp.x - bx);
+    let fl = (1. - u.fx.w / .4) * (.55 + .45 * h1(floor(u.t * 40.)));
+    c += vec3f(.6, .75, 1.) * fl * (min(.00012 / (dx * dx + .000003), 1.5) + .05 * exp(-dx * 6.)) * step(-.45, yy) * .6;
   }
   // the haze: the lamp's halo in the fog, an ember glow low on the horizon, the march's own density as smoke
   let toL = lp - ro; let along = max(dot(toL, rd), 0.);
@@ -5060,7 +5095,7 @@ STUDIES.push({
   id: 'iron', name: 'Iron Liturgy', scale: 0.5, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
   about: 'A raymarched shader: five spaces of black iron and stone, each part of the song another (obsidian monoliths, a hall of pumping pistons, a fractal cathedral of ribs, basalt columns over a molten floor, a corridor of iron ribs). Lit only by a hanging lamp, a cold rim and embers, fog to black. The kick lunges the camera and swings and flares the lamp; the snare rebuilds the space, every column and rib gliding to a new shape.',
   init(g) {
-    this.u = new Float32Array(24);
+    this.u = new Float32Array(28);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = g.device.createShaderModule({ code: IRON_WGSL });   // compiled in the background: the page never stalls on it
     g.device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } })
@@ -5070,6 +5105,7 @@ STUDIES.push({
   },
   resize(g) { if (this.pipe) this.bg = g.bind(this.pipe, [this.ub]); },
   cpu(g, F, t, D, pad) {
+    const u4x = S => this.u[4];   // the camera's x as last drawn
     const S = this.S, now = performance.now() / 1000, dt = S.at ? Math.min(.1, now - S.at) : 0;
     S.at = now;
     const rnd = () => { const x = Math.sin(++S.n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
@@ -5078,7 +5114,7 @@ STUDIES.push({
     // a new part: the space sinks into the dark, and another rises
     const sec = F.section?.name ?? '';
     if (sec !== S.sec) { if (S.sec !== undefined) { let k; do k = Math.floor(rnd() * 5); while (k === S.scene); S.next = k; } S.sec = sec; }
-    if (S.next >= 0) { S.fade -= dt / 1.2; if (S.fade <= 0) { S.fade = 0; S.scene = S.next; S.next = -1; S.z = 0; } }   // z from 0 in each new space: the hashes stay precise
+    if (S.next >= 0) { S.fade -= dt / 1.2; if (S.fade <= 0) { S.fade = 0; S.scene = S.next; S.next = -1; S.z = 0; S.wave = 9; } }   // z from 0 in each new space: the hashes stay precise
     else S.fade = Math.min(1, S.fade + dt / 2);
     // his kick: the camera lunges, the lamp swings round and flares (bigger when the snare is silent)
     const kick = pad?.hits?.[0];
@@ -5086,12 +5122,14 @@ STUDIES.push({
       S.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
       S.push = Math.min(3, S.push + 1.8 * k); S.flare = Math.max(S.flare, k);
       S.sweepTo += (rnd() < .5 ? -1 : 1) * (.8 + 1.2 * rnd()) * k;
+      S.wave = 0; S.wx = u4x(S); S.wz = S.z + 1.5;   // the shockwave from just ahead of the camera
     }
     // his snare: the structure rebuilds, gliding from the old build to a new one (a roll keeps it rebuilding)
     const note = pad?.note;
-    if (note && note !== S.note) { S.note = note; S.sn = Math.max(S.sn, Math.min(1, note.vel ?? .6)); S.pend = true; S.spreadTo = (note.note % 12) / 11; S.glow = Math.max(S.glow, .8); }
+    if (note && note !== S.note) { S.arc = 0; S.note = note; S.sn = Math.max(S.sn, Math.min(1, note.vel ?? .6)); S.pend = true; S.spreadTo = (note.note % 12) / 11; S.glow = Math.max(S.glow, .8); }
     if (S.pend && S.m >= 1) { S.a = S.b; S.b = rnd() * 97 + 1; S.m = 0; S.pend = false; }
     S.m = Math.min(1, S.m + dt / .55);
+    S.wave = (S.wave ?? 9) + dt; S.arc = (S.arc ?? 9) + dt;
     S.push *= Math.exp(-dt / .7); S.flare *= Math.exp(-dt / .45); S.sn *= Math.exp(-dt / 2.2); S.glow *= Math.exp(-dt / .9);
     S.sweep += (S.sweepTo - S.sweep) * (1 - Math.exp(-dt / .5));
     S.spread += (S.spreadTo - S.spread) * (1 - Math.exp(-dt / .6));
@@ -5106,6 +5144,7 @@ STUDIES.push({
     u.set([S.flare, S.sweep, S.glow, S.flare], 12);
     u.set([sc, S.fade, S.a, S.b], 16);
     u.set([S.m, S.sn, beat, S.spread], 20);
+    u.set([S.wave, S.wx ?? 0, S.wz ?? 0, S.arc], 24);
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { if (this.bg) g.draw(enc, this.pipe, this.bg); else g.pass(enc).end(); },   // black until it is compiled
