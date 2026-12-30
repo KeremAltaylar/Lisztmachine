@@ -968,7 +968,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
     kickVoice = "internal/808";
     kickVoiceShift = 0;
     padMelody = false;
-    snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48;
+    snareSound = {}; snareDb = -200; snareSplitDb = 10; snareMode = 0; snareBase = 48; snareHoldSec = 0;
     snareAmp = { 0, 2500, 0 };
     snareDrive = { 0, 2500 };
     padPatch = {};
@@ -1069,6 +1069,7 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             if (tokens.size() > at + 3) { snareAmp.gain = juce::jlimit(0.0f, 1.0f, tokens[at + 3].getFloatValue()); snareAmp.mix = snareAmp.gain > 0 ? 1.0f : 0.0f; }
             continue;
         }
+        if (tokens[0] == "snarehold" && tokens.size() >= 2) { snareHoldSec = juce::jlimit(0.0f, 20.0f, tokens[1].getFloatValue()); continue; }
         if (tokens[0] == "kickbass" && tokens.size() >= 2)
         {
             kickBassDb = tokens[1].getFloatValue();
@@ -2493,7 +2494,8 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
                     if (n > 0) { const int k = snareWalk_++ % (2 * n); notes[0] = base + (pcs[k % n] - base % 12 + 12) % 12 + 12 * (k / n); }
                 }
                 for (int k = 0; k < 3; ++k) if (notes[k] >= 0) { snareMidi_.addEvent(juce::MidiMessage::noteOn(1, notes[k], v), 0); snareNotes_[k] = notes[k]; }
-                snareLeft_ = int64_t((mode == 3 ? 2.0 : v < 0.5f ? 0.25 : 1.0) * beat);
+                snareLeft_ = palette_.snareHoldSec > 0 ? int64_t(palette_.snareHoldSec * sampleRate_)
+                                                       : int64_t((mode == 3 ? 2.0 : v < 0.5f ? 0.25 : 1.0) * beat);
                 snareEnv_ = mode == 3 ? 0.0f : 1.0f;
                 snareEnvInc_ = mode == 3 ? float(1.0 / beat) : 0.0f;
                 snareVelTo_ = snarePlug_ && !isSfzSound(palette_.snareSound) ? std::pow(v, 1.5f) : 1.0f; // Surge barely hears velocity (an sfz does: a ghost about 12 dB under an accent): threshold -25 dB, a ghost -18..-12, an accent -4

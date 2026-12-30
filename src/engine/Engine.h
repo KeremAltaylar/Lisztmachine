@@ -104,6 +104,7 @@ struct Palette
     // base: the lowest note the root may take; splitDb over the trigger's threshold parts ghosts from accents
     juce::String snareSound;
     float snareDb = -200, snareSplitDb = 10;
+    float snareHoldSec = 0; // > 0: every hit holds this long (Amplimore 2026-12-30: one hit, a 6-7 s note)
     // "padmelody" (Kerem, 2026-12-19: "change this snare pads to synth pad logic that plays a long melody and relatively
     // long envelopes for each song"): his snare plays the drum pad's voice as the concert's solo does, the next note of a
     // 32-note melody in the song's key, held and sustained, a long release
