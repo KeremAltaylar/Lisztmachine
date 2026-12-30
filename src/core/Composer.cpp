@@ -1593,6 +1593,7 @@ public:
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Boom), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, 1.0f });
         const auto& sec = sectionAt(bar);
         // each part its own cell of four roots (semitones over A: the flat second, the minor third, the fourth, the
         // tritone, the fifth), the next one on every strike; a footstep rings, a dundun is a short stab, each let go
@@ -1619,7 +1620,7 @@ public:
             if (accent && sec.energy > .4f) // the metal hits (2026-12-30): struck metal, low, on the hard footsteps
             {
                 out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), g * .9f });
-                out.push_back({ at + kPPQ / 2, Event::NoteOff, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), 0 });
+                out.push_back({ at + std::min<int64_t>(kPPQ / 2, len), Event::NoteOff, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), 0 });
             }
         }
         // the long hits (Kerem, 2026-12-29: "long guitar hits as in Doom, in this context ... deep gnarly guitars that
@@ -1640,16 +1641,17 @@ public:
                 out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Drone), uint8_t(root + iv), 0 });
             }
         }
-        // the machine (2026-12-30): a gated hiss between the footsteps in the big parts, the press's exhaust
+        // the machine (2026-12-30): a gated hiss between the footsteps in the big parts, the press's exhaust (on arp: the
+        // pulse track is the duck source, and only the footsteps should duck the mix)
         if (!callBar && sec.energy > .6f && bar < 103)
             for (int b = 0; b < 4; ++b)
             {
                 const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround((b + (kuku ? .5 : 2.0 / 3)) * kPPQ));
-                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Pulse), 55, .45f });
-                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Pulse), 55, 0 });
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Arp), 55, .45f });
+                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Arp), 55, 0 });
             }
         if (bar + 1 == totalBars())
-            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
+            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }
     void drums(int bar, std::vector<Event>& out)
     {

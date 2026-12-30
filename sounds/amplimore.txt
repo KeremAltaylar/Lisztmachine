@@ -19,12 +19,12 @@ drone   19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-d
 boom     0.0    1000  sfz/naga/naga-dance.sfz       # Naga's deep footstep under Gorgon's
 
 pulse    0.0     800  internal/noise   # the machine: a gated hiss on the footsteps and between them (and the duck source)
+arp      0.0     800  internal/noise   # the machine's hiss between the footsteps (not the duck source)
 chord    0.0     300  internal/deep    # the metal hits: struck metal, low, on the hard footsteps
 
 # not used
 pad      0.0      60  internal/none
 sub      0.0      60  internal/none
-arp      0.0      60  internal/none
 harm     0.0      60  internal/none
 lead     0.0      60  internal/none
 
@@ -67,6 +67,9 @@ gain pulse 2.0
 send chord reverb 0.4
 crush pulse   6 4 0.5
 drive pulse   0.7 6000
+crush arp     6 4 0.5
+drive arp     0.7 6000
+gain arp 8.0   # the hiss between the footsteps (measured -46 at +2)
 gain bass  -17.5
 
 # the drums into the room (the warehouse), the guitar into a short room and the feedback bus, the industrial ring after each strike

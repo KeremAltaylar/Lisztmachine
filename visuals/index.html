@@ -4867,6 +4867,7 @@ fn h2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5
 fn md(x: f32, m: f32) -> f32 { return x - m * floor(x / m); }
 fn rot(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
 fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.))) + min(max(q.x, max(q.y, q.z)), 0.); }
+fn lnk(p: vec3f) -> f32 { let q = vec3f(p.x, max(abs(p.y) - .06, 0.), p.z); return length(vec2f(length(q.xy) - .05, q.z)) - .015; }   // a chain link
 // the structure: each cell's value glides from the old build to the new one as the snare rebuilds it
 fn sv(c: vec2f) -> f32 { let m = smoothstep(0., 1., u.st2.x); return mix(h2(c + u.st.z), h2(c + u.st.w), m); }
 fn sg(k: f32) -> f32 { let m = smoothstep(0., 1., u.st2.x); return mix(h1(u.st.z + k), h1(u.st.w + k), m); }
@@ -4889,7 +4890,7 @@ fn map(p: vec3f) -> vec2f {
     let seam = sdBox(q - vec3f(0., hgt * (.3 + .4 * h2(c + 5.)), 0.), vec3f(w + .01, .012, w * (.5 + .5 * h2(c + 9.7)) + .01));
     if (abs(c.x) > .5 && v > .55 && seam < d + .001) { m = 1.; }
     if (p.y < d) { d = p.y; m = 2.; }
-  } else if (sc == 1) {   // the piston hall, pumping on the half bar
+  } else if (sc == 1) {   // the warehouse (2026-12-30): the piston hall under a broken roof, girders, hanging chains
     let c = floor(p.xz / 1.9 + .5); let q = vec3f(p.x - c.x * 1.9, p.y, p.z - c.y * 1.9);
     let v = sv(c);
     if (abs(c.x) > .5 && v > .2) {
@@ -4901,25 +4902,41 @@ fn map(p: vec3f) -> vec2f {
       d = min(d, max(length(q.xz) - r - .12, q.y - .35));          // the housing
     }
     d = min(d, 1.1);
-    let roof = 5.4 - p.y; let beam = sdBox(vec3f(q.x, p.y - 5.1, q.z), vec3f(.12, .18, 9.));
-    d = min(d, min(roof, beam));
+    // the roof: a slab with panels torn open where the snare's build says so (the light shafts fall through them)
+    var roof = max(5.4 - p.y, p.y - 5.7);
+    if (sv(c + 11.) > .45) { let f = abs(q.xz); roof = max(roof, -max(f.x - .3, f.y - .65)); }
+    let girder = min(sdBox(vec3f(q.x, p.y - 5.1, q.z), vec3f(.03, .18, 9.)),                        // an I-beam: the web
+                     sdBox(vec3f(q.x, abs(p.y - 5.1) - .17, q.z), vec3f(.12, .025, 9.)));               // and its two flanges
+    d = min(d, min(roof, girder));
+    // chains hang from the girders between the pistons, swung by the kick's sweep
+    let cc = floor((p.xz - .95) / 1.9 + .5); let cv = sv(cc + 5.);
+    if (cv > .55) {
+      let bot = 5.1 - (1.2 + 2.2 * cv);
+      var cq = vec3f(p.x - .95 - cc.x * 1.9, p.y, p.z - .95 - cc.y * 1.9);
+      cq.x -= sin(u.lit.y) * .12 * (5.1 - p.y);
+      let rr = length(cq.xz);
+      var dc = rr - .1;                                                 // far away: a cylinder bound (thin links eat steps)
+      if (rr < .2) { dc = min(lnk(vec3f(cq.x, md(p.y, .24) - .12, cq.z)), lnk(vec3f(cq.z, md(p.y + .12, .24) - .12, cq.x))); }
+      d = min(d, max(dc, max(bot - p.y, p.y - 5.1)));
+    }
     if (p.y < d) { d = p.y; m = 2.; }
   } else if (sc == 2) {   // the cathedral: ribs folded into a fractal, a nave carved through it
     var q = p - vec3f(0., 1.4, 0.); q.z = md(q.z, 7.) - 3.5;
     let a1 = .35 + .6 * sg(1.) + .25 * u.st2.w; let a2 = .2 + .5 * sg(2.); let off = vec3f(1.2 + .5 * sg(3.), 1.4, 1.1 + .6 * sg(4.));
-    var s = 1.;
+    var s = 1.; let r1 = rot(a1); let r2 = rot(a2);   // built once, not in every fold
     for (var k = 0; k < 5; k++) {
-      q = abs(q) - off * s; let xy = rot(a1) * q.xy; q = vec3f(xy, q.z); let xz = rot(a2) * q.xz; q = vec3f(xz.x, q.y, xz.y); s *= .62;
+      q = abs(q) - off * s; let xy = r1 * q.xy; q = vec3f(xy, q.z); let xz = r2 * q.xz; q = vec3f(xz.x, q.y, xz.y); s *= .62;
     }
     d = sdBox(q, vec3f(.09, .7, .09) * s * 2.6);
     d = max(d, -(length(vec2f(p.x, (p.y - 1.4) * .8)) - 1.25));
     d = min(d, 1.);
     if (p.y + .2 < d) { d = p.y + .2; m = 2.; }
   } else if (sc == 3) {   // basalt columns over a molten floor
+    if (p.y > 1.25) { return vec2f(p.y - 1.1, 0.); }    // above the tallest column: a plane, long safe steps
     let hc = hexCell(p.xz / .62); let v = sv(hc.zw);
     let hgt = -.4 + 1.5 * v * v;
     let a = abs(hc.xy); let hx = max(dot(a, vec2f(.5, .8660254)), a.x) - .43;
-    d = max(hx * .62, p.y - hgt) * .6;
+    d = max(hx * .62, p.y - hgt) * .75;
     d = min(d, .3);
     let lava = p.y + .9;
     if (lava < d) { d = lava; m = 1.; }
@@ -4943,7 +4960,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     let o = vec3f(f32(((k + 3u) >> 1u) & 1u), f32((k >> 1u) & 1u), f32(k & 1u)) * 2. - 1.;
     n += o * map(p + o * e).x;
   }
-  return normalize(n);
+  return normalize(n + vec3f(0., 1e-6, 0.));
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let asp = u.res.x / u.res.y;
@@ -4960,14 +4977,22 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     t += h.x * .85; steps += 1.;
     if (t > 30.) { break; }
   }
+  if (hit.x > 999. && t < 30.) { hit = vec2f(t, map(ro + rd * t).y); }   // out of steps at a grazing edge: a hit, not a black speck
   let ember = vec3f(1., .26, .05);
   let fogK = .085 + .03 * f32(i32(u.st.x + .5) == 2);
   var c = vec3f(0.);
   // the lamp: ahead of the camera and above, swung round by the kick
   let lp = ro + vec3f(sin(u.lit.y) * 3.5, 2.6 + .8 * cos(u.lit.y * .7), 5. + 2. * cos(u.lit.y));
   let lampI = (.35 + .4 * u.energy) * (1. + 2.2 * u.lit.x);
-  if (hit.x < 1e3) {
-    let p = ro + rd * hit.x; let n = nrm(p, .0015 * hit.x + .0005);
+  let sc = i32(u.st.x + .5);
+  let sodium = select(vec3f(.95, .82, .7), vec3f(1., .6, .22), sc == 1);   // the warehouse lamp: sodium, against the cold shafts
+  if (hit.x < 1e3 && hit.y > .5 && hit.y < 1.5) {        // ember: self-lit, no lighting to compute
+    let p = ro + rd * hit.x;
+    c = ember * (.6 + .9 * u.lit.z + .25 * u.energy) * (.55 + .45 * sin(p.x * 3.1 + p.z * 2.3 + u.t * .7)) * exp(-hit.x * fogK);
+  } else if (hit.x < 1e3) {
+    let p = ro + rd * hit.x;
+    var n = vec3f(0., 1., 0.);
+    if (hit.y < 1.5) { n = nrm(p, .0015 * hit.x + .0005); }   // the floor is flat
     var ao = 0.;
     for (var k = 1; k < 3; k++) { let s = f32(k) * .15; ao += (s - map(p + n * s).x) / s; }
     ao = clamp(1. - ao * .45, 0., 1.);
@@ -4977,25 +5002,42 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     let spec = pow(max(dot(n, hv), 0.), gloss) * select(.5, 1.2, hit.y > 1.5);
     let att = lampI / (1. + dl * dl * .045);
     let iron = vec3f(.05, .052, .058);
-    c = (iron * diff + vec3f(.95, .82, .7) * spec) * att * ao;
+    c = (iron * diff + sodium * spec) * att * ao;
     let rimD = normalize(vec3f(-.3, .55, -1.));
     c += vec3f(.32, .4, .55) * pow(1. - max(dot(n, -rd), 0.), 4.) * max(dot(n, rimD) * .5 + .5, 0.) * (.06 + .1 * u.lit.w) * ao;
     let glow = .6 + .9 * u.lit.z + .25 * u.energy;
     if (i32(u.st.x + .5) == 3) {          // the molten floor lights the columns' sides from below
       c += ember * .1 * glow * exp(-(p.y + .9) * 2.4) * (1. - abs(n.y));
     }
-    if (hit.y > .5 && hit.y < 1.5) { c = ember * glow * (.55 + .45 * sin(p.x * 3.1 + p.z * 2.3 + u.t * .7)); }
     if (hit.y > 1.5) {                    // the wet floor catches the embers' light
       c += ember * .02 * glow * (1. - smoothstep(0., 2., abs(fract(p.z * .25) - .5) * 6.));
+      if (sc == 1) {                      // puddles on the warehouse concrete: the lamp's streak in the reflection
+        let rr = reflect(rd, n); let toL2 = lp - p; let al = max(dot(toL2, rr), 0.); let ms = length(toL2 - rr * al);
+        let pd = smoothstep(.45, .7, sin(p.x * 1.3 + sin(p.z * .7) * 2.) * sin(p.z * 1.1 + 1.) * .5 + .5);
+        c += sodium * lampI * min(.004 / (.02 + ms * ms), .25) * pd;
+      }
     }
     c *= exp(-hit.x * fogK);
   }
   // the haze: the lamp's halo in the fog, an ember glow low on the horizon, the march's own density as smoke
   let toL = lp - ro; let along = max(dot(toL, rd), 0.);
   let miss = length(toL - rd * along);
-  c += vec3f(1., .78, .6) * lampI * .018 / (.02 + miss * miss) * exp(-along * .08) * step(along, hit.x);
-  c += ember * .05 * (1. + u.lit.z) * exp(-abs(rd.y + .04) * 9.) * (1. - exp(-min(hit.x, 30.) * .05));
-  c += vec3f(.05, .055, .065) * (steps / 72.) * .12 * (1. + u.lit.x);
+  var add = sodium * min(lampI * .018 / (.02 + miss * miss), .8) * exp(-along * .08) * step(along, hit.x);   // capped: a full flare stays a glow
+  add += ember * .05 * (1. + u.lit.z) * exp(-abs(rd.y + .04) * 9.) * (1. - exp(-min(hit.x, 30.) * .05));
+  add += vec3f(.05, .055, .065) * (1. - exp(-min(hit.x, 30.) * .05)) * .1 * (1. + u.lit.x);   // smoke by distance, not by step count
+  if (sc == 1) {   // light shafts: the fog lit where the sun through an open roof panel reaches it (snare: the panels; kick: the flare)
+    let SD = normalize(vec3f(.35, 1., .2)); let tE = min(hit.x, 18.);
+    let j = .5 + .5 * (h2(i.p.xy + fract(u.t) * 13.) - .5); var sh = 0.;   // half the jitter, more samples: less grain
+    for (var k = 0; k < 16; k++) {
+      let tt = (f32(k) + j) * .0625 * tE; let q = ro + rd * tt;
+      if (q.y > 5.4) { continue; }
+      let r = q.xz + SD.xz * (5.4 - q.y) / SD.y; let cl = floor(r / 1.9 + .5); let f = abs(r - cl * 1.9);
+      sh += step(.45, sv(cl + 11.)) * (1. - smoothstep(.25, .35, f.x)) * (1. - smoothstep(.6, .7, f.y)) * exp(-tt * fogK)
+            * (.82 + .18 * sin(q.x * 1.3 + q.z * .9 + q.y * .7 - u.cam2.w * 2.));            // slow dust, stirred by the kick's push
+    }
+    add += vec3f(.7, .8, .85) * min(sh * .0625 * tE * .025 * (1. + 1.5 * u.lit.x), .3);
+  }
+  c += min(add, vec3f(.9));                                       // all the haze together, held under white
   c *= 1. - .6 * pow(dot(i.uv - .5, i.uv - .5) * 2.2, 1.4);     // vignette
   c = vec3f(.92) * (1. - exp(-c * 1.15));                          // capped: never white
   c += (h2(i.p.xy + fract(u.t * 17.) * 91.) - .5) * .01;
@@ -5009,7 +5051,7 @@ STUDIES.push({
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = g.device.createShaderModule({ code: IRON_WGSL });   // compiled in the background: the page never stalls on it
     g.device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } })
-      .then(p => { this.pipe = p; this.bg = g.bind(p, [this.ub]); });
+      .then(p => { this.pipe = p; this.bg = g.bind(p, [this.ub]); }, e => (window.__errors ??= []).push('iron: ' + e.message));
     this.S = { z: 0, push: 0, flare: 0, sweep: 0, sweepTo: 0, sn: 0, glow: 0, a: 1, b: 2, m: 1, pend: false, spread: .5, spreadTo: .5,
       scene: 3, next: -1, fade: 1, yaw: 0, n: 0 };
   },
@@ -5023,7 +5065,7 @@ STUDIES.push({
     // a new part: the space sinks into the dark, and another rises
     const sec = F.section?.name ?? '';
     if (sec !== S.sec) { if (S.sec !== undefined) { let k; do k = Math.floor(rnd() * 5); while (k === S.scene); S.next = k; } S.sec = sec; }
-    if (S.next >= 0) { S.fade -= dt / 1.2; if (S.fade <= 0) { S.fade = 0; S.scene = S.next; S.next = -1; } }
+    if (S.next >= 0) { S.fade -= dt / 1.2; if (S.fade <= 0) { S.fade = 0; S.scene = S.next; S.next = -1; S.z = 0; } }   // z from 0 in each new space: the hashes stay precise
     else S.fade = Math.min(1, S.fade + dt / 2);
     // his kick: the camera lunges, the lamp swings round and flares (bigger when the snare is silent)
     const kick = pad?.hits?.[0];

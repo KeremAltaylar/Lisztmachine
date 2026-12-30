@@ -1421,7 +1421,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
             kickPlugBuf_.setSize(juce::jmax(2, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()), maxBlock);
             kickPlug_ = std::move(p);
         });
-    if (!kickPlug_) kickBass_.prepare(sampleRate, internalKind(palette.kickVoice), palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
+    if (!kickPlug_) kickBass_.prepare(sampleRate, isSfzSound(palette.kickVoice) ? InternalSynth::Bass808 : internalKind(palette.kickVoice), /* a missing sfz: the 808, not a click */ palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
     kickHit_.prepare(sampleRate, InternalSynth::Kick);
     kickBassMidi_.ensureSize(256); kickVoiceMidi_.ensureSize(256); snareMidi_.ensureSize(256); // sized here, not on the audio thread
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
@@ -1687,6 +1687,7 @@ void Engine::start(uint64_t seed, int startBar, bool play)
         // under pure-tuned voices; Berlin keeps it.
         setParameterText(*delay_, "Modulation Depth", palette_.info->pureBuses ? "0 cents" : "8 cents");
         setParameterText(*reverb_, "Reverb Modulation", palette_.info->pureBuses ? "0 %" : "60 %");
+        for (const auto& [name, value] : palette_.reverbParams) setParameterText(*reverb_, name, value); // the song's own room wins
         setParameterText(*delay_, "Delay Time Left", juce::String(delaySeconds_[0] * 1000.0, 2) + " ms");
         setParameterText(*delay_, "Delay Time Right", juce::String(delaySeconds_[1] * 1000.0, 2) + " ms");
         setParameterText(*delay_, "Modulation Rate", juce::String(1.0 / (4 * beat), 3) + " Hz");
