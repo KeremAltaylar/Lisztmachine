@@ -6,10 +6,10 @@
 # part   gain   bright  patch
 ground   0.0    1000  sfz/gorgon/gorgon-dance.sfz      # the footsteps (the kick, deep)
 body     11.0   1000  sfz/gorgon/gorgon-dundunba.sfz   # Kerem: "I dont hear any rhythms": the hand drums 14 dB up (11 once driven)
-perc     11.0   1000  sfz/gorgon/gorgon-sangban.sfz
+perc     14.0   1000  sfz/gorgon/gorgon-sangban.sfz
 metal    11.0   1000  sfz/gorgon/gorgon-kenkeni.sfz
 tick     11.0   1000  sfz/gorgon/gorgon-bell.sfz
-mallet   11.0   1000  sfz/gorgon/gorgon-djembe.sfz
+mallet   14.0   1000  sfz/gorgon/gorgon-djembe.sfz
 texture  11.0   1000  sfz/gorgon/gorgon-ghost.sfz
 impact   11.0   1000  sfz/gorgon/gorgon-stick.sfz
 fx       11.0   1000  sfz/gorgon/gorgon-wood.sfz
@@ -18,49 +18,55 @@ bass    24.5     900  sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angr
 drone   19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz   # the long hits (Doom's drone guitar)
 boom     0.0    1000  sfz/naga/naga-dance.sfz       # Naga's deep footstep under Gorgon's
 
+pulse    0.0     800  internal/noise   # the machine: a gated hiss on the footsteps and between them (and the duck source)
+chord    0.0     300  internal/deep    # the metal hits: struck metal, low, on the hard footsteps
+
 # not used
 pad      0.0      60  internal/none
-pulse    0.0      60  internal/none
 sub      0.0      60  internal/none
 arp      0.0      60  internal/none
-chord    0.0      60  internal/none
 harm     0.0      60  internal/none
 lead     0.0      60  internal/none
 
 # Doom's tones
 drive riff 0.85 2500
-amp riff  0.70 1800 1.0 45 -2 3600 6 1100
+amp riff  0.70 1800 1.0 90 -2 3600 2 1100   # tighter, less cabinet thump: the kicks own the lows
 amp bass  0.79 1800 0.75
-lowcut bass 60
-gain riff  -10.0  # Kerem: the short gnarly guitars up (was -13); 2 dB back for the drums
+lowcut bass 35
+gain riff  -8.0  # Kerem: the short gnarly guitars up (was -13); 2 dB back for the drums
 drive drone 0.85 2500
-amp drone 0.70 1800 1.0 45 -2 3600 6 1100
-gain drone -12.0
+amp drone 0.70 1800 1.0 90 -2 3600 2 1100
+gain drone -11.0
 release drone 2.5
 gain ground 1.0   # Kerem: the deep kick powerful
-gain boom -2.0   # the drive adds ~8 dB to it
+gain boom 1.0    # the low weight, lightly driven
 # Kerem: "distort the kicks and the other percussions", then (liked Ensemble) "heavy distortion on the percussions,
-# so they sound like an industrial warehouse": the drive at its hardest, a crusher's grit, the drums into the room
-drive ground 1.0 2500
-drive boom   1.0 2500
-drive body    1.2 3000
-crush body    8 2 0.35
-drive perc    1.2 3000
-crush perc    8 2 0.35
-drive metal   1.2 3000
-crush metal   8 2 0.35
-drive tick    1.2 3000
-crush tick    8 2 0.35
-drive mallet  1.2 3000
-crush mallet  8 2 0.35
-drive texture 1.2 3000
-crush texture 8 2 0.35
-drive impact  1.2 3000
-crush impact  8 2 0.35
-drive fx      1.2 3000
-crush fx      8 2 0.35
-# the short stabs into an echo, two pulses apart, feeding back (Kerem: "delay feedbacks for short hits")
-delay riff 0.6667 0.65 0.55
+# so they sound like an industrial warehouse". 2026-12-30 (the DSP review): the hard drive flattened every drum into
+# one buzz, so the skins go through the amp instead, 40 % of the clean hit kept (the attack survives), a harder crusher
+# on the low skins only; the pitched ones (bell, kenkeni) lightly driven, no crusher (their aliasing sounds glassy).
+# The two kicks split: Naga's the low weight (dark, light drive), Gorgon's the click (bright drive).
+drive ground 0.6 5000
+drive boom   0.3 400
+drive body    0.5 5000
+amp body    0.6 2500 0.6 160 6 7000 0 700
+crush body    6 4 0.4
+drive perc    0.5 5000
+amp perc    0.6 2500 0.6 160 6 7000 0 700
+crush perc    6 4 0.4
+drive mallet  0.5 5000
+amp mallet  0.6 2500 0.6 160 6 7000 0 700
+crush mallet  6 4 0.4
+drive metal   0.4 6000
+drive tick    0.4 6000
+drive texture 0.6 4500
+drive impact  0.6 4500
+drive fx      0.6 4500
+drive chord   0.6 4000
+gain chord -12.0
+gain pulse 2.0
+send chord reverb 0.4
+crush pulse   6 4 0.5
+drive pulse   0.7 6000
 gain bass  -17.5
 
 # the drums into the room (the warehouse), the guitar into a short room and the feedback bus, the industrial ring after each strike
@@ -78,10 +84,23 @@ send texture reverb 0.3
 send impact reverb 0.3
 send fx reverb 0.3
 return reverb 6
-feedback 0.75 0.9
-feed riff 0.8
-feed drone 0.8
-return feedback 1   # Kerem: "I dont hear feedback" (was -4, feeds .35/.6): now level with the stabs
+# the warehouse: a shorter, harder room than the hall (7 s, chorused)
+reverb predelay 12 ms
+reverb size 50 %
+reverb decay 2.5 s
+reverb mod 5 %
+reverb hf 35 %
+# the footsteps duck the room, the long hits and the feedback; the strikes themselves keep their attacks
+duck bass 0
+duck riff 0
+duck ground 0
+# the echoes of the short stabs (Kerem: "delay feedbacks for short hits"): the stabs feed the ping-pong bus a beat
+# apart, each repeat about 4 dB down (the old track echo went back through the fuzz and never decayed; the long hits
+# kept the bus full, a pad instead of echoes)
+feedback 1.0 0.65
+feed riff 0.9
+feed drone 0.15
+return feedback 5   # the echoes level with the stabs (measured: bus -27.5, stabs -27 dB rms)
 master 11
 
 # ---- His drums, with Doom's tones: his kick the bass guitar through a fuzz (an octave over the 808's E1..D#2: the

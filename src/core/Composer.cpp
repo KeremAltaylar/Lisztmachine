@@ -1578,6 +1578,7 @@ public:
     NagaComposer(uint64_t seed, bool gorgon, bool amp = false) : Composer(seed + (gorgon ? 7717 : 0) + (amp ? 3301 : 0)), gorgon_(gorgon || amp), amp_(amp)
     {
         bpm_ = amp ? 112 : gorgon ? 133 : 100;
+        strikes_.reserve(64); // filled on the audio thread: no growth there
         add("Walk in", 12, .25f); add("Kenkeni", 16, .45f); add("Ensemble", 16, .70f); add("Three over four", 12, .75f);
         add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
     }
@@ -1590,6 +1591,9 @@ public:
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Bass), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Drone), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Boom), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, 1.0f });
+        const auto& sec = sectionAt(bar);
         // each part its own cell of four roots (semitones over A: the flat second, the minor third, the fourth, the
         // tritone, the fifth), the next one on every strike; a footstep rings, a dundun is a short stab, each let go
         // before the next strike
@@ -1612,11 +1616,15 @@ public:
             }
             out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Bass), uint8_t(root), g });
             out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Bass), uint8_t(root), 0 });
+            if (accent && sec.energy > .4f) // the metal hits (2026-12-30): struck metal, low, on the hard footsteps
+            {
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), g * .9f });
+                out.push_back({ at + kPPQ / 2, Event::NoteOff, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), 0 });
+            }
         }
         // the long hits (Kerem, 2026-12-29: "long guitar hits as in Doom, in this context ... deep gnarly guitars that
         // syncopate with the deep kick"): the drone guitar, a power chord held about two beats, struck between the
         // footsteps (on the second or the fourth beat in 12/8, the second beat's off in 4/4), a new root every two bars
-        const auto& sec = sectionAt(bar);
         const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
         const bool kuku = bar >= 56 && bar < 72, calm = bar < 4 || (bar >= 72 && bar < 80);
         if (!callBar && bar < 103 && !(calm && bar % 2))
@@ -1632,12 +1640,22 @@ public:
                 out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Drone), uint8_t(root + iv), 0 });
             }
         }
+        // the machine (2026-12-30): a gated hiss between the footsteps in the big parts, the press's exhaust
+        if (!callBar && sec.energy > .6f && bar < 103)
+            for (int b = 0; b < 4; ++b)
+            {
+                const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround((b + (kuku ? .5 : 2.0 / 3)) * kPPQ));
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Pulse), 55, .45f });
+                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Pulse), 55, 0 });
+            }
         if (bar + 1 == totalBars())
-            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
+            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }
     void drums(int bar, std::vector<Event>& out)
     {
         using P = std::vector<std::pair<double, float>>;
+        static const P kOne { {0, 1} }; // one hit on the downbeat, built once
+        // ponytail: the call/ghost tails below still copy a short vector once per call bar; an iterator-pair play() if it ever shows up
         enum V { Dance, Dun, San, Ken, Bell, Djembe, Ghost, Stick, Wood, kV };
         static constexpr int kTrack[kV] = { GenreComposer::Ground, GenreComposer::Body, GenreComposer::Perc, GenreComposer::Metal,
                                             GenreComposer::Tick, GenreComposer::Mallet, GenreComposer::Texture, GenreComposer::Impact, GenreComposer::Fx };
@@ -1659,6 +1677,9 @@ public:
             {
                 out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Boom), 60, g });
                 out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Boom), 60, 0 });
+                // the machine's hiss on the footstep, which also makes the footsteps the song's duck source (pulse)
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Pulse), 48, g });
+                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Pulse), 48, 0 });
             }
         };
         auto at12 = [&](double p) { // 12/8; a half pulse lies halfway to the next
@@ -1768,7 +1789,7 @@ public:
         else if (bar < 80)
         {
             play(Dance, dance); play(Bell, bell2, .8f); play(Ghost, ghost); play(Ghost, pickups);
-            if (bar % 2 == 0) play(Dun, { {0, 1} });
+            if (bar % 2 == 0) play(Dun, kOne);
             if (bar >= 76) play(Djembe, dj1, .7f);
             play(Stick, stick, .8f);
         }
@@ -1782,7 +1803,7 @@ public:
         else if (bar < 104)
         {
             if (bar < 102) { play(Bell, bell, (103 - bar) / 3.0f); play(Ghost, ghost, (103 - bar) / 4.0f); }
-            if (bar < 103) play(Dance, dance); else play(Dance, { {0, 1} }); // the last step, left ringing
+            if (bar < 103) play(Dance, dance); else play(Dance, kOne); // the last step, left ringing
         }
         if (bar + 1 == totalBars()) for (int v = 0; v < kV; ++v) out.push_back({ t0 + kBarTicks, Event::Level, uint8_t(kTrack[v]), 0, 0.0f });
     }

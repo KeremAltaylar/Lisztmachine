@@ -79,6 +79,7 @@ struct Palette
     float releaseS[kMaxTracks] = {};    // "release <track> seconds": a Surge sound's amp envelope lets go at least this slowly
     float sends[kMaxTracks][2];         // "send <track>|all delay|reverb amount": over the scene's sends; -1 keeps them
     float shimmer = 0;                  // "shimmer amount": the reverb also fed an octave up
+    std::vector<std::pair<juce::String, juce::String>> reverbParams; // "reverb predelay|size|decay|mod|diffusion|buildup|lf|hf <value with unit>": the room reshaped (Amplimore: a warehouse)
     // Follow (2026-12-13): the song builds as Kerem plays. "live <track> <level> [inMs]": the track sounds from that level
     // up (0 the pad alone .. 5 the whole band), opening on the bar line over inMs (5 unless said); "livethin <track>...":
     // those step back while his drums are dense; "livefollow up2 up3 up4 up5 denseOn denseOff rise": Follow's thresholds

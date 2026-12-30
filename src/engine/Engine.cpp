@@ -1,3 +1,4 @@
+#include <map>
 #include "Engine.h"
 #include "Improv.h"
 #include <sfizz.hpp>
@@ -1087,6 +1088,16 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             continue;
         }
         if (tokens[0] == "shimmer" && tokens.size() >= 2) { shimmer = juce::jlimit(0.0f, 0.9f, tokens[1].getFloatValue()); continue; }
+        if (tokens[0] == "reverb" && tokens.size() >= 3)
+        {
+            static const std::map<juce::String, juce::String> names { { "predelay", "Pre-Delay Pre-Delay" }, { "size", "Reverb Room Size" },
+                { "decay", "Reverb Decay Time" }, { "mod", "Reverb Modulation" }, { "diffusion", "Reverb Diffusion" },
+                { "buildup", "Reverb Buildup" }, { "lf", "EQ LF Damping" }, { "hf", "EQ HF Damping" } };
+            const auto it = names.find(tokens[1]);
+            if (it == names.end()) return where + "expected 'reverb predelay|size|decay|mod|diffusion|buildup|lf|hf <value>'";
+            reverbParams.push_back({ it->second, tokens[2] + (tokens.size() >= 4 ? " " + tokens[3] : juce::String()) });
+            continue;
+        }
         if (tokens[0] == "send" && tokens.size() >= 4 && (tokens[2] == "delay" || tokens[2] == "reverb"))
         {
             const int t = info->trackOf(tokens[1].toStdString());
@@ -1391,6 +1402,8 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
     if (!delay_) return "delay bus: " + err;
     guarded([&] { reverb_ = createSurgeEffect(kReverbBus, sampleRate, maxBlock, err); });
     if (!reverb_) return "reverb bus: " + err;
+    for (const auto& [name, value] : palette.reverbParams)
+        if (auto e = setParameterText(*reverb_, name, value); e.isNotEmpty()) return "reverb bus: " + e;
     auto busChannels = [](juce::AudioPluginInstance& p) { return juce::jmax(2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()); };
     delayBus_.setSize(busChannels(*delay_), maxBlock);
     fbBuf_.setSize(2, maxBlock);
@@ -1408,8 +1421,9 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
             kickPlugBuf_.setSize(juce::jmax(2, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()), maxBlock);
             kickPlug_ = std::move(p);
         });
-    else kickBass_.prepare(sampleRate, internalKind(palette.kickVoice), palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
+    if (!kickPlug_) kickBass_.prepare(sampleRate, internalKind(palette.kickVoice), palette.kickVoice.fromFirstOccurrenceOf("/modal-", false, false));
     kickHit_.prepare(sampleRate, InternalSynth::Kick);
+    kickBassMidi_.ensureSize(256); kickVoiceMidi_.ensureSize(256); snareMidi_.ensureSize(256); // sized here, not on the audio thread
     kickDrive_.prepare(sampleRate, palette.kickBassDrive);
     for (auto& b : kickBassBuf_) b.assign(size_t(maxBlock), 0);
     // the snare's voice (the trial): the engine's own sound, an sfz, or a Surge patch
@@ -1851,6 +1865,7 @@ void Engine::changeSound(int track, int at)
 
 void Engine::render(float* const* out, int numChannels, int numSamples)
 {
+    juce::ScopedNoDenormals noDenormals; // silent drives and filters decay into subnormals (CPU spikes on x86)
     for (int c = 0; c < numChannels; ++c)
         if (out[c]) juce::FloatVectorOperations::clear(out[c], numSamples);
 
@@ -2373,6 +2388,7 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
         // the slider glides: the whole range in about half a second
         if (const float a = feedbackBus.load(); a >= 0 && !(playing && pos_ > endSample_)) fbBus_.glideTo(a, float(len / (0.5 * sampleRate_)));
         fbBus_.process(fbIn[0], fbIn[1], len);
+        for (int c = 0; c < 2; ++c) for (int n = 0; n < len; ++n) fbIn[c][n] *= 1 - 0.35f * duckCurve_[size_t(n)]; // breathes with the kick, as the other returns
         for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::multiply(fbIn[c], (hushTails_ ? ringCurve_ : hushCurve_).data(), len);
         const float g = juce::Decibels::decibelsToGain(palette_.returnDb[2]);
         for (int c = 0; c < 2; ++c)
@@ -2386,10 +2402,10 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
     // 2026-11-22: "I don't want the drum hits to be affected by the general feedback"), but through the master EQ
     // (2026-11-23: "add it")
     const auto padCh = [&](int c) { return pad_.buf.getReadPointer(juce::jmin(c, pad_.buf.getNumChannels() - 1)); };
+    if (pad_.plugin) { const float g = pad_.gain * padLevel.load(); for (int n = 0; n < len; ++n) measPadSq += double(padCh(0)[n] * g) * (padCh(0)[n] * g); }
     if (numChannels > 1)
         masterFx.process(pa[0], pa[1], len, composer_ ? composer_->bpm() : 120.0, pad_.plugin ? padCh(0) : nullptr,
                          pad_.plugin ? padCh(1) : nullptr, pad_.gain * padLevel.load());
-    if (pad_.plugin) { const float g = pad_.gain * padLevel.load(); for (int n = 0; n < len; ++n) measPadSq += double(padCh(0)[n] * g) * (padCh(0)[n] * g); }
     else if (pad_.plugin)
         for (int c = 0; c < numChannels; ++c)
             juce::FloatVectorOperations::addWithMultiply(pa[c], pad_.buf.getReadPointer(juce::jmin(c, pad_.buf.getNumChannels() - 1)),
