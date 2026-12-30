@@ -5,14 +5,14 @@
 # the cabinet, the Growlybass through its amp.
 # part   gain   bright  patch
 ground   0.0    1000  sfz/gorgon/gorgon-dance.sfz      # the footsteps (the kick, deep)
-body     0.0    1000  sfz/gorgon/gorgon-dundunba.sfz
-perc     0.0    1000  sfz/gorgon/gorgon-sangban.sfz
-metal    0.0    1000  sfz/gorgon/gorgon-kenkeni.sfz
-tick     0.0    1000  sfz/gorgon/gorgon-bell.sfz
-mallet   0.0    1000  sfz/gorgon/gorgon-djembe.sfz
-texture  0.0    1000  sfz/gorgon/gorgon-ghost.sfz
-impact   0.0    1000  sfz/gorgon/gorgon-stick.sfz
-fx       0.0    1000  sfz/gorgon/gorgon-wood.sfz
+body     14.0   1000  sfz/gorgon/gorgon-dundunba.sfz   # Kerem: "I dont hear any rhythms": the hand drums 14 dB up
+perc     14.0   1000  sfz/gorgon/gorgon-sangban.sfz
+metal    14.0   1000  sfz/gorgon/gorgon-kenkeni.sfz
+tick     14.0   1000  sfz/gorgon/gorgon-bell.sfz
+mallet   14.0   1000  sfz/gorgon/gorgon-djembe.sfz
+texture  14.0   1000  sfz/gorgon/gorgon-ghost.sfz
+impact   14.0   1000  sfz/gorgon/gorgon-stick.sfz
+fx       14.0   1000  sfz/gorgon/gorgon-wood.sfz
 riff    19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz
 bass    24.5     900  sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz
 drone   19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz   # the long hits (Doom's drone guitar)
@@ -32,16 +32,16 @@ drive riff 0.85 2500
 amp riff  0.70 1800 1.0 45 -2 3600 6 1100
 amp bass  0.79 1800 0.75
 lowcut bass 60
-gain riff  -8.0   # Kerem: the short gnarly guitars up (was -13)
+gain riff  -10.0  # Kerem: the short gnarly guitars up (was -13); 2 dB back for the drums
 drive drone 0.85 2500
 amp drone 0.70 1800 1.0 45 -2 3600 6 1100
-gain drone -10.0
+gain drone -12.0
 release drone 2.5
 gain ground 5.0   # Kerem: the deep kick powerful
 gain boom 3.0
 drive ground 0.3 4000
 # the short stabs into an echo, two pulses apart, feeding back (Kerem: "delay feedbacks for short hits")
-delay riff 0.6667 0.55 0.35
+delay riff 0.6667 0.65 0.55
 gain bass  -17.5
 
 # the drums dry, as in Gorgon; the guitar into a short room and the feedback bus, the industrial ring after each strike
@@ -50,9 +50,9 @@ send all delay 0
 send riff reverb 0.15
 return reverb 6
 feedback 0.75 0.9
-feed riff 0.35
-feed drone 0.6
-return feedback -4
+feed riff 0.8
+feed drone 0.8
+return feedback 1   # Kerem: "I dont hear feedback" (was -4, feeds .35/.6): now level with the stabs
 master 11
 
 # ---- His drums, with Doom's tones: his kick the bass guitar through a fuzz (an octave over the 808's E1..D#2: the
