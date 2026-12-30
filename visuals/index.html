@@ -4884,7 +4884,7 @@ fn map(p: vec3f) -> vec2f {
   var d = 1e3; var m = 0.;
   if (sc == 0) {          // obsidian monoliths, a lane left open for the camera
     let c = floor(p.xz / 2.6 + .5); let q = vec3f(p.x - c.x * 2.6, p.y, p.z - c.y * 2.6);
-    let v = sv(c); let hgt = .3 + 6. * v * v; let w = .5 + .4 * h2(c + 3.1);
+    let v = sv(c); let hgt = .3 + 6. * v * v + .5 * u.energy * max(0., sin(u.st2.z * 3.14159 + h2(c) * 6.283)); let w = .5 + .4 * h2(c + 3.1);   // heaving on the beat
     if (abs(c.x) > .5) { d = sdBox(q - vec3f(0., hgt * .5, 0.), vec3f(w, hgt * .5, w * (.5 + .5 * h2(c + 9.7)))); }
     d = min(d, 1.3);
     let seam = sdBox(q - vec3f(0., hgt * (.3 + .4 * h2(c + 5.)), 0.), vec3f(w + .01, .012, w * (.5 + .5 * h2(c + 9.7)) + .01));
@@ -4894,7 +4894,7 @@ fn map(p: vec3f) -> vec2f {
     let c = floor(p.xz / 1.9 + .5); let q = vec3f(p.x - c.x * 1.9, p.y, p.z - c.y * 1.9);
     let v = sv(c);
     if (abs(c.x) > .5 && v > .2) {
-      let hgt = .8 + 1.6 * v + .9 * (.5 + .5 * sin(u.st2.z * 3.14159 * .5 + h2(c) * 6.283));
+      let hgt = .8 + 1.6 * v + 1.2 * (.5 + .5 * sin(u.st2.z * 3.14159 + h2(c) * 6.283));   // a stroke every beat
       let r = .3 + .18 * h2(c + 2.);
       d = max(length(q.xz) - r, q.y - hgt);
       let ring = length(vec2f(length(q.xz) - r, q.y - hgt + .06)) - .035;
@@ -4922,7 +4922,7 @@ fn map(p: vec3f) -> vec2f {
     if (p.y < d) { d = p.y; m = 2.; }
   } else if (sc == 2) {   // the cathedral: ribs folded into a fractal, a nave carved through it
     var q = p - vec3f(0., 1.4, 0.); q.z = md(q.z, 7.) - 3.5;
-    let a1 = .35 + .6 * sg(1.) + .25 * u.st2.w; let a2 = .2 + .5 * sg(2.); let off = vec3f(1.2 + .5 * sg(3.), 1.4, 1.1 + .6 * sg(4.));
+    let a1 = .35 + .6 * sg(1.) + .25 * u.st2.w + .12 * sin(u.t * .23) + .08 * u.cam2.w; let a2 = .2 + .5 * sg(2.); let off = vec3f(1.2 + .5 * sg(3.), 1.4, 1.1 + .6 * sg(4.));
     var s = 1.; let r1 = rot(a1); let r2 = rot(a2);   // built once, not in every fold
     for (var k = 0; k < 5; k++) {
       q = abs(q) - off * s; let xy = r1 * q.xy; q = vec3f(xy, q.z); let xz = r2 * q.xz; q = vec3f(xz.x, q.y, xz.y); s *= .62;
@@ -4934,15 +4934,16 @@ fn map(p: vec3f) -> vec2f {
   } else if (sc == 3) {   // basalt columns over a molten floor
     if (p.y > 1.25) { return vec2f(p.y - 1.1, 0.); }    // above the tallest column: a plane, long safe steps
     let hc = hexCell(p.xz / .62); let v = sv(hc.zw);
-    let hgt = -.4 + 1.5 * v * v;
+    let hgt = -.4 + 1.5 * v * v + .3 * (.4 + u.energy) * sin(u.st2.z * 1.5708 + (hc.z + hc.w) * .7);   // a wave through the columns
     let a = abs(hc.xy); let hx = max(dot(a, vec2f(.5, .8660254)), a.x) - .43;
     d = max(hx * .62, p.y - hgt) * .75;
     d = min(d, .3);
     let lava = p.y + .9;
     if (lava < d) { d = lava; m = 1.; }
   } else {                // the corridor of iron ribs
+    // the ribs breathe, a wave down the corridor
     let cz = floor(p.z / 1.7 + .5); let qz = p.z - cz * 1.7; let v = sv(vec2f(cz, 7.));
-    let R = 2.3 + .7 * v; let th = .06 + .14 * h2(vec2f(cz, 3.));
+    let R = 2.3 + .7 * v + .22 * sin(u.st2.z * 3.14159 + cz * .9); let th = .06 + .14 * h2(vec2f(cz, 3.));
     let rib = length(vec2f(length(p.xy) - R, qz)) - th;
     d = max(rib, -p.y + .0);
     let spine = sdBox(vec3f(p.x, p.y - R - .05, qz), vec3f(.22, .1, .9));
@@ -5037,6 +5038,18 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     }
     add += vec3f(.7, .8, .85) * min(sh * .0625 * tE * .025 * (1. + 1.5 * u.lit.x), .3);
   }
+  // sparks: embers rising through every space, brighter and faster on the kick
+  var spk = 0.;
+  for (var k = 0; k < 10; k++) {
+    let tt = .6 + f32(k) * .9;
+    if (tt > hit.x) { break; }
+    let q = ro + rd * tt; let cl = floor(q / 1.5);
+    let hs = vec3f(h2(cl.xz + cl.y * 7.1), h2(cl.zy + 3.3), h2(cl.yx + 9.2));
+    var pp = cl * 1.5 + hs * 1.5; pp.y = cl.y * 1.5 + fract(hs.y + u.t * (.12 + .1 * hs.x) + u.cam2.w * .2) * 1.5;
+    let dd = length(cross(pp - ro, rd));
+    spk += .0005 / (dd * dd + .00006) * exp(-tt * fogK) * step(.55, hs.z);   // small hot points, not blobs
+  }
+  add += ember * min(spk * (.25 + .35 * u.energy + .9 * u.lit.x), .6);
   c += min(add, vec3f(.9));                                       // all the haze together, held under white
   c *= 1. - .6 * pow(dot(i.uv - .5, i.uv - .5) * 2.2, 1.4);     // vignette
   c = vec3f(.92) * (1. - exp(-c * 1.15));                          // capped: never white
@@ -5071,7 +5084,7 @@ STUDIES.push({
     const kick = pad?.hits?.[0];
     if (kick && kick !== S.kick) {
       S.kick = kick; const v = Math.min(1, kick.vel ?? .7), k = (.45 + .55 * alone) * v;
-      S.push = Math.min(2.5, S.push + 1.4 * k); S.flare = Math.max(S.flare, k);
+      S.push = Math.min(3, S.push + 1.8 * k); S.flare = Math.max(S.flare, k);
       S.sweepTo += (rnd() < .5 ? -1 : 1) * (.8 + 1.2 * rnd()) * k;
     }
     // his snare: the structure rebuilds, gliding from the old build to a new one (a roll keeps it rebuilding)
@@ -5082,14 +5095,14 @@ STUDIES.push({
     S.push *= Math.exp(-dt / .7); S.flare *= Math.exp(-dt / .45); S.sn *= Math.exp(-dt / 2.2); S.glow *= Math.exp(-dt / .9);
     S.sweep += (S.sweepTo - S.sweep) * (1 - Math.exp(-dt / .5));
     S.spread += (S.spreadTo - S.spread) * (1 - Math.exp(-dt / .6));
-    const sc = S.scene, speed = [.8, .6, 1.0, .5, .9][sc];
-    S.z += dt * (speed * (.7 + .6 * e) + S.push * 2.2);
+    const sc = S.scene, speed = [1.3, 1.0, 1.6, .8, 1.5][sc];   // 2026-12-30 (Kerem: "more movement and action")
+    S.z += dt * (speed * (.7 + .6 * e) + S.push * 3.4);
     const camY = [1.3, 1.5, 1.4, 2.4, 1.2][sc], pitch = [.04, .02, 0, -.42, .06][sc];
-    const yaw = .22 * Math.sin(now * .07) + .12 * Math.sin(now * .031 + 1) + .08 * S.push * Math.sin(S.sweep);
+    const yaw = .3 * Math.sin(now * .09) + .14 * Math.sin(now * .031 + 1) + .2 * S.push * Math.sin(S.sweep);
     const u = this.u;
     u[0] = g.W || 1; u[1] = g.H || 1; u[2] = now % 3600; u[3] = e;
-    u.set([.3 * Math.sin(now * .05), camY + .15 * Math.sin(now * .11), S.z, yaw], 4);
-    u.set([pitch + .04 * Math.sin(now * .09), .05 * Math.sin(now * .043) + .03 * Math.sin(S.sweep * .5) * S.push, .9 - .08 * Math.min(1, S.push), S.push], 8);
+    u.set([Math.max(-.8, Math.min(.8, .55 * Math.sin(now * .11) + .35 * S.push * Math.sin(S.sweep))), camY + .15 * Math.sin(now * .11) + .12 * e * Math.sin(beat * Math.PI), S.z, yaw], 4);   // strafing, bobbing on the beat
+    u.set([pitch + .04 * Math.sin(now * .09), .07 * Math.sin(now * .043) + .07 * Math.sin(S.sweep * .5) * S.push, .9 - .08 * Math.min(1, S.push), S.push], 8);
     u.set([S.flare, S.sweep, S.glow, S.flare], 12);
     u.set([sc, S.fade, S.a, S.b], 16);
     u.set([S.m, S.sn, beat, S.spread], 20);

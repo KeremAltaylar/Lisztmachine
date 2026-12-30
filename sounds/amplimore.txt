@@ -25,8 +25,8 @@ chord    0.0     300  internal/deep    # the metal hits: struck metal, low, on t
 # not used
 pad      0.0      60  internal/none
 sub      0.0      60  internal/none
-harm     0.0      60  internal/none
-lead     0.0      60  internal/none
+harm     4.0    1000  sfz/Virtual-Playing-Orchestra3/Vocals/choir-MALE-sustain.sfz   # the chant (the big parts)
+lead    19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz   # the screaming lead (the Lead part)
 
 # Doom's tones
 drive riff 0.85 2500
@@ -37,6 +37,9 @@ gain riff  -8.0  # Kerem: the short gnarly guitars up (was -13); 2 dB back for t
 drive drone 0.85 2500
 amp drone 0.70 1800 1.0 90 -2 3600 2 1100
 gain drone -11.0
+drive lead 0.85 2500
+amp lead 0.70 1800 1.0 90 -2 3600 2 1100
+gain lead -6.0
 release drone 2.5
 gain ground 1.0   # Kerem: the deep kick powerful
 gain boom 1.0    # the low weight, lightly driven
@@ -76,6 +79,8 @@ gain bass  -17.5
 send all reverb 0
 send all delay 0
 send riff reverb 0.15
+send lead reverb 0.3
+send harm reverb 0.5
 send ground reverb 0.12
 send boom reverb 0.12
 send body reverb 0.3
@@ -103,11 +108,13 @@ duck ground 0
 feedback 1.0 0.65
 feed riff 0.9
 feed drone 0.15
+feed lead 0.6
 return feedback 5   # the echoes level with the stabs (measured: bus -27.5, stabs -27 dB rms)
 master 11
 
 # ---- His drums, with Doom's tones: his kick the bass guitar through a fuzz (an octave over the 808's E1..D#2: the
 # samples start at A1), his snare a power chord on the Doom guitar into a fuzz and the amp
-kickbass 17 0.85 1800 -200 sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz 12
-snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz 15 chord 30 10 0.7
+# 2026-12-30 (Kerem: "kick input and synth pad is a lot compared to the song"): both 8 dB down (17 -> 9, 15 -> 7)
+kickbass 9 0.85 1800 -200 sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz 12
+snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz 7 chord 30 10 0.7
 snaredrive 0.85 2500

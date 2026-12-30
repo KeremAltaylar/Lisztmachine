@@ -1594,6 +1594,8 @@ public:
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Harm), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Lead), 0, 1.0f });
         const auto& sec = sectionAt(bar);
         // each part its own cell of four roots (semitones over A: the flat second, the minor third, the fourth, the
         // tritone, the fifth), the next one on every strike; a footstep rings, a dundun is a short stab, each let go
@@ -1650,8 +1652,30 @@ public:
                 out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Arp), 55, .45f });
                 out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Arp), 55, 0 });
             }
+        // the chant (2026-12-30, Kerem: "add more layers to the ritual march"): a low male choir on the drone's root and
+        // fifth, two long syllables a bar, in the big parts
+        const int droneRoot = 33 + kCell[s][(size_t(bar) / 2) % 4];
+        if (!callBar && sec.energy >= .7f && bar < 103)
+            for (int b : { 0, 2 })
+                for (int iv : { 12, 19 })
+                {
+                    const auto at = int64_t(bar) * kBarTicks + int64_t(b) * kPPQ;
+                    out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Harm), uint8_t(droneRoot + iv), b ? .6f : .75f });
+                    out.push_back({ at + int64_t(std::llround(1.85 * kPPQ)), Event::NoteOff, uint8_t(GenreComposer::Harm), uint8_t(droneRoot + iv), 0 });
+                }
+        // the lead (the Lead part only): the doom guitar screaming long notes high over it, the root, the flat second, the tritone
+        if (!callBar && std::string(sec.name) == "Lead")
+        {
+            auto note = [&](double beat, double beats, int semis, float g) {
+                const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround(beat * kPPQ));
+                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Lead), uint8_t(droneRoot + 24 + semis), g });
+                out.push_back({ at + int64_t(std::llround(beats * kPPQ)), Event::NoteOff, uint8_t(GenreComposer::Lead), uint8_t(droneRoot + 24 + semis), 0 });
+            };
+            if (bar % 2 == 0) note(0, 3.6, 12, .85f);
+            else { note(.5, 1.4, 13, .8f); note(2, 1.9, 6, .9f); }
+        }
         if (bar + 1 == totalBars())
-            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
+            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp, GenreComposer::Harm, GenreComposer::Lead }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }
     void drums(int bar, std::vector<Event>& out)
     {
