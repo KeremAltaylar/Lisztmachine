@@ -39,25 +39,44 @@ gain drone -12.0
 release drone 2.5
 gain ground 1.0   # Kerem: the deep kick powerful
 gain boom -2.0   # the drive adds ~8 dB to it
-# Kerem: "distort the kicks and the other percussions": every drum through a drive
-drive ground 0.7 3500
-drive boom   0.7 3500
-drive body    0.6 4500
-drive perc    0.6 4500
-drive metal   0.6 4500
-drive tick    0.6 4500
-drive mallet  0.6 4500
-drive texture 0.6 4500
-drive impact  0.6 4500
-drive fx      0.6 4500
+# Kerem: "distort the kicks and the other percussions", then (liked Ensemble) "heavy distortion on the percussions,
+# so they sound like an industrial warehouse": the drive at its hardest, a crusher's grit, the drums into the room
+drive ground 1.0 2500
+drive boom   1.0 2500
+drive body    1.2 3000
+crush body    8 2 0.35
+drive perc    1.2 3000
+crush perc    8 2 0.35
+drive metal   1.2 3000
+crush metal   8 2 0.35
+drive tick    1.2 3000
+crush tick    8 2 0.35
+drive mallet  1.2 3000
+crush mallet  8 2 0.35
+drive texture 1.2 3000
+crush texture 8 2 0.35
+drive impact  1.2 3000
+crush impact  8 2 0.35
+drive fx      1.2 3000
+crush fx      8 2 0.35
 # the short stabs into an echo, two pulses apart, feeding back (Kerem: "delay feedbacks for short hits")
 delay riff 0.6667 0.65 0.55
 gain bass  -17.5
 
-# the drums dry, as in Gorgon; the guitar into a short room and the feedback bus, the industrial ring after each strike
+# the drums into the room (the warehouse), the guitar into a short room and the feedback bus, the industrial ring after each strike
 send all reverb 0
 send all delay 0
 send riff reverb 0.15
+send ground reverb 0.12
+send boom reverb 0.12
+send body reverb 0.3
+send perc reverb 0.3
+send metal reverb 0.3
+send tick reverb 0.3
+send mallet reverb 0.3
+send texture reverb 0.3
+send impact reverb 0.3
+send fx reverb 0.3
 return reverb 6
 feedback 0.75 0.9
 feed riff 0.8
