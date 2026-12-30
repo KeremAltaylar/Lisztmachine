@@ -4855,7 +4855,9 @@ STUDIES.push({ ...STUDIES.find(s => s.id === 'relic'), id: 'relicstreets', name:
 // structure (the space rebuilds itself, every column, piston and rib to a new height and shape, gliding, and the embers
 // breathe). When the snare is silent the kick is bigger.
 const IRON_WGSL = /* wgsl */`
-struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, cam2: vec4f, lit: vec4f, st: vec4f, st2: vec4f, fx: vec4f };
+struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, cam2: vec4f, lit: vec4f, st: vec4f, st2: vec4f, fx: vec4f,
+  ph1: vec4f, ph2: vec4f, lt1: vec4f, lt2: vec4f, mu1: vec4f, mu2: vec4f };
+// ph1/ph2: the physics (CPU-simulated); lt1/lt2: the light rig; mu1/mu2: the music's own events (2026-12-30)
 // fx (2026-12-30): the kick's shockwave age and where it struck (x, z), the snare's arc age
 @group(0) @binding(0) var<uniform> u: U;
 struct VO { @builtin(position) p: vec4f, @location(0) uv: vec2f };
@@ -4879,6 +4881,119 @@ fn hexCell(p: vec2f) -> vec4f {
   if (dot(ha, ha) < dot(hb, hb)) { return vec4f(ha, a); }
   return vec4f(hb, b + .5);
 }
+// <<PHYS-FN>>
+// the physics (2026-12-30): the lamp hangs from a pivot riding ahead of the camera (the CPU swings it); his kick's
+// sparks and the snare's grit are worked out in closed form from each burst's age (no particle state anywhere):
+// ballistic flight, two bounces on the floor, cooling; flakes falling against the air, then lying still
+const PH_PIV = vec3f(0., 4.6, 6.);   // the lamp's pivot from the camera (must match the CPU)
+const PH_L = 2.5;                    // its rod
+fn phPick(sc: i32, a: f32, b: f32, c: f32, d: f32, e: f32) -> f32 {
+  return select(select(select(select(e, d, sc == 3), c, sc == 2), b, sc == 1), a, sc == 0);
+}
+fn phFloor(sc: i32) -> f32 { return phPick(sc, 0., 0., -.2, -.9, 0.); }
+// a burst travels as one float: its z snapped to 1/8 m, its strength in the remainder
+fn phUnpack(v: f32) -> vec2f { let w = v * 8.; return vec2f(floor(w) / 8., clamp((fract(w) - .08) / .72, 0., 1.)); }
+// the ray (ro, rd) against the segment a..b: x the distance between them, y how far along the ray
+fn phSeg(ro: vec3f, rd: vec3f, a: vec3f, b: vec3f) -> vec2f {
+  let ba = b - a; let oa = a - ro;
+  let bb = dot(ba, ba) + 1e-6; let rb = dot(rd, ba); let ra = dot(rd, oa); let bo = dot(ba, oa);
+  let s = clamp((ra * rb - bo) / max(bb - rb * rb, 1e-6), 0., 1.);
+  let q = oa + ba * s; let tq = max(dot(q, rd), 0.);
+  return vec2f(length(q - rd * tq), tq);
+}
+// his kick: ten sparks thrown up from the floor ahead, falling under gravity, bouncing twice, cooling to dull red
+fn phBurst(ro: vec3f, rd: vec3f, tmax: f32, age: f32, pk: f32, sc: i32, fogK: f32) -> vec3f {
+  if (age > .99) { return vec3f(0.); }   // gone before its slot is reused (kicks a beat apart)
+  let zs = phUnpack(pk); let fl = phFloor(sc);
+  let o = vec3f((h1(zs.x * 1.37 + 2.1) - .5) * 1.6, select(fl, 1., sc == 3), zs.x);   // where it struck (basalt: a column top)
+  let oc = o + vec3f(0., .5, 0.) - ro; let ta = max(dot(oc, rd), 0.);
+  if (length(oc - rd * ta) > 3.5 || ta > tmax + 3.5) { return vec3f(0.); }   // the whole burst fits this ball: rays past it skip it
+  let rst = select(.42, 0., sc == 3);   // restitution (the lava swallows them)
+  let h0 = o.y - fl; let pw = .6 + .5 * zs.y;
+  var col = vec3f(0.);
+  for (var j = 0; j < 10; j++) {
+    let fj = f32(j) * 1.618 + zs.x * 3.1;
+    let tj = age - .04 * h1(fj * 5.1);
+    if (tj <= 0.) { continue; }
+    let an = h1(fj * 1.7) * 6.2832; let dir = vec2f(cos(an), sin(an));
+    let vy = (2.2 + 2.3 * h1(fj * 2.9)) * pw; let vh = (.8 + 2.4 * h1(fj * 4.3)) * pw;
+    let kh = exp(-1.2 * tj);                                   // the air slows them sideways, the floor's grit stops them
+    let xz = o.xz + dir * vh * (1. - kh) / 1.2;
+    let t1 = (vy + sqrt(vy * vy + 19.6 * h0)) / 9.8;           // the first touch of the floor
+    var y = o.y + vy * tj - 4.9 * tj * tj; var vn = vy - 9.8 * tj;
+    if (tj > t1) {                                             // a bounce: up again, slower by the restitution
+      let vb = rst * (9.8 * t1 - vy); let tb = tj - t1; let t2 = 2. * vb / 9.8;
+      y = fl + vb * tb - 4.9 * tb * tb; vn = vb - 9.8 * tb;
+      if (tb > t2) {
+        let vb2 = rst * vb; let tc = tb - t2;
+        y = fl + max(vb2 * tc - 4.9 * tc * tc, 0.); vn = select(0., vb2 - 9.8 * tc, y > fl);
+      }
+    }
+    let p0 = vec3f(xz.x, y, xz.y);
+    let v3 = vec3f(dir.x * vh * kh, vn, dir.y * vh * kh);
+    let sq = phSeg(ro, rd, p0, p0 - v3 * .04);                 // 40 ms of its flight: a streak, not a dot
+    if (sq.y > tmax || sq.y < .1) { continue; }
+    let heat = exp(-tj * 2.);                                  // white-orange on the strike, dull red on the floor
+    let tint = vec3f(1., .22 + .6 * heat, .05 + .45 * heat * heat);
+    col += tint * (.12 + 1.5 * heat) * .00015 / (sq.x * sq.x + .00003 + 1.44e-6 * sq.y * sq.y)
+           * exp(-sq.y * fogK) * (1. - smoothstep(.7, .95, tj));
+  }
+  return col;
+}
+// his snare: grit shaken loose from the roof, falling at its terminal speed, tumbling (glinting in the lamp), settling
+fn phFlakes(ro: vec3f, rd: vec3f, tmax: f32, age: f32, pk: f32, sc: i32, lp: vec3f, lampI: f32, sod: vec3f, fogK: f32) -> vec3f {
+  if (age > 3.2) { return vec3f(0.); }
+  let zs = phUnpack(pk); let fl = phFloor(sc);
+  let top = phPick(sc, 4.5, 5.2, 2.7, 4., 2.1); let span = phPick(sc, 1.2, 2.5, .9, 2.5, 1.6);
+  var col = vec3f(0.);
+  for (var j = 0; j < 10; j++) {
+    let fj = f32(j) * 1.618 + zs.x * 2.3;
+    let tj = age - .5 * h1(fj * 1.3);                          // they come loose one by one
+    if (tj <= 0.) { continue; }
+    let vt = 2.2 + 1.6 * h1(fj * 5.3); let kd = 9.8 / vt;      // terminal speed: grit falls against the air
+    let y0 = top - .4 * h1(fj * 4.4);
+    let te = min(tj, (y0 - fl) / vt + 1. / kd);                // the moment it lands: after that it lies still
+    let y = max(y0 - vt * (te - (1. - exp(-kd * te)) / kd), fl);
+    let ph = h1(fj * 6.1) * 6.2832; let wob = .18 * (1. - exp(-kd * te)); let w = 2.5 + 2. * h1(fj * 7.7);
+    let pos = vec3f((h1(fj * 2.7) - .5) * 2. * span + wob * sin(te * w + ph), y,
+                    zs.x + (h1(fj * 3.9) - .5) * 7. + wob * cos(te * w * .8 + ph));
+    let oc = pos - ro; let tq = dot(oc, rd);
+    if (tq < .1 || tq > tmax) { continue; }
+    let dd = length(oc - rd * tq);
+    var glint = sin(te * w * 1.7 + ph * 3.); glint *= glint; glint *= glint; glint *= glint;   // sin^8: a tumbling flake flashes as its face turns to the lamp
+    let Ld = lp - pos;
+    col += (sod * lampI * (.3 + 2.5 * glint) / (1. + dot(Ld, Ld) * .08) + vec3f(.32, .4, .55) * .25)
+           * .00018 / (dd * dd + .00002 + 1.44e-6 * tq * tq) * exp(-tq * fogK);
+  }
+  return col * (1. - smoothstep(2.4, 3.2, age)) * (.55 + .45 * zs.y);
+}
+// <<LIGHT-FN>>
+// the light rig (2026-12-30): three moving heads high ahead of the camera (lt1: swing, level, gather, height;
+// lt2: kick punch, calm key, slow sweep, free)
+fn ltApex(k: f32, ro: vec3f) -> vec3f { return vec3f(k * min(2.8, u.lt1.w * .6), u.lt1.w, ro.z + 9.); }
+fn ltDir(k: f32, ro: vec3f) -> vec3f {
+  let a = ltApex(k, ro);
+  let aimF = vec2f(a.x + k * 1.6 + 1.5 * sin(u.lt2.z + k * 2.1) + 2.2 * sin(u.lt1.x + k * .6),
+                   a.z - 1. + 2. * cos(u.lt2.z * .8 + k * 1.3) + 1.4 * sin(u.lt1.x * .7 - k));
+  let aim = mix(aimF, vec2f(0., ro.z + 6.), u.lt1.z);          // the downbeat gathers all three on one spot
+  return normalize(vec3f(aim.x, 0., aim.y) - a);
+}
+// a beam's cross-section at q: a soft-edged cone with a hot core, dimming with its throw
+fn ltBeam(q: vec3f, a: vec3f, d: vec3f) -> f32 {
+  let v = q - a; let h = dot(v, d);
+  if (h < 0.) { return 0.; }
+  let r = length(v - d * h); let cr = h * .17 + .05;
+  return ((1. - smoothstep(.5 * cr, cr, r)) + .6 * exp(-r * r / (cr * cr * .06))) / (1. + h * h * .015);
+}
+// where the snare's welding arc hangs: its screen line (x0 as in fs) put back into the space, 2.8 ahead
+fn ltArcPos(ro: vec3f) -> vec3f {
+  var d = normalize(vec3f(vec2f((h1(floor(u.st.w * 13.)) - .5) * 1.4, .05) * u.cam2.z, 1.));
+  let a1 = rot(u.cam2.y) * d.xy; d = vec3f(a1, d.z);
+  let a2 = rot(-u.cam2.x) * d.yz; d = vec3f(d.x, a2);
+  let a3 = rot(u.cam.w) * d.xz; d = vec3f(a3.x, d.y, a3.y);
+  return ro + d * 2.8;
+}
+// <<SYNC-FN>>   (no functions: the music sync is closed-form inside fs)
 // x: distance, y: material (0 iron, 1 ember, 2 floor)
 fn map(p: vec3f) -> vec2f {
   let sc = i32(u.st.x + .5);
@@ -4954,6 +5069,7 @@ fn map(p: vec3f) -> vec2f {
     d = min(d, 1.);
     if (p.y < d) { d = p.y; m = 2.; }
   }
+  // <<PHYS-MAP>>
   return vec2f(d, m);
 }
 fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled copies took the compiler a minute)
@@ -4984,7 +5100,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
   let fogK = .085 + .03 * f32(i32(u.st.x + .5) == 2);
   var c = vec3f(0.);
   // the lamp: ahead of the camera and above, swung round by the kick
-  let lp = ro + vec3f(sin(u.lit.y) * 3.5, 2.6 + .8 * cos(u.lit.y * .7), 5. + 2. * cos(u.lit.y));
+  let lp = ro + PH_PIV + vec3f(u.ph1.x, -sqrt(max(PH_L * PH_L - dot(u.ph1.xy, u.ph1.xy), 0.)), u.ph1.y);   // 2026-12-30: a real pendulum (the CPU swings it)
   let lampI = (.35 + .4 * u.energy) * (1. + 2.2 * u.lit.x);
   let sc = i32(u.st.x + .5);
   let sodium = select(vec3f(.95, .82, .7), vec3f(1., .6, .22), sc == 1);   // the warehouse lamp: sodium, against the cold shafts
@@ -5023,13 +5139,84 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
       let rr = length(p.xz - u.fx.yz) - u.fx.x * 11.;
       c += ember * 1.4 * exp(-rr * rr * 5.) * exp(-u.fx.x * 2.) * (.5 + .5 * u.energy);
     }
+    // <<LIGHT-SURFACE>>
+    {
+      // 2026-12-30 the rig's pools: each moving head's cone lands on the iron and glints on the wet floor
+      let ltI = u.lt1.y * (.55 + .45 * u.energy) * (1. + 1.4 * u.lt2.x);
+      var ltS = vec3f(0.);
+      for (var k = 0; k < 3; k++) {
+        let ltK = f32(k) - 1.;
+        let ltA = ltApex(ltK, ro); let ltB = ltBeam(p, ltA, ltDir(ltK, ro));
+        if (ltB > .001) {
+          let ltL = normalize(ltA - p);
+          ltS += vec3f(.62, .74, 1.) * ltB * (max(dot(n, ltL), 0.) * .3 + pow(max(dot(n, normalize(ltL - rd)), 0.), gloss) * .7);
+        }
+      }
+      c += min(ltS * ltI * ao, vec3f(.55));
+      // the mood: in the quiet parts one cold key from the side; in the big ones an ember back-light rims the edges
+      let ltKd = normalize(vec3f(-.85, .45, .3));
+      c += vec3f(.4, .5, .68) * u.lt2.y * (max(dot(n, ltKd), 0.) * .05 + pow(max(dot(n, normalize(ltKd - rd)), 0.), gloss) * .3) * ao;
+      c += ember * u.lt1.y * .09 * pow(1. - max(dot(n, -rd), 0.), 3.) * (dot(n, vec3f(.15, .3, .94)) * .5 + .5) * ao
+           * (.6 + .4 * u.energy) * select(1., .25, hit.y > 1.5);
+      // his snare's arc lights the iron around it: a cold point, flickering with the arc, gone in .4 s
+      if (u.fx.w < .4) {
+        let ltAL = ltArcPos(ro) - p; let ltAd = length(ltAL); let ltAn = ltAL / ltAd;
+        let ltAf = (1. - u.fx.w / .4) * (.55 + .45 * h1(floor(u.t * 40.)));
+        c += min(vec3f(.6, .75, 1.) * ltAf * (max(dot(n, ltAn), 0.) * .3 + pow(max(dot(n, normalize(ltAn - rd)), 0.), gloss) * 1.2)
+                 * ao / (1. + ltAd * ltAd * .35), vec3f(.5));
+      }
+    }
     c *= exp(-hit.x * fogK);
+  }
+  // <<PHYS-AIR>>
+  // the physics (2026-12-30): the lamp's rod, lit from below by the lamp it carries; his kick's sparks; the snare's grit
+  {
+    let phC = phSeg(ro, rd, ro + PH_PIV, lp);
+    let phQ = ro + rd * phC.y;
+    var phAdd = sodium * lampI * exp(-length(phQ - lp) * 1.1) * .00002 / (phC.x * phC.x + .00001 + 1.44e-6 * phC.y * phC.y)
+                * exp(-phC.y * fogK) * step(phC.y, hit.x);
+    phAdd += phBurst(ro, rd, hit.x, u.ph1.z, u.ph1.w, sc, fogK);
+    phAdd += phBurst(ro, rd, hit.x, u.ph2.x, u.ph2.y, sc, fogK);
+    phAdd += phFlakes(ro, rd, hit.x, u.ph2.z, u.ph2.w, sc, lp, lampI, sodium, fogK);
+    c += min(phAdd, vec3f(.75));                               // held under white: a glow, never a flash
+  }
+  // <<SYNC-AIR>>
+  // the song's own parts (2026-12-30): mu1 = the stab guitar, the long guitar held, its age, the bell's age;
+  // mu2 = the screaming lead held, the cog's extra turn, the choir held, the bell's strength. Light only: his drums own the motion.
+  {
+    let muD = min(hit.x, 30.);
+    // the stab guitar: every ember seam, vent, brazier and the lava flare with each stab, gone in a breath; the low smoke with it
+    if (hit.x < 1e3 && hit.y > .5 && hit.y < 1.5) { c += ember * .9 * u.mu1.x * exp(-hit.x * fogK); }
+    c += ember * .07 * u.mu1.x * exp(-abs(rd.y + .04) * 9.) * (1. - exp(-muD * .05));
+    // the long guitar: a wall of hot light pushed away down the space from the camera, lighting what it passes
+    let muW = u.mu1.y * exp(-u.mu1.z * .5);
+    if (muW > .01 && hit.x < 1e3) {
+      let muR = hit.x - 2.5 - u.mu1.z * 8.;           // starts ahead, never on the iron in the camera's face (washed it cream)
+      c += vec3f(1., .55, .25) * .16 * muW * exp(-muR * muR * 1.2) * exp(-hit.x * fogK * .6) * smoothstep(1., 3., hit.x);
+    }
+    // the tubular bell: a cold ring spreading through the smoke high up, ahead, for each toll
+    if (u.mu1.w < 4. && rd.y > .02) {
+      let muY = select(4.6, 2., sc == 4);                 // under the warehouse roof; inside the corridor's ribs
+      let muT = (muY - ro.y) / rd.y;
+      if (muT > 0. && muT < muD) {
+        let muG = ro + rd * muT;
+        let muQ = length(muG.xz - vec2f(ro.x, ro.z + 9.)) - u.mu1.w * 5.;
+        c += vec3f(.5, .68, 1.) * .22 * u.mu2.w * exp(-muQ * muQ * 12.) * exp(-u.mu1.w * .9) * exp(-muT * .06);   // a thin ring, not a halo
+      }
+    }
+    // the choir: the smoke itself breathes warm with each syllable
+    c += vec3f(.8, .4, .16) * .045 * u.mu2.z * (1. - exp(-muD * .06));
+    // the screaming lead: a hot halo opens behind the great cog (the cog itself: see its two mu lines)
+    if (u.mu2.x > .01) {
+      let muC = normalize(vec3f(-ro.x, 7.5 - ro.y, 24.));
+      c += vec3f(1., .62, .3) * .3 * u.mu2.x * pow(max(dot(rd, muC), 0.), 30.) * smoothstep(18., 26., muD);
+    }
   }
   // the great cog (2026-12-30, Kerem: "add interesting stuff"): far ahead in the smoke, its hot rim turning a tooth a beat
   if (rd.z > .2) {
     let tg = 24. / rd.z;
     if (tg < hit.x) {
-      let g = ro + rd * tg; let q = rot(u.st2.z * .5236) * (g.xy - vec2f(0., 7.5));
+      let g = ro + rd * tg; let q = rot(u.st2.z * .5236 + u.mu2.y) * (g.xy - vec2f(0., 7.5));
       let r = length(q); let a = atan2(q.y, q.x);
       let tooth = clamp(sin(a * 12.) * 3., -1., 1.);
       let rim = abs(r - (6. + .55 * tooth)); let hub = abs(r - 1.6);
@@ -5037,7 +5224,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
       var e = exp(-rim * 9.) + .6 * exp(-hub * 10.);
       if (r > 1.6 && r < 5.2) { e += .5 * exp(-spoke * 9.); }
       if (abs(r - 5.2) < .6) { e += .35 * exp(-abs(r - 5.2) * 12.); }
-      c += ember * e * .13 * (.6 + .5 * u.energy + .6 * u.lit.x) * smoothstep(.2, .35, rd.z);
+      c += mix(ember, vec3f(1., .78, .5), .7 * u.mu2.x) * e * .13 * (.6 + .5 * u.energy + .6 * u.lit.x + .5 * u.mu2.z + 1.4 * u.mu2.x) * smoothstep(.2, .35, rd.z);   // the choir heats it, the lead makes it white-hot
     }
   }
   // his snare: a welding arc cracks across the space, cold, jagged, flickering out
@@ -5085,6 +5272,31 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     spk += .0005 / (dd * dd + .00006) * exp(-tt * fogK) * step(.55, hs.z);   // small hot points, not blobs
   }
   add += ember * min(spk * (.25 + .35 * u.energy + .9 * u.lit.x), .6);
+  // <<LIGHT-AIR>>
+  {
+    // 2026-12-30 the rig in the smoke: three moving-head beams, in closed form (no march): the beam's density where
+    // the ray passes closest to its axis, times the chord the ray cuts through it, clipped where the ray hits
+    let ltI = u.lt1.y * (.55 + .45 * u.energy) * (1. + 1.4 * u.lt2.x);
+    let ltEnd = min(hit.x, 26.);
+    var ltFog = 0.; var ltBulb = 0.;
+    for (var k = 0; k < 3; k++) {
+      let ltK = f32(k) - 1.;
+      let ltA = ltApex(ltK, ro); let ltD = ltDir(ltK, ro);
+      let ltW = ro - ltA; let ltb = dot(rd, ltD); let ltS2 = max(1. - ltb * ltb, .0004);
+      let ltTc = (ltb * dot(ltD, ltW) - dot(rd, ltW)) / ltS2;          // the ray's closest pass to the beam's axis
+      let ltTq = clamp(ltTc, 0., ltEnd);
+      let ltV = ro + rd * ltTq - ltA; let ltH = dot(ltV, ltD);
+      if (ltH > 0.) {
+        let ltCr = ltH * .17 + .05; let ltX = length(ltV - ltD * ltH) / ltCr;
+        let ltCh = min(2. * ltCr / sqrt(ltS2), 7.);
+        ltFog += (pow(max(1. - ltX * ltX, 0.), 1.5) + .5 * exp(-ltX * ltX / .06)) * ltCh / (1. + ltH * ltH * .015)
+                 * exp(-ltTq * fogK) * clamp((ltEnd - ltTc) / ltCh + .5, 0., 1.);
+      }
+      let ltAl = dot(ltA - ro, rd);                    // the fixture's own lens, where it peeks into the frame
+      if (ltAl > 0. && ltAl < hit.x) { let ltM = length(ltA - ro - rd * ltAl); ltBulb += .0015 / (ltM * ltM + .0015) * exp(-ltAl * fogK); }
+    }
+    add += vec3f(.62, .74, 1.) * (min(ltFog * .08 * ltI, .32) + min(ltBulb * ltI * .5, .35));   // capped: beams, never a white wall
+  }
   c += min(add, vec3f(.9));                                       // all the haze together, held under white
   c *= 1. - .6 * pow(dot(i.uv - .5, i.uv - .5) * 2.2, 1.4);     // vignette
   c = vec3f(.92) * (1. - exp(-c * 1.15));                          // capped: never white
@@ -5095,7 +5307,7 @@ STUDIES.push({
   id: 'iron', name: 'Iron Liturgy', scale: 0.5, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
   about: 'A raymarched shader: five spaces of black iron and stone, each part of the song another (obsidian monoliths, a hall of pumping pistons, a fractal cathedral of ribs, basalt columns over a molten floor, a corridor of iron ribs). Lit only by a hanging lamp, a cold rim and embers, fog to black. The kick lunges the camera and swings and flares the lamp; the snare rebuilds the space, every column and rib gliding to a new shape.',
   init(g) {
-    this.u = new Float32Array(28);
+    this.u = new Float32Array(52);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = g.device.createShaderModule({ code: IRON_WGSL });   // compiled in the background: the page never stalls on it
     g.device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } })
@@ -5145,6 +5357,78 @@ STUDIES.push({
     u.set([sc, S.fade, S.a, S.b], 16);
     u.set([S.m, S.sn, beat, S.spread], 20);
     u.set([S.wave, S.wx ?? 0, S.wz ?? 0, S.arc], 24);
+    // <<PHYS-CPU>>   (u[28..35]: ph1, ph2)
+    { // the physics (2026-12-30). The lamp: a 2.5 m rod on a pivot riding ahead of the camera, integrated in substeps of
+      // at most 1/240 s (stable whatever the frame time). His kick strikes it sideways and the camera's lunge throws it
+      // back (the pivot accelerates, the lamp lags), then it swings through, overshoots and settles. Each kick also throws
+      // sparks up from the floor ahead and a snare shakes grit loose from the roof; the shader works out their flight
+      // from each burst's age, so only (age, where) travels: z snapped to 1/8 m, the strength in the remainder.
+      const P = S.ph ??= { x: 0, y: -2.5, z: 0, vx: 0, vy: 0, vz: 0, A: [9, 0], B: [9, 0], D: [9, 0] };
+      const pack = (z, s) => Math.floor(z * 8) / 8 + .01 + .09 * Math.min(1, Math.max(0, s));
+      if (P.sc !== sc) { P.sc = sc; P.A[0] = P.B[0] = P.D[0] = 9; }   // a new space: its z starts again from 0
+      P.A[0] += dt; P.B[0] += dt; P.D[0] += dt;
+      if (kick && kick !== P.kick) {
+        P.kick = kick; const kv = Math.min(1, kick.vel ?? .7) * (.45 + .55 * alone);   // bigger when the snare is silent
+        P.vx += (rnd() < .5 ? -1 : 1) * (1.8 + 1. * rnd()) * kv;
+        const b = P.A[0] >= P.B[0] ? P.A : P.B;                       // the older burst makes way once its sparks have landed
+        if (b[0] > .95) { b[0] = 0; b[1] = pack(S.z + 6 + 2 * rnd(), kv); }
+      }
+      if (note && note !== P.note) { P.note = note; if (P.D[0] > 3.2) { P.D[0] = 0; P.D[1] = pack(S.z + 8, Math.min(1, note.vel ?? .6)); } }
+      const vcam = speed * (.7 + .6 * e) + S.push * 3.4;               // the camera's forward speed this frame
+      P.vz -= .45 * (vcam - (P.vc ?? vcam)); P.vc = vcam;              // the pivot lunges with it: the lamp lags behind
+      const vv = Math.hypot(P.vx, P.vy, P.vz); if (vv > 3.5) { P.vx *= 3.5 / vv; P.vy *= 3.5 / vv; P.vz *= 3.5 / vv; }   // never over the top
+      const L = 2.5, n = Math.ceil(dt * 240), hs = n ? dt / n : 0, dmp = Math.exp(-hs / 2.6);
+      const wx = .3 * Math.sin(now * .31), wz = .2 * Math.sin(now * .19 + 1);   // a draught: it never hangs dead still
+      for (let i = 0; i < n; i++) {   // position-based: step, put it back on the rod, velocity from what it really moved
+        P.vx = (P.vx + wx * hs) * dmp; P.vy = (P.vy - 9.8 * hs) * dmp; P.vz = (P.vz + wz * hs) * dmp;
+        let x = P.x + P.vx * hs, y = P.y + P.vy * hs, z = P.z + P.vz * hs;
+        const r = L / (Math.hypot(x, y, z) || 1); x *= r; y *= r; z *= r;
+        P.vx = (x - P.x) / hs; P.vy = (y - P.y) / hs; P.vz = (z - P.z) / hs; P.x = x; P.y = y; P.z = z;
+      }
+      u.set([P.x, P.z, P.A[0], P.A[1]], 28);                          // ph1: the lamp's x, z from its pivot; kick burst A
+      u.set([P.B[0], P.B[1], P.D[0], P.D[1]], 32);                    // ph2: kick burst B; the snare's grit
+    }
+    // <<LIGHT-CPU>>  (u[36..43]: lt1, lt2)
+    {   // the light rig (2026-12-30): the kick throws the moving heads on a spring (they swing past and settle), the
+        // bar's downbeat gathers them, the part's energy sets the mood (quiet: one cold key; big: the full rig)
+      S.ltX ??= 0; S.ltV ??= 0; S.ltP ??= 0; S.ltPh ??= 0; S.ltM ??= .5;
+      const kk = pad?.hits?.[0];
+      if (kk && kk !== S.ltKick) {
+        S.ltKick = kk; const kv = (.45 + .55 * alone) * Math.min(1, kk.vel ?? .7);   // bigger when the snare is silent
+        S.ltV += (Math.random() < .5 ? -1 : 1) * (3 + 2.5 * Math.random()) * kv; S.ltP = Math.max(S.ltP, kv);
+      }
+      const w = 2 * Math.PI * .45;
+      S.ltV -= (w * w * S.ltX + 2 * .3 * w * S.ltV) * dt; S.ltV = Math.max(-5, Math.min(5, S.ltV)); S.ltX += S.ltV * dt;   // the speed capped, not the place: no plateau
+      S.ltP *= Math.exp(-dt / .6); S.ltPh += dt * (.22 + .3 * e);
+      const big = /ensemble|lead|drop|peak|climax|full/i.test(sec), calm = /walk|space|^out|intro|break|calm/i.test(sec);
+      const mt = Math.max(0, Math.min(1, (e - .3) / .45 + (big ? .35 : 0) - (calm ? .35 : 0)));
+      S.ltM += (mt - S.ltM) * (1 - Math.exp(-dt / 2.5));
+      const gather = S.ltM * Math.pow(.5 + .5 * Math.cos(beat * Math.PI / 2), 3);
+      u.set([S.ltX, .25 + .75 * S.ltM, gather, [5, 4.7, 2.7, 6, 2.5][sc]], 36);
+      u.set([S.ltP, 1 - S.ltM, S.ltPh, 0], 40);
+    }
+    // <<SYNC-CPU>>   (u[44..51]: mu1, mu2)
+    // the song's own parts, from the notes the app sends (F.notes: [start, length, group, pitch, vel, voice]), this song's
+    // voices only (F.vWin); each struck at once and let go like the sound, so the light lands with the note
+    {
+      const V = F.show?.voices ?? [], N = F.notes ?? [], [w0, w1] = F.vWin ?? [0, 1e9];
+      const id = (name, k) => V.length ? V.indexOf(name) : k;   // by name; the genre track order if the show has no names
+      const RIFF = id('riff', 16), DRONE = id('drone', 17), LEAD = id('lead', 18), HARM = id('harm', 10), BELL = id('pad', 0);
+      const held = (s, d, v, rel) => t < s + d ? v : v * Math.exp(-(t - s - d) / rel);
+      let riff = 0, drone = 0, droneOn = -99, lead = 0, harm = 0, bellOn = -99, bellV = 0;
+      for (let i = lowerBound(N, t + 1e-6) - 1; i >= 0 && t - N[i][0] < 8; i--) {
+        const [s, d, , , v, k] = N[i];
+        if (k === undefined || s < w0 || s >= w1) continue;
+        if (k === RIFF) riff = Math.max(riff, v * Math.exp(-(t - s) / .15));
+        else if (k === DRONE) { drone = Math.max(drone, held(s, d, v, .5)); droneOn = Math.max(droneOn, s); }
+        else if (k === LEAD) lead = Math.max(lead, held(s, d, v, .6));
+        else if (k === HARM) harm = Math.max(harm, held(s, d, v, .9));
+        else if (k === BELL && s > bellOn) { bellOn = s; bellV = v; }
+      }
+      S.muSpin = ((S.muSpin ?? 0) + dt * 1.8 * lead) % (Math.PI * 2);   // the lead drives the cog round faster, gliding
+      u.set([Math.min(1, riff * (.55 + .45 * e)), drone, Math.min(99, t - droneOn), Math.min(99, t - bellOn)], 44);
+      u.set([lead, S.muSpin, harm, bellV], 48);
+    }
     g.device.queue.writeBuffer(this.ub, 0, u);
   },
   frame(g, enc) { if (this.bg) g.draw(enc, this.pipe, this.bg); else g.pass(enc).end(); },   // black until it is compiled
