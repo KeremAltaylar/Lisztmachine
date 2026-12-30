@@ -23,8 +23,8 @@ arp      0.0     800  internal/noise   # the machine's hiss between the footstep
 chord    0.0     300  internal/deep    # the metal hits: struck metal, low, on the hard footsteps
 
 # not used
-pad      0.0      60  internal/none
-sub      0.0      60  internal/none
+pad      6.0    1000  sfz/VSCO-2-CE-1.1.0/TubularBells.sfz   # the toll (2026-12-30)
+sub      0.0     800  internal/subhit   # the drop on each new part (2026-12-30)
 harm     4.0    1000  sfz/Virtual-Playing-Orchestra3/Vocals/choir-MALE-sustain.sfz   # the chant (the big parts)
 lead    19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz   # the screaming lead (the Lead part)
 
@@ -81,6 +81,7 @@ send all delay 0
 send riff reverb 0.15
 send lead reverb 0.3
 send harm reverb 0.5
+send pad reverb 0.6
 send ground reverb 0.12
 send boom reverb 0.12
 send body reverb 0.3
@@ -115,6 +116,6 @@ master 11
 # ---- His drums, with Doom's tones: his kick the bass guitar through a fuzz (an octave over the 808's E1..D#2: the
 # samples start at A1), his snare a power chord on the Doom guitar into a fuzz and the amp
 # 2026-12-30 (Kerem: "kick input and synth pad is a lot compared to the song"): both 8 dB down (17 -> 9, 15 -> 7)
-kickbass 9 0.85 1800 -200 sfz/Karoryfer.Growlybass.v1.002/Growlybass/growlybass_angry.sfz 12
+kickbass 9 0.7 6000 -4 sfz/gorgon/amp-anvil.sfz 20   # 2026-12-30 Kerem: the bass gone, an anvil over a clean kick (-4)
 snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz 7 chord 30 10 0.7
 snaredrive 0.85 2500

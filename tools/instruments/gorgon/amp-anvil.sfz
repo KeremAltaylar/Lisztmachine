@@ -1,0 +1,17 @@
+// Amplimore (2026-12-30, Kerem: "remove the kick's bass sound, add something else to kick"): his kick strikes an anvil,
+// the G-Town Church anvil hits (one per root, E1..D#2 + 20 = keys 48..59); a new strike chokes the last (30 ms)
+<control>
+default_path=../GTownChurchSamplingProject-master/G-Town Church Sampling Project/samples/Anvils/
+<group> group=1 off_by=1 off_mode=time off_time=0.03 loop_mode=one_shot amp_veltrack=100 amp_velcurve_1=0.0079 amp_velcurve_127=1 pitch_keytrack=0
+<region> sample=anvil01.wav key=48
+<region> sample=anvil02.wav key=49
+<region> sample=anvil03.wav key=50
+<region> sample=anvil04.wav key=51
+<region> sample=anvil05.wav key=52
+<region> sample=anvil06.wav key=53
+<region> sample=anvil07.wav key=54
+<region> sample=anvil08.wav key=55
+<region> sample=anvil09.wav key=56
+<region> sample=anvil10.wav key=57
+<region> sample=anvil11.wav key=58
+<region> sample=anvil12.wav key=59

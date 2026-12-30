@@ -1596,7 +1596,24 @@ public:
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Harm), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Lead), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pad), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Sub), 0, 1.0f });
         const auto& sec = sectionAt(bar);
+        // 2026-12-30 (Kerem: "have more improvements in the music"): each new part lands on a sub drop, and a tubular bell
+        // tolls over it, the root then the tritone, every second bar in the quiet parts, every fourth in the big ones
+        static constexpr int kTollCell[4] = { 0, 0, 6, 1 };   // A, A, the tritone, the flat second
+        const bool newPart = bar > 0 && &sectionAt(bar - 1) != &sec;
+        const int bellRoot = 69 + kTollCell[size_t(bar / 2) % 4];
+        if (newPart && bar < 103)
+        {
+            out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOn, uint8_t(GenreComposer::Sub), 33, 1.0f });
+            out.push_back({ int64_t(bar) * kBarTicks + 3 * kPPQ, Event::NoteOff, uint8_t(GenreComposer::Sub), 33, 0 });
+        }
+        if (bar < 103 && (newPart || bar % (sec.energy >= .7f ? 4 : 2) == 0))
+        {
+            out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOn, uint8_t(GenreComposer::Pad), uint8_t(bellRoot), newPart ? .9f : .6f });
+            out.push_back({ int64_t(bar) * kBarTicks + 4 * kPPQ, Event::NoteOff, uint8_t(GenreComposer::Pad), uint8_t(bellRoot), 0 });
+        }
         // each part its own cell of four roots (semitones over A: the flat second, the minor third, the fourth, the
         // tritone, the fifth), the next one on every strike; a footstep rings, a dundun is a short stab, each let go
         // before the next strike
@@ -1675,7 +1692,7 @@ public:
             else { note(.5, 1.4, 13, .8f); note(2, 1.9, 6, .9f); }
         }
         if (bar + 1 == totalBars())
-            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp, GenreComposer::Harm, GenreComposer::Lead }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
+            for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp, GenreComposer::Harm, GenreComposer::Lead, GenreComposer::Pad, GenreComposer::Sub }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }
     void drums(int bar, std::vector<Event>& out)
     {
