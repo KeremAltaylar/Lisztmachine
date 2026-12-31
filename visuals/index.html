@@ -4856,7 +4856,9 @@ STUDIES.push({ ...STUDIES.find(s => s.id === 'relic'), id: 'relicstreets', name:
 // breathe). When the snare is silent the kick is bigger.
 const IRON_WGSL = /* wgsl */`
 struct U { res: vec2f, t: f32, energy: f32, cam: vec4f, cam2: vec4f, lit: vec4f, st: vec4f, st2: vec4f, fx: vec4f,
-  ph1: vec4f, ph2: vec4f, lt1: vec4f, lt2: vec4f, mu1: vec4f, mu2: vec4f };
+  ph1: vec4f, ph2: vec4f, lt1: vec4f, lt2: vec4f, mu1: vec4f, mu2: vec4f, sy: vec4f };
+// sy (2026-12-31, the story): how much of the world the lantern has revealed, the chapter's build (pistons, the
+// procession's fire, the nave's dawn, the lava's heat), the god's approach, the chapter
 // ph1/ph2: the physics (CPU-simulated); lt1/lt2: the light rig; mu1/mu2: the music's own events (2026-12-30)
 // fx (2026-12-30): the kick's shockwave age and where it struck (x, z), the snare's arc age
 @group(0) @binding(0) var<uniform> u: U;
@@ -4993,6 +4995,15 @@ fn ltArcPos(ro: vec3f) -> vec3f {
   let a3 = rot(u.cam.w) * d.xz; d = vec3f(a3.x, d.y, a3.y);
   return ro + d * 2.8;
 }
+// the story (2026-12-31): the lava's heat in the furnace chapters; the embers revealed, and in the corridor the
+// procession's braziers lit from the far end towards the camera as the part goes on
+fn syHeat() -> f32 { return select(1., .4 + 1.2 * u.sy.y, u.sy.w > -.5 && i32(u.st.x + .5) == 3); }
+fn syEmber(p: vec3f, ro: vec3f, sc: i32) -> f32 {
+  if (u.sy.w < -.5) { return 1.; }
+  var k = u.sy.x * syHeat();
+  if (sc == 4) { k *= smoothstep(-1., 1., p.z - ro.z - 22. * (1. - u.sy.y)); }
+  return k;
+}
 // <<SYNC-FN>>   (no functions: the music sync is closed-form inside fs)
 // x: distance, y: material (0 iron, 1 ember, 2 floor)
 fn map(p: vec3f) -> vec2f {
@@ -5010,7 +5021,7 @@ fn map(p: vec3f) -> vec2f {
     let c = floor(p.xz / 1.9 + .5); let q = vec3f(p.x - c.x * 1.9, p.y, p.z - c.y * 1.9);
     let v = sv(c);
     if (abs(c.x) > .5 && v > .2) {
-      let hgt = .8 + 1.6 * v + 1.2 * (.5 + .5 * sin(u.st2.z * 3.14159 + h2(c) * 6.283));   // a stroke every beat
+      let hgt = .8 + 1.6 * v + 1.2 * select(1., u.sy.y, u.sy.w > -.5) * (.5 + .5 * sin(u.st2.z * 3.14159 + h2(c) * 6.283));   // a stroke every beat (the story: from still)
       let r = .3 + .18 * h2(c + 2.);
       d = max(length(q.xz) - r, q.y - hgt);
       let ring = length(vec2f(length(q.xz) - r, q.y - hgt + .06)) - .035;
@@ -5106,7 +5117,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
   let sodium = select(vec3f(.95, .82, .7), vec3f(1., .6, .22), sc == 1);   // the warehouse lamp: sodium, against the cold shafts
   if (hit.x < 1e3 && hit.y > .5 && hit.y < 1.5) {        // ember: self-lit, no lighting to compute
     let p = ro + rd * hit.x;
-    c = ember * (.6 + .9 * u.lit.z + .25 * u.energy) * (.55 + .45 * sin(p.x * 3.1 + p.z * 2.3 + u.t * .7)) * exp(-hit.x * fogK);
+    c = ember * (.6 + .9 * u.lit.z + .25 * u.energy) * (.55 + .45 * sin(p.x * 3.1 + p.z * 2.3 + u.t * .7)) * exp(-hit.x * fogK) * syEmber(p, ro, sc);
   } else if (hit.x < 1e3) {
     let p = ro + rd * hit.x;
     var n = vec3f(0., 1., 0.);
@@ -5118,14 +5129,16 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     let diff = max(dot(n, l), 0.); let hv = normalize(l - rd);
     let gloss = select(48., 90., hit.y > 1.5);
     let spec = pow(max(dot(n, hv), 0.), gloss) * select(.5, 1.2, hit.y > 1.5);
-    let att = lampI / (1. + dl * dl * .045);
+    let att = lampI / (1. + dl * dl * (.045 + .4 * (1. - u.sy.x)));   // in the dark the lantern lights only round itself
     let iron = vec3f(.05, .052, .058);
     c = (iron * diff + sodium * spec) * att * ao;
+    let syLamp = c;
     let rimD = normalize(vec3f(-.3, .55, -1.));
-    c += vec3f(.32, .4, .55) * pow(1. - max(dot(n, -rd), 0.), 4.) * max(dot(n, rimD) * .5 + .5, 0.) * (.06 + .1 * u.lit.w) * ao;
+    c += vec3f(.32, .4, .55) * pow(1. - max(dot(n, -rd), 0.), 4.) * max(dot(n, rimD) * .5 + .5, 0.) * (.06 + .1 * u.lit.w) * ao
+         * (1. + 3. * u.sy.y * f32(sc == 2 && u.sy.w > -.5));                       // the cathedral's dawn: the cold rim rises through the part
     let glow = .6 + .9 * u.lit.z + .25 * u.energy;
     if (i32(u.st.x + .5) == 3) {          // the molten floor lights the columns' sides from below
-      c += ember * .1 * glow * exp(-(p.y + .9) * 2.4) * (1. - abs(n.y));
+      c += ember * .1 * glow * exp(-(p.y + .9) * 2.4) * (1. - abs(n.y)) * syHeat();
     }
     if (hit.y > 1.5) {                    // the wet floor catches the embers' light
       c += ember * .02 * glow * (1. - smoothstep(0., 2., abs(fract(p.z * .25) - .5) * 6.));
@@ -5166,6 +5179,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
                  * ao / (1. + ltAd * ltAd * .35), vec3f(.5));
       }
     }
+    c = syLamp + (c - syLamp) * u.sy.x;     // the story: what the lantern has not yet revealed stays dark
     c *= exp(-hit.x * fogK);
   }
   // <<PHYS-AIR>>
@@ -5192,7 +5206,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     let muW = u.mu1.y * exp(-u.mu1.z * .5);
     if (muW > .01 && hit.x < 1e3) {
       let muR = hit.x - 2.5 - u.mu1.z * 8.;           // starts ahead, never on the iron in the camera's face (washed it cream)
-      c += vec3f(1., .55, .25) * .16 * muW * exp(-muR * muR * 1.2) * exp(-hit.x * fogK * .6) * smoothstep(1., 3., hit.x);
+      c += vec3f(1., .55, .25) * .16 * muW * exp(-muR * muR * 1.2) * exp(-hit.x * fogK * .6) * smoothstep(1., 3., hit.x) * u.sy.x;
     }
     // the tubular bell: a cold ring spreading through the smoke high up, ahead, for each toll
     if (u.mu1.w < 4. && rd.y > .02) {
@@ -5216,7 +5230,8 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
   if (rd.z > .2) {
     let tg = 24. / rd.z;
     if (tg < hit.x) {
-      let g = ro + rd * tg; let q = rot(u.st2.z * .5236 + u.mu2.y) * (g.xy - vec2f(0., 7.5));
+      let syG = 1. + 1.3 * u.sy.z;                                       // the story: the god comes forward in Lead
+      let g = ro + rd * tg; let q = rot(u.st2.z * .5236 + u.mu2.y) * (g.xy - vec2f(0., 7.5 + 2. * u.sy.z)) / syG;
       let r = length(q); let a = atan2(q.y, q.x);
       let tooth = clamp(sin(a * 12.) * 3., -1., 1.);
       let rim = abs(r - (6. + .55 * tooth)); let hub = abs(r - 1.6);
@@ -5224,7 +5239,8 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
       var e = exp(-rim * 9.) + .6 * exp(-hub * 10.);
       if (r > 1.6 && r < 5.2) { e += .5 * exp(-spoke * 9.); }
       if (abs(r - 5.2) < .6) { e += .35 * exp(-abs(r - 5.2) * 12.); }
-      c += mix(ember, vec3f(1., .78, .5), .7 * u.mu2.x) * e * .13 * (.6 + .5 * u.energy + .6 * u.lit.x + .5 * u.mu2.z + 1.4 * u.mu2.x) * smoothstep(.2, .35, rd.z);   // the choir heats it, the lead makes it white-hot
+      c += mix(ember, vec3f(1., .78, .5), .7 * u.mu2.x) * e * .13 * (.6 + .5 * u.energy + .6 * u.lit.x + .5 * u.mu2.z + 1.4 * u.mu2.x) * smoothstep(.2, .35, rd.z)
+           * select(1., (.3 + .7 * u.sy.x) * (.5 + 1.1 * u.sy.z), u.sy.w > -.5);   // far and faint until the god wakes   // the choir heats it, the lead makes it white-hot
     }
   }
   // his snare: a welding arc cracks across the space, cold, jagged, flickering out
@@ -5246,7 +5262,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
   let toL = lp - ro; let along = max(dot(toL, rd), 0.);
   let miss = length(toL - rd * along);
   var add = sodium * min(lampI * .018 / (.02 + miss * miss), .8) * exp(-along * .08) * step(along, hit.x);   // capped: a full flare stays a glow
-  add += ember * .05 * (1. + u.lit.z) * exp(-abs(rd.y + .04) * 9.) * (1. - exp(-min(hit.x, 30.) * .05));
+  add += ember * .05 * (1. + u.lit.z) * exp(-abs(rd.y + .04) * 9.) * (1. - exp(-min(hit.x, 30.) * .05)) * u.sy.x * syHeat();
   add += vec3f(.05, .055, .065) * (1. - exp(-min(hit.x, 30.) * .05)) * .1 * (1. + u.lit.x);   // smoke by distance, not by step count
   if (sc == 1) {   // light shafts: the fog lit where the sun through an open roof panel reaches it (snare: the panels; kick: the flare)
     let SD = normalize(vec3f(.35, 1., .2)); let tE = min(hit.x, 18.);
@@ -5258,7 +5274,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
       sh += step(.45, sv(cl + 11.)) * (1. - smoothstep(.25, .35, f.x)) * (1. - smoothstep(.6, .7, f.y)) * exp(-tt * fogK)
             * (.82 + .18 * sin(q.x * 1.3 + q.z * .9 + q.y * .7 - u.cam2.w * 2.));            // slow dust, stirred by the kick's push
     }
-    add += vec3f(.7, .8, .85) * min(sh * .0625 * tE * .025 * (1. + 1.5 * u.lit.x), .3);
+    add += vec3f(.7, .8, .85) * min(sh * .0625 * tE * .025 * (1. + 1.5 * u.lit.x), .3) * u.sy.x;
   }
   // sparks: embers rising through every space, brighter and faster on the kick
   var spk = 0.;
@@ -5271,7 +5287,7 @@ fn nrm(p: vec3f, e: f32) -> vec3f {      // one map() in a loop (four unrolled c
     let dd = length(cross(pp - ro, rd));
     spk += .0005 / (dd * dd + .00006) * exp(-tt * fogK) * step(.55, hs.z);   // small hot points, not blobs
   }
-  add += ember * min(spk * (.25 + .35 * u.energy + .9 * u.lit.x), .6);
+  add += ember * min(spk * (.25 + .35 * u.energy + .9 * u.lit.x), .6) * (.2 + .8 * u.sy.x);
   // <<LIGHT-AIR>>
   {
     // 2026-12-30 the rig in the smoke: three moving-head beams, in closed form (no march): the beam's density where
@@ -5307,7 +5323,7 @@ STUDIES.push({
   id: 'iron', name: 'Iron Liturgy', scale: 0.5, exposure: 1.0, bloom: 0.1, feedback: 0, ownLook: true,
   about: 'A raymarched shader: five spaces of black iron and stone, each part of the song another (obsidian monoliths, a hall of pumping pistons, a fractal cathedral of ribs, basalt columns over a molten floor, a corridor of iron ribs). Lit only by a hanging lamp, a cold rim and embers, fog to black. The kick lunges the camera and swings and flares the lamp; the snare rebuilds the space, every column and rib gliding to a new shape.',
   init(g) {
-    this.u = new Float32Array(52);
+    this.u = new Float32Array(56);
     this.ub = g.device.createBuffer({ size: this.u.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const mod = g.device.createShaderModule({ code: IRON_WGSL });   // compiled in the background: the page never stalls on it
     g.device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } })
@@ -5325,7 +5341,17 @@ STUDIES.push({
     const beat = (t - (F.songT ?? 0)) * (F.show?.bpm ?? 100) / 60;
     // a new part: the space sinks into the dark, and another rises
     const sec = F.section?.name ?? '';
-    if (sec !== S.sec) { if (S.sec !== undefined) { let k; do k = Math.floor(rnd() * 5); while (k === S.scene); S.next = k; } S.sec = sec; }
+    // the story (2026-12-31, Kerem: "a narrative ... that can be followed ... processing within the parts themselves"):
+    // a lantern walks into the forge and wakes the god at its heart. Each part is a chapter in its own space, with its
+    // own arc from its first bar to its last (F.progress). Monoliths in the dark, the factory waking, the procession of
+    // fire, the cathedral's dawn, down into the furnace, the lights failing, the god rising white-hot, the lantern out.
+    const STORY = { 'Walk in': 0, 'Kenkeni': 1, 'Ensemble': 4, 'Three over four': 2, 'Kuku': 3, 'Space': 3, 'Lead': 3, 'Out': 0 };   // Kuku, Space, Lead: one place (down, dark, the god rises from the lava)
+    const ch = STORY[sec];
+    if (sec !== S.sec) {
+      if (S.sec === undefined && ch !== undefined) S.scene = ch;
+      else if (S.sec !== undefined) { let k = ch; if (k === undefined) do k = Math.floor(rnd() * 5); while (k === S.scene); if (k !== S.scene) S.next = k; }
+      S.sec = sec;
+    }
     if (S.next >= 0) { S.fade -= dt / 1.2; if (S.fade <= 0) { S.fade = 0; S.scene = S.next; S.next = -1; S.z = 0; S.wave = 9; } }   // z from 0 in each new space: the hashes stay precise
     else S.fade = Math.min(1, S.fade + dt / 2);
     // his kick: the camera lunges, the lamp swings round and flares (bigger when the snare is silent)
@@ -5347,7 +5373,7 @@ STUDIES.push({
     S.spread += (S.spreadTo - S.spread) * (1 - Math.exp(-dt / .6));
     const sc = S.scene, speed = [1.3, 1.0, 1.6, .8, 1.5][sc];   // 2026-12-30 (Kerem: "more movement and action")
     S.z += dt * (speed * (.7 + .6 * e) + S.push * 3.4);
-    const camY = [1.3, 1.5, 1.4, 2.4, 1.2][sc], pitch = [.04, .02, 0, -.42, .06][sc];
+    const camY = [1.3, 1.5, 1.4, 2.4, 1.2][sc], god = S.sy?.[2] ?? 0, pitch = [.04, .02, 0, -.42, .06][sc] * (1 - god) + .12 * god;   // the story: it looks up at the god
     const yaw = .3 * Math.sin(now * .09) + .14 * Math.sin(now * .031 + 1) + .2 * S.push * Math.sin(S.sweep);
     const u = this.u;
     u[0] = g.W || 1; u[1] = g.H || 1; u[2] = now % 3600; u[3] = e;
@@ -5357,6 +5383,23 @@ STUDIES.push({
     u.set([sc, S.fade, S.a, S.b], 16);
     u.set([S.m, S.sn, beat, S.spread], 20);
     u.set([S.wave, S.wx ?? 0, S.wz ?? 0, S.arc], 24);
+    { // the chapter's arc, from how far through the part the music is (other songs: the whole world, nothing built)
+      const p = Math.max(0, Math.min(1, F.progress ?? 0)), ss = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+      let reveal = 1, build = 0, god = 0, rig = 1;
+      if (sec === 'Walk in') { reveal = .08 + .92 * ss(0, .9, p); rig = ss(.7, 1, p); }        // the lantern alone, the dark opening round it
+      else if (sec === 'Kenkeni') build = ss(0, .8, p);                                        // the pistons, still, then a full stroke
+      else if (sec === 'Ensemble') build = p;                                                   // the braziers lit from the far end to the camera
+      else if (sec === 'Three over four') build = ss(0, 1, p);                                  // dawn through the nave
+      else if (sec === 'Kuku') build = .25 + .75 * p;                                           // the lava heats
+      else if (sec === 'Space') { reveal = 1 - .85 * ss(0, .35, p) + .35 * ss(.8, 1, p); rig = 1 - ss(0, .3, p); build = .15; }   // the lights fail
+      else if (sec === 'Lead') { build = 1; god = ss(0, .85, p); }                              // the god comes forward, white-hot
+      else if (sec === 'Out') { reveal = 1 - ss(.1, .7, p); rig = 1 - ss(0, .4, p); u[17] *= 1 - ss(.75, 1, p); }   // last, the lantern
+      const want = [reveal, build, god, rig], k = 1 - Math.exp(-dt / .8);
+      S.sy ??= want;                                                                            // glided: a seek or a new part never jumps
+      S.sy = S.sy.map((v, i) => v + (want[i] - v) * k);
+      S.rig = S.sy[3];
+      u.set([S.sy[0], S.sy[1], S.sy[2], ch ?? -1], 52);
+    }
     // <<PHYS-CPU>>   (u[28..35]: ph1, ph2)
     { // the physics (2026-12-30). The lamp: a 2.5 m rod on a pivot riding ahead of the camera, integrated in substeps of
       // at most 1/240 s (stable whatever the frame time). His kick strikes it sideways and the camera's lunge throws it
@@ -5404,7 +5447,7 @@ STUDIES.push({
       const mt = Math.max(0, Math.min(1, (e - .3) / .45 + (big ? .35 : 0) - (calm ? .35 : 0)));
       S.ltM += (mt - S.ltM) * (1 - Math.exp(-dt / 2.5));
       const gather = S.ltM * Math.pow(.5 + .5 * Math.cos(beat * Math.PI / 2), 3);
-      u.set([S.ltX, .25 + .75 * S.ltM, gather, [5, 4.7, 2.7, 6, 2.5][sc]], 36);
+      u.set([S.ltX, (.25 + .75 * S.ltM) * (S.rig ?? 1), gather, [5, 4.7, 2.7, 6, 2.5][sc]], 36);
       u.set([S.ltP, 1 - S.ltM, S.ltPh, 0], 40);
     }
     // <<SYNC-CPU>>   (u[44..51]: mu1, mu2)
