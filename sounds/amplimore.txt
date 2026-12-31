@@ -20,7 +20,7 @@ boom     0.0    1000  sfz/naga/naga-dance.sfz       # Naga's deep footstep under
 
 pulse    0.0     800  internal/noise   # the machine: a gated hiss on the footsteps and between them (and the duck source)
 arp      0.0     800  internal/noise   # the machine's hiss between the footsteps (not the duck source)
-chord    0.0     300  internal/deep    # the metal hits: struck metal, low, on the hard footsteps
+chord    0.0    1000  sfz/gorgon/amp-quartet.sfz   # 2026-12-31 the string quartet round the cello (two solo violins, a viola; was the metal hits)
 
 # not used
 pad      6.0    1000  sfz/VSCO-2-CE-1.1.0/TubularBells.sfz   # the toll (2026-12-30)
@@ -64,10 +64,10 @@ drive tick    0.4 6000
 drive texture 0.6 4500
 drive impact  0.6 4500
 drive fx      0.6 4500
-drive chord   0.6 4000
-gain chord -12.0
+gain chord 3.0
+release chord 1.2
 gain pulse 2.0
-send chord reverb 0.4
+send chord reverb 0.5
 crush pulse   6 4 0.5
 drive pulse   0.7 6000
 crush arp     6 4 0.5

@@ -1592,7 +1592,10 @@ public:
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Drone), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Boom), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f });
-        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, 1.0f });
+        {   // the quartet (below) under the cello, by level (measured: held chords came within 2 dB of it; Kuku's eighths 11 under)
+            const std::string qn = sectionAt(bar).name;
+            out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, qn == "Kuku" || qn == "Kenkeni" || qn == "Space" ? 1.0f : qn == "Out" ? .8f : .55f });
+        }
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Harm), 0, 1.0f });
         {   // the lantern's voice (the cello, the story below), by level: quiet alone in the dark, loudest at the god (the
@@ -1641,6 +1644,46 @@ public:
         else if (nm == "Space") theme(pb, A2, .5f, 2);                                          // alone and slow in the dark
         else if (nm == "Lead") { theme(pb, A3, .95f, 1); theme(pb, A2, .8f, 1); if (pb >= 8) theme(pb, A3, .5f + .3f * pr, 1, GenreComposer::Harm); }   // full cry in octaves, the choir with it
         else if (nm == "Out" && pb < 4) theme(pb, A2, .42f, 1);                                 // the last time, as the lantern goes out
+        // the quartet (2026-12-31, Kerem: "I liked the cello; add string quartet accompaniments for the leading cello"):
+        // two solo violins and a viola on one track (Chord: amp-quartet, the viola under G3, the violins from it), one chord
+        // a theme bar, voiced dark around the cello: A minor, B flat (the Neapolitan), A diminished under its tritone, then
+        // the open fifth. The viola stays under the cello; the violins go up an octave when the cello climbs to A3.
+        static constexpr int kQ[4][3] = { { 52, 57, 60 }, { 53, 58, 62 }, { 51, 57, 63 }, { 52, 57, 64 } };   // viola, violin II, violin I
+        auto quartet = [&](int k, int stretch, float g, int voices, int upV, int upV1, bool pulse) {
+            if (k < 0) return;
+            const int cb = (k % (4 * stretch)) / stretch;
+            if (!pulse && k % stretch) return;                          // a stretched chord is struck once, held over its bars
+            for (int v = 0; v < 3; ++v)
+                if ((voices >> v) & 1)
+                {
+                    const int n = kQ[cb][v] + (v ? upV : 0) + (v == 2 ? upV1 : 0);
+                    const float gv = g * (v == 0 ? .9f : 1.f);
+                    if (pulse)                                          // the furnace: driven eighths, the offbeats lighter
+                        for (int h = 0; h < 8; ++h)
+                        {
+                            const auto at = int64_t(bar) * kBarTicks + int64_t(h) * kPPQ / 2;
+                            out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Chord), uint8_t(n), gv * (h % 2 ? .7f : 1.f) });
+                            out.push_back({ at + kPPQ * 9 / 20, Event::NoteOff, uint8_t(GenreComposer::Chord), uint8_t(n), 0 });
+                        }
+                    else
+                    {
+                        const auto at = int64_t(bar) * kBarTicks;
+                        out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Chord), uint8_t(n), gv });
+                        out.push_back({ at + int64_t(std::llround(4.0 * stretch * .97 * kPPQ)), Event::NoteOff, uint8_t(GenreComposer::Chord), uint8_t(n), 0 });
+                    }
+                }
+        };
+        if (nm == "Kenkeni" && pb >= 12) quartet(pb - 8, 1, .6f, 1, 0, 0, false);                       // the viola joins the cello
+        else if (nm == "Ensemble" && pb >= 4) quartet(pb, 1, .5f + .3f * pr, pb < 8 ? 3 : 7, pb < 8 ? 0 : 12, 0, false);   // gathering
+        else if (nm == "Three over four") quartet(pb, 2, .6f + .25f * pr, 7, 12, pr >= 2.f / 3 ? 12 : 0, false);   // the cathedral: violin I rises
+        else if (nm == "Kuku") quartet(pb, 1, .5f + .3f * pr, 7, 12, 0, true);                           // driven
+        else if (nm == "Space" && pb >= 2 && pb % 4 == 2)                                              // one high violin, alone over the dark
+        {
+            out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOn, uint8_t(GenreComposer::Chord), 76, .6f });
+            out.push_back({ int64_t(bar) * kBarTicks + 31 * kPPQ / 4, Event::NoteOff, uint8_t(GenreComposer::Chord), 76, 0 });
+        }
+        else if (nm == "Lead") quartet(pb, 1, .8f + .15f * pr, 7, 12, pb >= 10 ? 12 : 0, false);          // full, violin I an octave higher in the second half
+        else if (nm == "Out" && pb < 2) quartet(pb, 1, .4f, 7, 0, 0, false);                             // the last chords, low
         // 2026-12-30 (Kerem: "have more improvements in the music"): each new part lands on a sub drop, and a tubular bell
         // tolls over it, the root then the tritone, every second bar in the quiet parts, every fourth in the big ones
         static constexpr int kTollCell[4] = { 0, 0, 6, 1 };   // A, A, the tritone, the flat second
@@ -1690,11 +1733,6 @@ public:
             }
             out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Bass), uint8_t(root), g });
             out.push_back({ at + len, Event::NoteOff, uint8_t(GenreComposer::Bass), uint8_t(root), 0 });
-            if (accent && sec.energy > .4f) // the metal hits (2026-12-30): struck metal, low, on the hard footsteps
-            {
-                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), g * .9f });
-                out.push_back({ at + std::min<int64_t>(kPPQ / 2, len), Event::NoteOff, uint8_t(GenreComposer::Chord), uint8_t(root + (k % 2 ? 12 : 0)), 0 });
-            }
         }
         // the long hits (Kerem, 2026-12-29: "long guitar hits as in Doom, in this context ... deep gnarly guitars that
         // syncopate with the deep kick"): the drone guitar, a power chord held about two beats, struck between the
