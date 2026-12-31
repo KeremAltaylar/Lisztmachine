@@ -1595,9 +1595,12 @@ public:
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, 1.0f });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Harm), 0, 1.0f });
-        {   // the god wakes (the story, below): the lead rises through its part, by level (its drive flattens velocity)
+        {   // the lantern's voice (the cello, the story below), by level: quiet alone in the dark, loudest at the god (the
+            // sampler's velocity alone moved it 2 dB, measured)
             const auto& ls = sectionAt(bar);
-            const float lr = std::string(ls.name) == "Lead" ? .4f + .6f * std::min(1.f, float(bar - ls.startBar) / ls.bars * 1.4f) : 1.f;
+            const std::string ln = ls.name; const float lp = float(bar - ls.startBar) / float(std::max(1, ls.bars));
+            const float lr = ln == "Walk in" ? .5f : ln == "Kenkeni" ? .6f : ln == "Ensemble" ? .7f : ln == "Three over four" ? .75f
+                           : ln == "Kuku" ? .8f : ln == "Space" ? .5f : ln == "Lead" ? .85f + .15f * std::min(1.f, lp * 1.4f) : .45f;
             out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Lead), 0, lr });
         }
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pad), 0, 1.0f });
@@ -1606,21 +1609,38 @@ public:
         // the story (2026-12-31, Kerem: "a narrative ... and the music some layers to follow it ... these narrative parts
         // to process within the parts themselves"): a lantern walks into the forge and wakes the god at its heart. Each part
         // is a chapter with its own arc, so pb (the bar within the part) and pr (how far through it) shape every layer below.
-        // The lantern's voice: the male choir alone, the lead's own phrase an octave under it (root, flat second, tritone),
-        // two bars long; heard alone in the dark at the start, it comes back screamed by the lead and doubled at the climax.
+        // The lantern's voice (2026-12-31, Kerem: "we need a leading instrument, but a dark characteristic one"): the solo
+        // cello, low and driven, carries one four-bar theme through the whole song (A, the flat second, the minor third;
+        // the tritone falling home), each chapter telling it its own way: low and alone, waking, marching an octave up,
+        // stretched in the cathedral, driven in the furnace, alone and slow in the dark, full cry with the choir at the
+        // god, a last time as the lantern goes out.
         const std::string nm = sec.name;
         const int pb = bar - sec.startBar;
         const float pr = float(pb) / float(std::max(1, sec.bars));
-        const int voiceRoot = 33 + 24;   // A3 (each part's cell moves it below, with the drone)
-        auto voice = [&](int root, float g) {
-            auto n = [&](double beat, double beats, int semis, float v) {
-                const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround(beat * kPPQ));
-                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Harm), uint8_t(root + semis), v });
-                out.push_back({ at + int64_t(std::llround(beats * kPPQ)), Event::NoteOff, uint8_t(GenreComposer::Harm), uint8_t(root + semis), 0 });
-            };
-            if (pb % 2 == 0) n(0, 3.6, 0, g);
-            else { n(.5, 1.4, 1, g * .95f); n(2, 1.9, -6, g); }
+        struct TN { double at, len; int semi; };
+        static constexpr TN kTheme[] = { { 0, 2, 0 }, { 2, 1, 1 }, { 3, 1, 3 }, { 4, 3, 1 }, { 7, 1, 0 },
+                                         { 8, 2, 6 }, { 10, 1, 5 }, { 11, 1, 3 }, { 12, .5, 1 }, { 12.5, 3.3, 0 } };
+        // bar k of the phrase (counted from where the part starts it), at base; stretch 2 = half speed (an eight-bar phrase)
+        auto theme = [&](int k, int base, float g, int stretch, int track = GenreComposer::Lead) {
+            const double w0 = double(k % (4 * stretch)) * 4.0 / stretch, w1 = w0 + 4.0 / stretch;
+            for (const auto& n : kTheme)
+                if (n.at >= w0 - 1e-9 && n.at < w1 - 1e-9)
+                {
+                    const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround((n.at - w0) * stretch * kPPQ));
+                    const float v = g * (n.len >= 2 ? 1.f : .88f);   // the long notes lean, the passing ones lighter
+                    out.push_back({ at, Event::NoteOn, uint8_t(track), uint8_t(base + n.semi), v });
+                    out.push_back({ at + int64_t(std::llround(n.len * stretch * .96 * kPPQ)), Event::NoteOff, uint8_t(track), uint8_t(base + n.semi), 0 });
+                }
         };
+        constexpr int A2 = 45, A3 = 57;   // as sent (measured: lm-cello sounds the note it gets; under its C string, nothing)
+        if (nm == "Walk in" && pb >= 4) theme(pb - 4, A2, pb < 8 ? .5f : .62f, 1);              // low, alone in the dark
+        else if (nm == "Kenkeni" && pb >= 8) theme(pb - 8, A2, .55f + .3f * pr, 1);             // waking with the factory
+        else if (nm == "Ensemble") theme(pb, pb < 8 ? A2 : A3, .6f + .25f * pr, 1);             // the procession: up an octave halfway
+        else if (nm == "Three over four") theme(pb, A3, .62f + .25f * pr, 2);                  // the cathedral: stretched, half speed
+        else if (nm == "Kuku") theme(pb, A3, .72f + .2f * pr, 1);                              // the furnace: driven
+        else if (nm == "Space") theme(pb, A2, .5f, 2);                                          // alone and slow in the dark
+        else if (nm == "Lead") { theme(pb, A3, .95f, 1); theme(pb, A2, .8f, 1); if (pb >= 8) theme(pb, A3, .5f + .3f * pr, 1, GenreComposer::Harm); }   // full cry in octaves, the choir with it
+        else if (nm == "Out" && pb < 4) theme(pb, A2, .42f, 1);                                 // the last time, as the lantern goes out
         // 2026-12-30 (Kerem: "have more improvements in the music"): each new part lands on a sub drop, and a tubular bell
         // tolls over it, the root then the tritone, every second bar in the quiet parts, every fourth in the big ones
         static constexpr int kTollCell[4] = { 0, 0, 6, 1 };   // A, A, the tritone, the flat second
@@ -1723,24 +1743,6 @@ public:
                     out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Harm), uint8_t(droneRoot + iv), (b ? .6f : .75f) * chantG });
                     out.push_back({ at + int64_t(std::llround(1.85 * kPPQ)), Event::NoteOff, uint8_t(GenreComposer::Harm), uint8_t(droneRoot + iv), 0 });
                 }
-        // the lead (the Lead part only): the doom guitar screaming long notes high over it, the root, the flat second, the tritone
-        if (!callBar && std::string(sec.name) == "Lead")
-        {
-            auto note = [&](double beat, double beats, int semis, float g) {
-                const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround(beat * kPPQ));
-                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Lead), uint8_t(droneRoot + 24 + semis), g });
-                out.push_back({ at + int64_t(std::llround(beats * kPPQ)), Event::NoteOff, uint8_t(GenreComposer::Lead), uint8_t(droneRoot + 24 + semis), 0 });
-            };
-            // the god wakes: the lead starts held back and rises to full cry; from its ninth bar the voice doubles it
-            const float lg = .62f + .35f * std::min(1.f, pr * 1.4f);
-            if (pb % 2 == 0) note(0, 3.6, 12, .85f * lg);
-            else { note(.5, 1.4, 13, .8f * lg); note(2, 1.9, 6, .9f * lg); }
-            if (pb >= 8) voice(droneRoot + 24, .5f + .3f * pr);
-        }
-        // the lantern's voice alone: Walk in's second third once, its last third twice; in Space's dark, twice; in Out, once
-        if (nm == "Walk in" && pb >= 4 && (pb < 8 ? pb < 6 : true)) voice(voiceRoot, pb < 8 ? .45f : .6f);
-        if (nm == "Space" && (pb % 4) >= 2) voice(droneRoot + 24, .5f);
-        if (nm == "Out" && pb < 2) voice(voiceRoot, .4f);
         if (bar + 1 == totalBars())
             for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp, GenreComposer::Harm, GenreComposer::Lead, GenreComposer::Pad, GenreComposer::Sub }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }

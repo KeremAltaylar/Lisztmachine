@@ -26,7 +26,7 @@ chord    0.0     300  internal/deep    # the metal hits: struck metal, low, on t
 pad      6.0    1000  sfz/VSCO-2-CE-1.1.0/TubularBells.sfz   # the toll (2026-12-30)
 sub      0.0     800  internal/subhit   # the drop on each new part (2026-12-30)
 harm     4.0    1000  sfz/Virtual-Playing-Orchestra3/Vocals/choir-MALE-sustain.sfz   # the chant (the big parts)
-lead    19.0    1000  sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-baritone.sfz   # the screaming lead (the Lead part)
+lead    16.0    1000  sfz/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/lm-cello.sfz   # 2026-12-31 the lantern's voice: the solo cello carries the theme through the whole song (was the screaming guitar, Lead only)
 
 # Doom's tones
 drive riff 0.85 2500
@@ -37,9 +37,9 @@ gain riff  -8.0  # Kerem: the short gnarly guitars up (was -13); 2 dB back for t
 drive drone 0.85 2500
 amp drone 0.70 1800 1.0 90 -2 3600 2 1100
 gain drone -11.0
-drive lead 0.85 2500
-amp lead 0.70 1800 1.0 90 -2 3600 2 1100
+drive lead 0.45 3200   # Kerem: "a dark characteristic one": the bow's grit, not a fuzz
 gain lead -6.0
+release lead 1.5
 release drone 2.5
 gain ground 1.0   # Kerem: the deep kick powerful
 gain boom 1.0    # the low weight, lightly driven
@@ -79,7 +79,7 @@ gain bass  -17.5
 send all reverb 0
 send all delay 0
 send riff reverb 0.15
-send lead reverb 0.3
+send lead reverb 0.45
 send harm reverb 0.5
 send pad reverb 0.6
 send ground reverb 0.12
@@ -109,7 +109,7 @@ duck ground 0
 feedback 1.0 0.65
 feed riff 0.9
 feed drone 0.15
-feed lead 0.6
+feed lead 0.25
 return feedback 5   # the echoes level with the stabs (measured: bus -27.5, stabs -27 dB rms)
 master 11
 

@@ -5468,6 +5468,8 @@ STUDIES.push({
         else if (k === HARM) harm = Math.max(harm, held(s, d, v, .9));
         else if (k === BELL && s > bellOn) { bellOn = s; bellV = v; }
       }
+      if (S.sy && F.section?.name in { 'Walk in': 1, 'Kenkeni': 1, 'Ensemble': 1, 'Three over four': 1, 'Kuku': 1, 'Space': 1, 'Lead': 1, 'Out': 1 })
+        lead *= .15 + .85 * S.sy[2];   // 2026-12-31: the cello sings the whole story; the cog heats only as the god wakes
       S.muSpin = ((S.muSpin ?? 0) + dt * 1.8 * lead) % (Math.PI * 2);   // the lead drives the cog round faster, gliding
       u.set([Math.min(1, riff * (.55 + .45 * e)), drone, Math.min(99, t - droneOn), Math.min(99, t - bellOn)], 44);
       u.set([lead, S.muSpin, harm, bellV], 48);
