@@ -1585,18 +1585,29 @@ public:
     void generateBar(int bar, std::vector<Event>& out) override
     {
         strikes_.clear();
+        if (amp_)
+        {   // the tension (2027-01-01, Kerem: "more professional ... parts tension differences"; measured: the whole song
+            // moved 2.5 dB, Space as loud as Kuku): the drums, the guitars, the bass and the hiss by part, each part
+            // rising within itself; Space drops far, Lead is the top, Out dies away
+            const auto& ts = sectionAt(bar);
+            const std::string tn = ts.name; const float tp = float(bar - ts.startBar) / float(std::max(1, ts.bars));
+            const float dB = tn == "Walk in" ? -10 + 3 * tp : tn == "Kenkeni" ? -7 + 3 * tp : tn == "Ensemble" ? -4 + 2 * tp
+                           : tn == "Three over four" ? -3 + 2 * tp : tn == "Kuku" ? -1.5f + 1.5f * tp : tn == "Space" ? -14.f
+                           : tn == "Lead" ? 0.f : -6 - 10 * tp;
+            tens_ = std::pow(10.0f, dB / 20);
+        }
         drums(bar, out);
         if (!amp_) return;
-        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Riff), 0, 1.0f });
-        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Bass), 0, 1.0f });
-        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Drone), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Riff), 0, tens_ });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Bass), 0, tens_ });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Drone), 0, tens_ });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Boom), 0, 1.0f });
-        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Pulse), 0, tens_ });
         {   // the quartet (below) under the cello, by level (measured: held chords came within 2 dB of it; Kuku's eighths 11 under)
             const std::string qn = sectionAt(bar).name;
             out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Chord), 0, qn == "Kuku" || qn == "Kenkeni" || qn == "Space" ? 1.0f : qn == "Out" ? .8f : .55f });
         }
-        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, 1.0f });
+        out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Arp), 0, tens_ });
         out.push_back({ int64_t(bar) * kBarTicks, Event::Level, uint8_t(GenreComposer::Harm), 0, 1.0f });
         {   // the lantern's voice (the cello, the story below), by level: quiet alone in the dark, loudest at the god (the
             // sampler's velocity alone moved it 2 dB, measured)
@@ -1793,7 +1804,7 @@ public:
         static constexpr int kTrack[kV] = { GenreComposer::Ground, GenreComposer::Body, GenreComposer::Perc, GenreComposer::Metal,
                                             GenreComposer::Tick, GenreComposer::Mallet, GenreComposer::Texture, GenreComposer::Impact, GenreComposer::Fx };
         const int64_t t0 = int64_t(bar) * kBarTicks;
-        for (int v = 0; v < kV; ++v) out.push_back({ t0, Event::Level, uint8_t(kTrack[v]), 0, 1.0f });
+        for (int v = 0; v < kV; ++v) out.push_back({ t0, Event::Level, uint8_t(kTrack[v]), 0, amp_ ? tens_ : 1.0f });
         if (!gorgon_) out.push_back({ t0, Event::Level, uint8_t(GenreComposer::Pulse), 0, 1.0f }); // the Euclidean wood (below)
         auto hitAt = [&](double beats, int v, float vel) {
             const auto at = int64_t(std::llround(beats * kPPQ));
@@ -1803,13 +1814,14 @@ public:
                 const double h = std::fmod(std::sin(double(at) * 12.9898 + v * 78.233) * 43758.5453, 1.0);
                 out.push_back({ std::max<int64_t>(0, at - kPPQ / 32), Event::Filter, uint8_t(kTrack[v]), 0, float(-.3 + 1.3 * std::abs(h)) });
             }
-            out.push_back({ at, Event::NoteOn, uint8_t(kTrack[v]), 60, g });
-            out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(kTrack[v]), 60, 0 }); // one-shots: the off only frees the key
+            if (!(amp_ && v == Dance)) // Amplimore (2027-01-01, Kerem: "we can remove the kick"): the footstep unheard, its strike kept
+            {
+                out.push_back({ at, Event::NoteOn, uint8_t(kTrack[v]), 60, g });
+                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(kTrack[v]), 60, 0 }); // one-shots: the off only frees the key
+            }
             if (amp_ && (v == Dance || v == Dun)) strikes_.push_back({ at, g, v == Dance && g > .8f });
             if (amp_ && v == Dance) // the deep kick: Naga's own footstep under Gorgon's (the boom track), for its weight
             {
-                out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Boom), 60, g });
-                out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Boom), 60, 0 });
                 // the machine's hiss on the footstep, which also makes the footsteps the song's duck source (pulse)
                 out.push_back({ at, Event::NoteOn, uint8_t(GenreComposer::Pulse), 48, g });
                 out.push_back({ at + kPPQ / 8, Event::NoteOff, uint8_t(GenreComposer::Pulse), 48, 0 });
@@ -1950,6 +1962,7 @@ public:
 
 private:
     bool gorgon_ = false, amp_ = false;
+    float tens_ = 1; // Amplimore: this bar's tension (the drums', guitars', bass's level)
     std::vector<std::tuple<int64_t, float, bool>> strikes_; // this bar's footsteps and dunduns (Amplimore's guitar and bass)
     void add(const char* name, int bars, float energy)
     {
