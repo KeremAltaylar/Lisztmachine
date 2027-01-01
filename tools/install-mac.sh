@@ -44,6 +44,7 @@ else echo "   vsco2: already there"; fi
 # this repo's own programs (tools/instruments/README.md says where each goes)
 I="$REPO/tools/instruments"
 cp "$I"/Bassoon-*.sfz "$I"/Clarinet-*.sfz "$I"/FHorn-*.sfz "$I"/TenorTrombone-*.sfz "$I"/Tuba-*.sfz "$LIB/vsco2/" 2>/dev/null
+cp -R "$I/lm_maps_green" "$I/lm_maps_black" "$LIB/lib/Karoryfer_Black_And_Green_Guitars_1000/Programs/modules/" 2>/dev/null   # each twang with its silence before the pick skipped (mktrim.py)
 cp "$I/doom-baritone.sfz" "$I/doom-drone.sfz" "$I/wake-baritone.sfz" "$I/wake-drone.sfz" "$I/saint-drone.sfz" "$LIB/lib/Karoryfer_Black_And_Green_Guitars_1000/Programs/" 2>/dev/null
 cp "$I/dc-erhu-trio.sfz" "$LIB/lib/aliexpress-erhu_v1000/Programs/" 2>/dev/null
 cp "$I/lm-cello.sfz" "$LIB/lib/Karoryfer_Bigcat_cello.v1.001/Karoryfer_Bigcat_cello/Programs/" 2>/dev/null

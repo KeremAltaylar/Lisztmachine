@@ -118,6 +118,6 @@ master 11
 # 2026-12-30 (Kerem: "kick input and synth pad is a lot compared to the song"): both 8 dB down (17 -> 9, 15 -> 7)
 kickbass -60 0 2500 -200 internal/none   # 2026-12-30 Kerem: "I didnt like that anvil sound, you can take the sound from the kick": nothing on his kick (anvil and the bass both gone)
 # 2026-12-30 Kerem: "make the synth pad a long note, one hit 6-7 seconds": the drone guitar (it swells into its feedback), held 6.5 s
-snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz 7 chord 30 10 0.7
+snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz 1 chord 30 10 0.7   # 2027-01-01 Kerem: "the volume of it is too high": 6 dB down (7 -> 1)
 snarehold 6.5
 snaredrive 0.85 2500

@@ -39,7 +39,7 @@ volume=2 //Even things out a bit because black is louder
 <master>
 #include "modules/controls/env.sfz"
 hicc118=63
-#include "modules/maps_green/ord.sfz"
+#include "modules/lm_maps_green/ord.sfz"
 
 <master>
 #include "modules/controls/env.sfz"
@@ -140,7 +140,7 @@ tune_cc102=5
 <master>
 #include "modules/controls/env.sfz"
 hicc118=63
-#include "modules/maps_black/ord.sfz"
+#include "modules/lm_maps_black/ord.sfz"
 
 <master>
 #include "modules/controls/env.sfz"
