@@ -2,6 +2,8 @@
 #include "Genres.h"
 #include "Improv.h"
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <tuple>
 #include <cmath>
 #include <cstdio>
@@ -1583,6 +1585,52 @@ public:
         add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
     }
     void generateBar(int bar, std::vector<Event>& out) override
+    {
+        const size_t from = out.size();
+        compose(bar, out);
+        if (!amp_) return;
+        // Amplimore's cast (2027-01-02, Kerem: "lesser elements in parts but variety so that my drum playing connects them";
+        // measured: 16-18 tracks sounding from Ensemble to Lead, the same core in every part): each part its own few
+        // voices; the others' notes in it are dropped (their note-offs stay, harmless). The sub drop lands in every part.
+        // His hits (palette 'hit') play any track in any part.
+        using G = GenreComposer;
+        const auto m = [](std::initializer_list<int> ts) { uint32_t b = 1u << G::Sub; for (int t : ts) b |= 1u << t; return b; };
+        static const uint32_t kWalk = m({ G::Lead, G::Drone, G::Pad, G::Texture }),                       // the cello alone in the dark
+                              kKen = m({ G::Metal, G::Body, G::Tick, G::Bass, G::Chord }),                // the bells and the dundun, the quartet
+                              kEns = m({ G::Riff, G::Bass, G::Body, G::Perc, G::Mallet, G::Lead }),       // the band and the skins
+                              k34 = m({ G::Pad, G::Harm, G::Mallet, G::Impact, G::Fx, G::Chord }),        // the cathedral: bells, choir, wood
+                              kKuku = m({ G::Riff, G::Bass, G::Pulse, G::Arp, G::Body, G::Perc, G::Mallet }), // the furnace: no strings, no cello
+                              kSpace = m({ G::Drone, G::Chord, G::Texture }),                             // the drone and one violin
+                              kLead = m({ G::Lead, G::Riff, G::Bass, G::Body, G::Mallet, G::Harm, G::Chord }), // the summit
+                              kOut = m({ G::Lead, G::Pad, G::Drone });                                     // the last words
+        const auto castOf = [&](int b) {
+            const std::string nm = sectionAt(std::clamp(b, 0, totalBars() - 1)).name;
+            return nm == "Walk in" ? kWalk : nm == "Kenkeni" ? kKen : nm == "Ensemble" ? kEns : nm == "Three over four" ? k34
+                 : nm == "Kuku" ? kKuku : nm == "Space" ? kSpace : nm == "Lead" ? kLead : nm == "Out" ? kOut : ~0u;
+        };
+        const uint32_t keep = castOf(bar);
+        // by the part the note starts in (a note written in a part's last bar may start on the next part's downbeat)
+        out.erase(std::remove_if(out.begin() + long(from), out.end(), [&](const Event& e) {
+                      return e.type == Event::NoteOn && !((castOf(int(e.tick / kBarTicks)) >> e.track) & 1); }), out.end());
+        // the drone's fuzz hisses on its own (measured -41 dB rms, steady, no note held): out of the cast it is shut, from a
+        // part's second bar (its last note rings a bar)
+        if (!((keep >> G::Drone) & 1) && bar > 0 && &sectionAt(bar - 1) == &sectionAt(bar))
+            for (size_t i = from; i < out.size(); ++i)
+                if (out[i].type == Event::Level && out[i].track == G::Drone) out[i].value = 0;
+        // a voice leaving at a part's start lets go of what it still holds (the drone's notes end only at its next one)
+        if (bar > 0 && &sectionAt(bar - 1) != &sectionAt(bar))
+            for (int t = 0; t < G::kGenreTracks; ++t)
+                if (!((keep >> t) & 1) && struck_[size_t(t)].any())
+                {
+                    for (int p = 0; p < 128; ++p)
+                        if (struck_[size_t(t)][size_t(p)]) out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOff, uint8_t(t), uint8_t(p), 0 });
+                    struck_[size_t(t)].reset();
+                }
+        for (size_t i = from; i < out.size(); ++i)
+            if (out[i].type == Event::NoteOn && out[i].track < G::kGenreTracks) struck_[out[i].track].set(out[i].pitch);
+    }
+    std::array<std::bitset<128>, GenreComposer::kGenreTracks> struck_ {}; // Amplimore: every pitch each track has struck since it last left
+    void compose(int bar, std::vector<Event>& out)
     {
         strikes_.clear();
         if (amp_)
