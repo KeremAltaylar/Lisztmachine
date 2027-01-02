@@ -1069,6 +1069,16 @@ juce::String Palette::load(const juce::File& file, const std::string& sceneName)
             if (tokens.size() > at + 3) { snareAmp.gain = juce::jlimit(0.0f, 1.0f, tokens[at + 3].getFloatValue()); snareAmp.mix = snareAmp.gain > 0 ? 1.0f : 0.0f; }
             continue;
         }
+        if (tokens[0] == "hit" && tokens.size() >= 8)
+        {
+            const int t = info->trackOf(tokens[2].toStdString());
+            const int m = juce::StringArray { "note", "fifth", "chord", "fixed" }.indexOf(tokens[3]);
+            if (t < 0) return where + "no track '" + tokens[2] + "' in the " + juce::String(scene) + " scene";
+            if (m < 0 || (tokens[1] != "kick" && tokens[1] != "snare")) return where + "hit <kick|snare> <track> <note|fifth|chord|fixed> <base> <beats> <vel> <part>";
+            hits.push_back({ tokens[1] == "kick" ? 0 : 1, t, m, juce::jlimit(0, 120, tokens[4].getIntValue()), juce::jlimit(0.05f, 32.0f, tokens[5].getFloatValue()),
+                             juce::jlimit(0.0f, 1.0f, tokens[6].getFloatValue()), tokens.joinIntoString(" ", 7).upToFirstOccurrenceOf("#", false, false).trim().toStdString() });
+            continue;
+        }
         if (tokens[0] == "snarehold" && tokens.size() >= 2) { snareHoldSec = juce::jlimit(0.0f, 20.0f, tokens[1].getFloatValue()); continue; }
         if (tokens[0] == "kickbass" && tokens.size() >= 2)
         {
@@ -1326,7 +1336,7 @@ static InternalSynth::Kind internalKind(const juce::String& name)
                             : name.endsWith("zap") ? InternalSynth::Zap : name.endsWith("none") ? InternalSynth::None
                             : name.endsWith("guitar") ? InternalSynth::Guitar : name.endsWith("deep") ? InternalSynth::Deep : name.endsWith("808") ? InternalSynth::Bass808 : name.endsWith("boom") ? InternalSynth::Boom
                             : name.endsWith("sine") ? InternalSynth::Sine : name.endsWith("noise") ? InternalSynth::Noise : name.endsWith("zip") ? InternalSynth::Zip
-                            : name.endsWith("error") ? InternalSynth::Error : name.endsWith("fold") ? InternalSynth::Fold : name.endsWith("subhit") ? InternalSynth::SubHit : InternalSynth::Click;
+                            : name.endsWith("error") ? InternalSynth::Error : name.endsWith("fold") ? InternalSynth::Fold : name.endsWith("subhit") || name.endsWith("subdrop") ? InternalSynth::SubHit : InternalSynth::Click;
 }
 
 juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palette)
@@ -1374,6 +1384,7 @@ juce::String Engine::load(double sampleRate, int maxBlock, const Palette& palett
         {
             const auto kind = internalKind(first);
             t.synth.prepare(sampleRate, kind, first.fromFirstOccurrenceOf("/modal-", false, false));
+            t.synth.holdTau = first.endsWith("subdrop") ? 3.0 : 0.0;
             for (auto& s : t.slots) { s.plugin.reset(); s.midi.ensureSize(8192); s.state = Idle; s.entry = 0; s.gain = juce::Decibels::decibelsToGain(palette.parts[i].front().gainDb); }
             t.buffer.setSize(2, maxBlock);
             continue;
@@ -1919,6 +1930,8 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
             }
         };
 
+        // his hits first: a part's own note on the same pitch later in this block then takes over (hitEnd)
+        if (!palette_.hits.empty()) routeHits(liveKick_, int(int64_t(double(pos_) / samplesPerTick_) / kBarTicks));
         for (; head_ < events_.size(); ++head_)
         {
             const auto& e = events_[head_];
@@ -1933,9 +1946,12 @@ void Engine::renderChunk(float* const* out, int numChannels, int offset, int len
                 case Event::NoteOn:
                     live.midi.addEvent(juce::MidiMessage::noteOn(1, e.pitch, e.value), at);
                     t.held[e.pitch] = e.value;
+                    t.hitEnd[e.pitch] = -1;
                     if (e.track == kickTrack_) kickHits_.push_back({ at, e.value });
                     break;
-                case Event::NoteOff: live.midi.addEvent(juce::MidiMessage::noteOff(1, e.pitch), at); t.held[e.pitch] = 0; break;
+                case Event::NoteOff:
+                    if (e.value > 0 && t.hitEnd[e.pitch] != e.tick) break; // a routed hit's end, but the pitch was struck again since
+                    live.midi.addEvent(juce::MidiMessage::noteOff(1, e.pitch), at); t.held[e.pitch] = 0; break;
                 case Event::Level:   t.gain.setTargetValue(e.value); break;
                 case Event::Filter:  t.filterTarget = e.value; break;
                 case Event::Throw:   if (t.hasEcho) t.echo.throwFor(at, int(e.value * kPPQ * samplesPerTick_)); break;
@@ -2927,7 +2943,7 @@ void InternalSynth::start(int note, float velocity)
     if (kind_ == SubHit)
     {
         // held: a slow fade (.55: 0.54 s, .95: 1.0 s); let go: a release (.55: 0.32 s, .95: 0.44 s); no variation
-        tau = 0.3 + 0.8 * velocity * velocity;
+        tau = holdTau > 0 ? holdTau : 0.3 + 0.8 * velocity * velocity;
         v->held = true;
         for (auto& x : voices_) if (&x != v && x.note >= 0) x.decay = x.release = std::exp(-1.0 / (0.005 * sr_));
     }
@@ -3121,6 +3137,38 @@ void InternalSynth::run(float* l, float* r, int from, int to)
         const bool done = kind_ == Sub || kind_ == Bass808 ? (!v.held && v.env < 1e-5) : kind_ == Blip ? (v.attack == 0 && v.env < 1e-5) : v.env < 1e-5;
         if (done) v.note = -1;
     }
+}
+
+// His hits into the song's own tracks, by the part playing now (Palette::hits): a note-on now, its note-off queued
+void Engine::routeHits(float kickVel, int bar)
+{
+    const char* part = composer_->sectionAt(juce::jlimit(0, composer_->totalBars() - 1, bar)).name;
+    const float sdb = snareDbOver_, split = palette_.snareSplitDb;
+    const float snareVel = sdb <= 0 ? 0 : sdb < split ? 0.15f + 0.34f * sdb / split : juce::jmin(1.0f, 0.5f + 0.5f * (sdb - split) / juce::jmax(1.0f, 30.0f - split));
+    bool any = false, snareRules = false;
+    const int root = rootNow();
+    const int64_t now = int64_t(double(pos_) / samplesPerTick_);
+    for (const auto& h : palette_.hits)
+    {
+        snareRules |= h.pad == 1;
+        const float v = h.pad == 0 ? kickVel : snareVel;
+        if (v <= 0 || h.part != part || (h.mode != 3 && root < 0)) continue;
+        const int r = h.mode == 3 ? h.base : h.base + (root - h.base % 12 + 12) % 12;
+        const int notes[3] = { r, h.mode == 1 || h.mode == 2 ? r + 7 : -1, h.mode == 2 ? r + 12 : -1 };
+        auto& t = tracks_[h.track];
+        for (int n : notes)
+            if (n >= 0 && n < 128)
+            {
+                t.slots[t.live.load()].midi.addEvent(juce::MidiMessage::noteOn(1, n, juce::jlimit(0.01f, 1.0f, v * h.vel)), 0);
+                t.held[n] = v * h.vel;
+                t.hitEnd[n] = now + int64_t(h.beats * kPPQ);
+                events_.push_back({ t.hitEnd[n], Event::NoteOff, uint8_t(h.track), uint8_t(n), 1 }); // value 1: a hit's end (see the dispatch)
+                any = true;
+            }
+        if (h.pad == 1) { padStruckNote = r; ++padStruck; }
+    }
+    if (any) std::sort(events_.begin() + long(head_), events_.end());
+    if (snareRules) snareDbOver_ = 0; // the snare line's own voice stays silent: the rules play instead
 }
 
 int Engine::rootNow() const

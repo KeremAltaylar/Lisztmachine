@@ -1703,7 +1703,7 @@ public:
         if (newPart && bar < 103)
         {
             out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOn, uint8_t(GenreComposer::Sub), 33, 1.0f });
-            out.push_back({ int64_t(bar) * kBarTicks + 3 * kPPQ, Event::NoteOff, uint8_t(GenreComposer::Sub), 33, 0 });
+            out.push_back({ int64_t(bar) * kBarTicks + 10 * kPPQ, Event::NoteOff, uint8_t(GenreComposer::Sub), 33, 0 }); // 2027-01-02 Kerem: "I like the sub drop ... make it longer like 6 seconds" (was 3 beats, ~2.5 s)
         }
         // the cathedral's bells answer: Three over four tolls every fourth bar, then every second, then every bar, louder
         const int every = nm == "Three over four" ? (pr < 1.f / 3 ? 4 : pr < 2.f / 3 ? 2 : 1) : sec.energy >= .7f ? 4 : 2;

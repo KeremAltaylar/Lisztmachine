@@ -110,6 +110,12 @@ struct Palette
     // 32-note melody in the song's key, held and sustained, a long release
     bool padMelody = false;
     int snareMode = 0, snareBase = 48;
+    // "hit <kick|snare> <track> <note|fifth|chord|fixed> <base> <beats> <vel> <part name>" (2027-01-02, Amplimore, Kerem:
+    // "the synth pad and kick pad I want them to behave different in each part"): in that part his hit plays the song's
+    // own track, on the root heard now from base up (fixed: base itself), held that many beats. A part may have several.
+    // Once any snare rule exists the snare line's own voice is silent.
+    struct HitRule { int pad, track, mode, base; float beats, vel; std::string part; };
+    std::vector<HitRule> hits;
     AmpSpec snareAmp { 0, 2500, 0 };
     DriveSpec snareDrive { 0, 2500 }; // "snaredrive amount toneHz"
     Follow follow;
@@ -193,6 +199,9 @@ private:
     const Material* material_ = nullptr;
     double sr_ = 48000;
     Kind kind_ = Click;
+public:
+    double holdTau = 0; // subhit: the held fade's time constant, 0 = by velocity (internal/subdrop: 3 s, Amplimore's drop)
+private:
     uint32_t seed_ = 12345;
     int flip_ = 0;
 };
@@ -528,6 +537,7 @@ public:
     bool snares() const { return palette_.snareDb > -100; }
     bool kickBass() const { return palette_.kickBassDb > -100; }
     bool padMelody() const { return palette_.padMelody; }
+    void routeHits(float kickVel, int bar); // the palette's hit rules (audio thread)
     void snareHit(float dbOver) { snareDbOver_ = juce::jmax(snareDbOver_, juce::jmax(0.01f, dbOver)); } // audio thread
     std::atomic<int> followLock { -1 };   // -1: the song follows his drums; 0..5: it holds that level (the lock switch)
     std::atomic<int> followLevel { 0 }, followHits { 0 }; // the level now, the last beat's hits (for the page)
@@ -626,6 +636,7 @@ private:
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gain;
         juce::AudioBuffer<float> buffer;
         float held[128] = {}; // velocity of each note sounding now, 0 when off
+        int64_t hitEnd[128] = {}; // the tick a routed hit's note ends (routeHits), -1 once the song strikes that pitch again
         std::vector<SoundChange> changes;
         std::atomic<size_t> nextChange { 0 };
         bool internal = false;      // the engine's own instrument, not Surge
