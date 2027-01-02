@@ -1581,8 +1581,9 @@ public:
     {
         bpm_ = amp ? 112 : gorgon ? 133 : 100;
         strikes_.reserve(64); // filled on the audio thread: no growth there
-        add("Walk in", 12, .25f); add("Kenkeni", 16, .45f); add("Ensemble", 16, .70f); add("Three over four", 12, .75f);
-        add("Kuku", 16, .85f); add("Space", 8, .35f); add("Lead", 20, 1.0f); add("Out", 5, .15f);
+        const int x = amp ? 4 : 0; // Amplimore (2027-01-02, Kerem: "make parts a little bit longer"): four bars more each, Out as it was
+        add("Walk in", 12 + x, .25f); add("Kenkeni", 16 + x, .45f); add("Ensemble", 16 + x, .70f); add("Three over four", 12 + x, .75f);
+        add("Kuku", 16 + x, .85f); add("Space", 8 + x, .35f); add("Lead", 20 + x, 1.0f); add("Out", 5, .15f);
     }
     void generateBar(int bar, std::vector<Event>& out) override
     {
@@ -1748,7 +1749,7 @@ public:
         static constexpr int kTollCell[4] = { 0, 0, 6, 1 };   // A, A, the tritone, the flat second
         const bool newPart = bar > 0 && &sectionAt(bar - 1) != &sec;
         const int bellRoot = 69 + kTollCell[size_t(bar / 2) % 4];
-        if (newPart && bar < 103)
+        if (newPart && bar < totalBars() - 2)
         {
             out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOn, uint8_t(GenreComposer::Sub), 33, 1.0f });
             out.push_back({ int64_t(bar) * kBarTicks + 10 * kPPQ, Event::NoteOff, uint8_t(GenreComposer::Sub), 33, 0 }); // 2027-01-02 Kerem: "I like the sub drop ... make it longer like 6 seconds" (was 3 beats, ~2.5 s)
@@ -1756,7 +1757,7 @@ public:
         // the cathedral's bells answer: Three over four tolls every fourth bar, then every second, then every bar, louder
         const int every = nm == "Three over four" ? (pr < 1.f / 3 ? 4 : pr < 2.f / 3 ? 2 : 1) : sec.energy >= .7f ? 4 : 2;
         const float tollG = nm == "Three over four" ? .5f + .45f * pr : .6f;
-        if ((bar < 103 && (newPart || bar % every == 0)) || bar + 1 == totalBars())   // and one last toll as the lantern goes out
+        if ((bar < totalBars() - 2 && (newPart || bar % every == 0)) || bar + 1 == totalBars())   // and one last toll as the lantern goes out
         {
             out.push_back({ int64_t(bar) * kBarTicks, Event::NoteOn, uint8_t(GenreComposer::Pad), uint8_t(bar + 1 == totalBars() ? 69 : bellRoot), newPart ? .9f : tollG });
             out.push_back({ int64_t(bar) * kBarTicks + 4 * kPPQ, Event::NoteOff, uint8_t(GenreComposer::Pad), uint8_t(bar + 1 == totalBars() ? 69 : bellRoot), 0 });
@@ -1798,7 +1799,7 @@ public:
         // footsteps (on the second or the fourth beat in 12/8, the second beat's off in 4/4), a new root every two bars
         const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
         const bool kuku = bar >= 56 && bar < 72, calm = bar < 4 || (bar >= 72 && bar < 80);
-        if (!callBar && bar < 103 && !(calm && bar % 2))
+        if (!callBar && bar < totalBars() - 2 && !(calm && bar % 2))
         {
             const double beat = kuku ? (bar % 2 ? 3.5 : 1.5) : (bar % 2 ? 3.0 : 1.0);
             const auto at = int64_t(bar) * kBarTicks + int64_t(std::llround(beat * kPPQ));
@@ -1816,7 +1817,7 @@ public:
         // the factory wakes in Kenkeni: none for four bars, then one a bar, two, then all four, louder as it gets going
         const int hisses = nm == "Kenkeni" ? (pb < 4 ? 0 : pb < 8 ? 1 : pb < 12 ? 2 : 4) : sec.energy > .6f ? 4 : 0;
         const float hissG = nm == "Kenkeni" ? .25f + .2f * pr : .45f;
-        if (!callBar && bar < 103)
+        if (!callBar && bar < totalBars() - 2)
             for (int b = 0; b < hisses; ++b)
             {
                 const int beatAt = hisses == 1 ? 1 : hisses == 2 ? b * 2 + 1 : b;
@@ -1831,7 +1832,7 @@ public:
         // joins; in Lead the chant gives way to the lantern's voice (below)
         const bool ens = nm == "Ensemble";
         const float chantG = ens ? .55f + .45f * pr : 1.f;
-        if (!callBar && sec.energy >= .7f && bar < 103 && nm != "Lead" && !(ens && pb < 4))
+        if (!callBar && sec.energy >= .7f && bar < totalBars() - 2 && nm != "Lead" && !(ens && pb < 4))
             for (int b : { 0, 2 })
                 for (int iv : { 12, 19 })
                 {
@@ -1843,7 +1844,27 @@ public:
         if (bar + 1 == totalBars())
             for (int t : { GenreComposer::Riff, GenreComposer::Bass, GenreComposer::Drone, GenreComposer::Boom, GenreComposer::Pulse, GenreComposer::Chord, GenreComposer::Arp, GenreComposer::Harm, GenreComposer::Lead, GenreComposer::Pad, GenreComposer::Sub }) out.push_back({ int64_t(bar + 1) * kBarTicks + 4 * kPPQ, Event::Level, uint8_t(t), 0, 0.0f });
     }
-    void drums(int bar, std::vector<Event>& out)
+    // Amplimore's parts are longer than the score the drums are written in (absolute bars, below): each part's bars are
+    // stretched over the score's bars of that part, the events made at the score's bar and moved to the real one
+    void drums(int realBar, std::vector<Event>& out)
+    {
+        int bar = realBar;
+        if (amp_)
+        {
+            static constexpr int kStart[8] = { 0, 12, 28, 44, 56, 72, 80, 100 }, kBars[8] = { 12, 16, 16, 12, 16, 8, 20, 5 };
+            const auto& rs = sectionAt(realBar);
+            const int si = std::clamp(int(&rs - sections_.data()), 0, 7);
+            bar = kStart[si] + (realBar - rs.startBar) * kBars[si] / std::max(1, rs.bars);
+        }
+        const size_t from = out.size(), sFrom = strikes_.size();
+        score(realBar, bar, out);
+        if (const int64_t d = int64_t(realBar - bar) * kBarTicks; d != 0)
+        {
+            for (size_t i = from; i < out.size(); ++i) out[i].tick += d;
+            for (size_t i = sFrom; i < strikes_.size(); ++i) std::get<0>(strikes_[i]) += d;
+        }
+    }
+    void score(int realBar, int bar, std::vector<Event>& out)
     {
         using P = std::vector<std::pair<double, float>>;
         static const P kOne { {0, 1} }; // one hit on the downbeat, built once
@@ -1902,11 +1923,11 @@ public:
             { {3,.8f},{6,.7f},{10,.8f} }, { {0,.8f},{1.5,.3f},{2,.6f},{3,.9f},{4.5,.3f},{5,.6f} }, { {6,.9f},{7.5,.3f},{8,.6f},{9,.9f},{10.5,.3f},{11,.7f} } };
         static const std::vector<P> djSolo = { { {0,1},{.5,.3f},{1,.6f},{2,1},{3,.3f},{4,1} }, { {6,1},{7,1},{7.5,.3f},{8,.6f},{9,.3f},{10,1},{11,.6f} },
             { {1,.3f},{2,1},{3,.3f},{4,1},{5,1},{5.5,.35f} }, { {3,1},{4,.3f},{5,1},{8,1},{9,.3f},{11,1},{11.5,.35f} } };
-        const auto& sec = sectionAt(bar);
-        const bool callBar = bar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
+        const auto& sec = sectionAt(realBar);
+        const bool callBar = realBar + 1 == sec.startBar + sec.bars && sec.startBar > 0 && std::string(sec.name) != "Out";
         // (2026-12-21, Kerem: "do all of them": four rhythm attributes of the song itself, not following his playing; Naga only)
         // 1. silence before every change: the bar before each call is empty, so the call lands out of nothing
-        if (!gorgon_ && bar + 2 == sec.startBar + sec.bars && std::string(sec.name) != "Out" && bar >= 10) return;
+        if (!gorgon_ && realBar + 2 == sec.startBar + sec.bars && std::string(sec.name) != "Out" && bar >= 10) return;
         // 2. a Euclidean wood part on its own track (Pulse, the wood sample): k hits spread over the bar's 12 pulses (16 in Kuku),
         //    turned to a new start every 8 bars
         if (!gorgon_ && !callBar && bar >= 16 && bar < 100)
@@ -1996,9 +2017,9 @@ public:
         else if (bar < 104)
         {
             if (bar < 102) { play(Bell, bell, (103 - bar) / 3.0f); play(Ghost, ghost, (103 - bar) / 4.0f); }
-            if (bar < 103) play(Dance, dance); else play(Dance, kOne); // the last step, left ringing
+            if (realBar < totalBars() - 2) play(Dance, dance); else play(Dance, kOne); // the last step, left ringing
         }
-        if (bar + 1 == totalBars()) for (int v = 0; v < kV; ++v) out.push_back({ t0 + kBarTicks, Event::Level, uint8_t(kTrack[v]), 0, 0.0f });
+        if (realBar + 1 == totalBars()) for (int v = 0; v < kV; ++v) out.push_back({ t0 + kBarTicks, Event::Level, uint8_t(kTrack[v]), 0, 0.0f });
     }
     std::string describe() const override
     {

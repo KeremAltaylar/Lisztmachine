@@ -122,23 +122,23 @@ snare sfz/Karoryfer_Black_And_Green_Guitars_1000/Programs/doom-drone.sfz 1 chord
 snarehold 6.5
 # 2027-01-02 Kerem: "I dont like the sound of the synth pad" and "the synth pad and kick pad I want them to behave different
 # in each part": his hits play the song's own instruments, a different pair in each part (the drone guitar chord above is silent)
-#   pad   track  mode  base beats vel  part
+#   pad   track  mode  base beats vel  part   (2027-01-02 Kerem: "the synth pad a little shorter release": the snare's beats halved)
 hit kick  sub    note  28   1    0.5  Walk in           # a soft heartbeat in the dark
-hit snare pad    note  69   4    0.8  Walk in           # a tubular bell
+hit snare pad    note  69   2    0.8  Walk in           # a tubular bell
 hit kick  body   fixed 60   0.5  1    Kenkeni           # a dundun
-hit snare chord  chord 57   4    0.8  Kenkeni           # the quartet
+hit snare chord  chord 57   2    0.8  Kenkeni           # the quartet
 hit kick  bass   note  33   1    0.9  Ensemble          # the bass guitar on the root
-hit snare chord  chord 57   8    0.9  Ensemble          # the quartet, held
+hit snare chord  chord 57   4    0.9  Ensemble          # the quartet, held
 hit kick  perc   fixed 60   0.5  1    Three over four   # a sangban
-hit snare pad    note  69   4    0.9  Three over four   # the bell
+hit snare pad    note  69   2    0.9  Three over four   # the bell
 hit kick  riff   fifth 40   0.5  0.9  Kuku              # the guitar power chord
-hit snare chord  chord 69   4    1    Kuku              # the violins high (the choir already chants here: unheard)
+hit snare chord  chord 69   2    1    Kuku              # the violins high (the choir already chants here: unheard)
 hit kick  sub    note  28   10   1    Space             # the long sub drop
-hit snare harm   fifth 45   8    0.8  Space             # the choir, alone in the empty space (the song's violin is its own)
+hit snare harm   fifth 45   4    0.8  Space             # the choir, alone in the empty space (the song's violin is its own)
 hit kick  bass   note  33   1    1    Lead              # the bass and the guitar together
 hit kick  riff   fifth 40   0.5  1    Lead
-hit snare chord  chord 57   8    1    Lead              # the quartet
-hit snare pad    note  81   4    0.8  Lead              # a high bell over them
+hit snare chord  chord 57   4    1    Lead              # the quartet
+hit snare pad    note  81   2    0.8  Lead              # a high bell over them
 hit kick  sub    note  28   10   0.8  Out               # the long drop, fading out
-hit snare pad    note  69   6    0.7  Out               # the last bells
+hit snare pad    note  69   3    0.7  Out               # the last bells
 snaredrive 0.85 2500
